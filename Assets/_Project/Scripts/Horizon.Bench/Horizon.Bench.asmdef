@@ -4,7 +4,11 @@
     "references": [
         "Horizon.Core",
         "Horizon.Input",
-        "Horizon.Vehicle"
+        "Horizon.Vehicle",
+        "Horizon.World",
+        "Horizon.Game",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.Universal.Runtime"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

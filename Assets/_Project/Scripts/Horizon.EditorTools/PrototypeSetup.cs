@@ -38,7 +38,9 @@ namespace Horizon.EditorTools
         internal const string WorldMapPath = GeneratedFolder + "/WorldMap.asset";
         private const string PrefabsFolder = ProjectRoot + "/Prefabs/Vehicles";
 
-        private const string BootstrapScenePath = ScenesFolder + "/Bootstrap.unity";
+        /// <summary>The scene that renders. Internal because the frame-cost bench opens it: a
+        /// second copy of this path is a bench that measures whatever scene was last left open.</summary>
+        internal const string BootstrapScenePath = ScenesFolder + "/Bootstrap.unity";
         private const string WorldScenePath = ScenesFolder + "/World_MountainPass.unity";
         private const string WorldSceneName = "World_MountainPass";
         private const string VehiclePrefabPath = PrefabsFolder + "/Vehicle_Prototype.prefab";
@@ -3577,14 +3579,21 @@ namespace Horizon.EditorTools
             HorizonAssetUtility.Configure(driver, serialized =>
                 serialized.FindProperty("streamer").objectReferenceValue = streamer);
 
-            // Counted after every builder and before the car, at the streamer's own radius and again at
-            // the first pressure valve, so the question "would 450 m help, and by how much" is answered
-            // in the log rather than by trying it.
+            // Counted after every builder and before the car, once per quality preset, because the
+            // radius is the whole of what a preset does to this number. It used to count at the
+            // streamer's own serialized default and again at a freehand 450 m — so Low's 380 was never
+            // reported, and neither was High's 820, which is the widest radius in the game and
+            // therefore the worst case the budget exists to describe. See LowStreamLoadRadius.
             List<Vector3> stations = DrawCallStations(
                 path, motorwayPath, arterialPath, seeburgAxis, ebentalPath, stadtfeldPath,
                 kalkgratPath, meerengePath, yalikoyPath, weissjochPath, ringPath, bahcePath);
-            ReportDrawCallBudget(worldRoot.transform, stations, streamer.LoadRadius);
-            ReportDrawCallBudget(worldRoot.transform, stations, 450f);
+            ReportDrawCallBudget(worldRoot.transform, stations, "Low", LowStreamLoadRadius);
+            ReportDrawCallBudget(worldRoot.transform, stations, "Balanced", BalancedStreamLoadRadius);
+            ReportDrawCallBudget(worldRoot.transform, stations, "High", HighStreamLoadRadius);
+
+            // And baked, so the frame-cost bench stands where this report counted. See BenchStations
+            // for why the list is shared rather than written out a second time in the runner.
+            BakeBenchStations(stations);
 
             // --- Sun and atmosphere.
             var sunObject = new GameObject("Sun");
@@ -4557,8 +4566,10 @@ namespace Horizon.EditorTools
                 "shipping on Android");
         }
 
-        /// <summary>Where the Android quality level's pipeline asset lives.</summary>
-        private const string MobilePipelinePath = "Assets/Settings/Mobile_RPAsset.asset";
+        /// <summary>Where the Android quality level's pipeline asset lives. Internal because the
+        /// frame-cost bench has to find the level that points at it: the editor runs PC_RPAsset, so a
+        /// bench that did not look would measure the wrong pipeline and say nothing about it.</summary>
+        internal const string MobilePipelinePath = "Assets/Settings/Mobile_RPAsset.asset";
 
         private static void CheckNoQualityProfile(UniversalRenderPipelineAsset pipeline)
         {
@@ -6208,8 +6219,32 @@ namespace Horizon.EditorTools
         /// Together those are most of the frame budget on a weak phone, and none of them touches the URP
         /// asset — see <see cref="QualityDirector"/> for why that matters.</para>
         /// </summary>
+        /// <summary>
+        /// The streaming radius each preset sets, as a constant rather than a literal in the table
+        /// below.
+        ///
+        /// <para><b>Because the draw-call report has to count at these and nowhere else.</b> It used to
+        /// run at <c>WorldStreamer.loadRadius</c> — the component's own serialized default, which is
+        /// Balanced's number by coincidence rather than by construction — and again at a freehand
+        /// 450 m that is no preset at all. So the number for the weakest phone was never printed, and
+        /// neither was the number for the heaviest setting, which is High's 820 m and therefore the
+        /// worst case in the game. A budget that reports two radii, one of them arbitrary and neither
+        /// of them the extremes, is answering a question nobody asked.</para>
+        /// </summary>
+        private const float LowStreamLoadRadius = 380f;
+
+        /// <summary>See <see cref="LowStreamLoadRadius"/>. Balanced is also what
+        /// <c>WorldStreamer</c> carries as its own serialized default, deliberately — the middle
+        /// setting changes nothing.</summary>
+        private const float BalancedStreamLoadRadius = 650f;
+
+        /// <summary>See <see cref="LowStreamLoadRadius"/>. The widest radius in the game, and so the
+        /// worst case the draw-call budget has to survive.</summary>
+        private const float HighStreamLoadRadius = 820f;
+
         private static void BuildQualityLevels(QualityDirector quality)
         {
+
             HorizonAssetUtility.Configure(quality, serialized =>
             {
                 SerializedProperty levels = serialized.FindProperty("levels");
@@ -6284,15 +6319,15 @@ namespace Horizon.EditorTools
                 // The renderer asset and QualityDirector's guard are left in place for the device test
                 // that settles it. What would settle it in one line is a logcat.
                 Set((int)QualityPreset.Low, "Low",
-                    380f, 500f, 140f, 24, 320f, 460f,
+                    LowStreamLoadRadius, 500f, 140f, 24, 320f, 460f,
                     false, false, false, false, true, false, 0.33f, 0f, 30);
 
                 Set((int)QualityPreset.Balanced, "Balanced",
-                    650f, 820f, 220f, 56, 650f, 900f,
+                    BalancedStreamLoadRadius, 820f, 220f, 56, 650f, 900f,
                     true, true, false, true, true, true, 0.7f, 1f, 60);
 
                 Set((int)QualityPreset.High, "High",
-                    820f, 1000f, 260f, TrafficPoolSize, 800f, 1050f,
+                    HighStreamLoadRadius, 1000f, 260f, TrafficPoolSize, 800f, 1050f,
                     true, true, false, true, true, true, 1f, 1f, 60);
             });
         }
@@ -9698,8 +9733,51 @@ namespace Horizon.EditorTools
             return stations;
         }
 
+        /// <summary>
+        /// Writes the draw-call stations to an asset a running game can read.
+        ///
+        /// <para>The build works these places out from the courses and then throws them away, which is
+        /// fine for a log line and useless to anything that wants to <i>stand</i> at them. The frame
+        /// cost bench does, and it runs in Play mode where <c>DrawCallStations</c> and every course
+        /// table it reads are unreachable — those are build-time objects, which is the same wall
+        /// <c>FillingStations</c> records about asking how far along a road something is.</para>
+        ///
+        /// <para>Through <c>LoadOrCreate</c> like everything else generated here, so the asset keeps
+        /// its GUID across rebuilds and nothing that references it comes back unwired.</para>
+        /// </summary>
+        private static void BakeBenchStations(IReadOnlyList<Vector3> stations)
+        {
+            BenchStations asset = HorizonAssetUtility.LoadOrCreate(
+                BenchStationsPath, ScriptableObject.CreateInstance<BenchStations>);
+
+            var positions = new Vector3[stations.Count];
+            for (int i = 0; i < stations.Count; i++)
+            {
+                positions[i] = stations[i];
+            }
+
+            asset.Positions = positions;
+            EditorUtility.SetDirty(asset);
+
+            Debug.Log($"[Horizon] Bench stations: {positions.Length} places baked to "
+                    + $"{BenchStationsPath}, numbered as the draw-call report numbers them. "
+                    + "Tools > Horizon > Measure Frame Cost stands at each of these.");
+
+            if (positions.Length == 0)
+            {
+                Debug.LogError("[Horizon] Bench stations: nothing baked. The frame-cost bench has "
+                             + "nowhere to stand and will report an empty table, which reads exactly "
+                             + "like a bench that measured a world with no cost in it.");
+            }
+        }
+
+        /// <summary>Where the frame-cost bench looks for the places to stand.</summary>
+        private const string BenchStationsPath = "Assets/_Project/Settings/BenchStations.asset";
+
         private static void ReportDrawCallBudget(
-            Transform worldRoot, IReadOnlyList<Vector3> stations, float loadRadius)
+
+            Transform worldRoot, IReadOnlyList<Vector3> stations, string preset,
+            float loadRadius)
         {
             WorldChunk[] chunks = worldRoot.GetComponentsInChildren<WorldChunk>(true);
             if (chunks.Length == 0 || stations == null || stations.Count == 0)
@@ -9777,7 +9855,7 @@ namespace Horizon.EditorTools
                     $"({stations[order[i]].x:0}, {stations[order[i]].z:0}) {callsAt[order[i]]}");
             }
 
-            Debug.Log($"[Horizon] Draw calls at loadRadius {loadRadius:0} m: worst of "
+            Debug.Log($"[Horizon] Draw calls on {preset} (loadRadius {loadRadius:0} m): worst of "
                       + $"{stations.Count} stations is {worst} over {worstChunks} chunks plus "
                       + $"{unchunked} always resident, at station {worstStation + 1} "
                       + $"({stations[worstStation].x:0}, {stations[worstStation].z:0}). "
@@ -9787,8 +9865,9 @@ namespace Horizon.EditorTools
             if (worst > 400)
             {
                 Debug.LogWarning(
-                    $"[Horizon] {worst} resident material slots is past what a mid-range Android will "
-                    + "hold at 60 fps even after culling. Pull WorldStreamer.loadRadius in first — it is "
+                    $"[Horizon] {preset}: {worst} resident material slots is past what a "
+                    + "mid-range Android will hold at 60 fps even after culling. Pull that "
+                    + "preset's own StreamLoadRadius in first — it is "
                     + "one field and the fog already hides the result — before touching the submesh "
                     + "budget. See BuildingMeshes.SubmeshCount for the order of the levers.");
             }
