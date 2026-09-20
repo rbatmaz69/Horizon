@@ -130,6 +130,9 @@ namespace Horizon.EditorTools
             JourneyPage journey = BuildJourneyPage(safe, box, journeyArrow, map);
             Register(panelList, MenuPage.Journey, journey.Panel);
 
+            AudioPage audio = BuildAudioPage(safe, box);
+            Register(panelList, MenuPage.Audio, audio.Panel);
+
             HorizonAssetUtility.Configure(panels, serialized =>
                 HorizonAssetUtility.SetObjectArray(serialized, "panels", panelList.ToArray()));
 
@@ -145,6 +148,11 @@ namespace Horizon.EditorTools
                 serialized.FindProperty("schemeLabel").objectReferenceValue = controls.SchemeLabel;
                 serialized.FindProperty("sensitivitySlider").objectReferenceValue = controls.Sensitivity;
                 serialized.FindProperty("recalibrateButton").objectReferenceValue = controls.Recalibrate;
+                serialized.FindProperty("masterVolumeSlider").objectReferenceValue = audio.Master;
+                serialized.FindProperty("vehicleVolumeSlider").objectReferenceValue = audio.Vehicle;
+                serialized.FindProperty("interfaceVolumeSlider").objectReferenceValue =
+                    audio.Interface;
+                serialized.FindProperty("hapticsLabel").objectReferenceValue = audio.HapticsLabel;
                 serialized.FindProperty("timeSlider").objectReferenceValue = conditions.TimeSlider;
                 serialized.FindProperty("timeLabel").objectReferenceValue = conditions.TimeLabel;
                 serialized.FindProperty("weatherHeading").objectReferenceValue = conditions.WeatherHeading;
@@ -190,6 +198,7 @@ namespace Horizon.EditorTools
             WirePlace(place, start, menu, panels);
             WireConditions(conditions, start, menu, panels);
             WireControls(controls, menu, panels);
+            WireAudio(audio, menu, panels);
             WireQuality(quality, start, panels);
             WirePaused(paused, start, menu, panels, pauseButton, together);
 
@@ -1600,10 +1609,81 @@ namespace Horizon.EditorTools
             public RectTransform Panel;
             public Text SchemeLabel;
             public Slider Sensitivity;
+            public Button Sound;
             public GameObject Recalibrate;
             public Button CycleSteering;
             public Button CyclePedals;
             public Button Back;
+        }
+
+        private sealed class AudioPage
+        {
+            public RectTransform Panel;
+            public Slider Master;
+            public Slider Vehicle;
+            public Slider Interface;
+            public Button Haptics;
+            public Text HapticsLabel;
+            public Button Back;
+        }
+
+        /// <summary>
+        /// How loud the game is.
+        ///
+        /// <para><b>Three sliders and not one, and not six.</b> One master alone cannot answer the
+        /// complaint that produced this page — somebody who wants the engine quieter usually does not
+        /// want the menu to stop answering them, and a single slider makes that trade for them. Six,
+        /// one per source family, would invite a mix in which the car is not the loudest thing in the
+        /// frame, which is the arrangement <c>CLAUDE.md</c>'s audio section spends three paragraphs
+        /// rejecting. Master, the car, and the menu is the smallest set that lets the actual
+        /// complaint be fixed.</para>
+        ///
+        /// <para><b>The haptics switch belongs here rather than on the controls page</b>, although it
+        /// is an output of the phone rather than a sound. It is the other thing the device does to a
+        /// player that a player may want stopped without stopping the game, and a settings page
+        /// holding "everything the hardware does at you" is a more useful category than one holding
+        /// "things that are strictly audio".</para>
+        /// </summary>
+        private static AudioPage BuildAudioPage(RectTransform parent, Sprite box)
+        {
+            var page = new AudioPage();
+            page.Panel = TouchUiSetup.StackPanel(parent, "AudioPanel", box, PanelWidth);
+
+            TouchUiSetup.MenuLabel(page.Panel, "SOUND", 44, 60f);
+
+            TouchUiSetup.MenuLabel(page.Panel, "Overall", 26, 38f);
+            page.Master = BuildVolumeSlider(page.Panel, box, "Master");
+
+            TouchUiSetup.MenuLabel(page.Panel, "Car", 26, 38f);
+            page.Vehicle = BuildVolumeSlider(page.Panel, box, "Vehicle");
+
+            TouchUiSetup.MenuLabel(page.Panel, "Menu", 26, 38f);
+            page.Interface = BuildVolumeSlider(page.Panel, box, "Interface");
+
+            page.Haptics = TouchUiSetup.MenuButton(page.Panel, "Haptics", box, "Vibration: on");
+            page.HapticsLabel = page.Haptics.GetComponentInChildren<Text>();
+
+            page.Back = TouchUiSetup.MenuButton(page.Panel, "Back", box, "Back");
+            return page;
+        }
+
+        /// <summary>
+        /// A volume slider, 0 to 1, built at full.
+        ///
+        /// <para><b>Built at 1 and corrected by <c>PauseMenu</c> on the first frame</b>, rather than
+        /// serialized at whatever the developer last dragged it to. The saved value is not knowable at
+        /// build time — it is in the player's own PlayerPrefs — so the honest default is the one a
+        /// fresh install gets, and the page reads the real one when it opens.</para>
+        /// </summary>
+        private static Slider BuildVolumeSlider(RectTransform parent, Sprite box, string name)
+        {
+            Slider slider = TouchUiSetup.BuildTrackedSlider(parent, box, name);
+
+            slider.minValue = 0f;
+            slider.maxValue = 1f;
+            slider.value = 1f;
+
+            return slider;
         }
 
         private static ControlsPage BuildControlsPage(RectTransform parent, Sprite box)
@@ -1624,6 +1704,12 @@ namespace Horizon.EditorTools
 
             TouchUiSetup.MenuLabel(page.Panel, "Steering sensitivity", 26, 38f);
             page.Sensitivity = BuildSensitivitySlider(page.Panel, box);
+
+            // The way to the sound page, and it hangs off this one because this is where a player
+            // already comes to change how the game behaves at them. The start screen cannot take it:
+            // that page stands at 988 units against about 1000 of usable canvas, and its bottom row
+            // is already three buttons wide.
+            page.Sound = TouchUiSetup.MenuButton(page.Panel, "Sound", box, "Sound");
 
             page.Back = TouchUiSetup.MenuButton(page.Panel, "Back", box, "Back");
             return page;
@@ -1832,8 +1918,28 @@ namespace Horizon.EditorTools
             BindBack(page.Back, panels);
         }
 
+        private static void WireAudio(AudioPage page, PauseMenu menu, MenuPanels panels)
+        {
+            UnityEditor.Events.UnityEventTools.AddPersistentListener(
+                page.Master.onValueChanged,
+                new UnityEngine.Events.UnityAction<float>(menu.OnMasterVolumeChanged));
+
+            UnityEditor.Events.UnityEventTools.AddPersistentListener(
+                page.Vehicle.onValueChanged,
+                new UnityEngine.Events.UnityAction<float>(menu.OnVehicleVolumeChanged));
+
+            UnityEditor.Events.UnityEventTools.AddPersistentListener(
+                page.Interface.onValueChanged,
+                new UnityEngine.Events.UnityAction<float>(menu.OnInterfaceVolumeChanged));
+
+            Bind(page.Haptics, menu, nameof(PauseMenu.ToggleHaptics));
+            BindBack(page.Back, panels);
+        }
+
         private static void WireControls(ControlsPage page, PauseMenu menu, MenuPanels panels)
         {
+            BindPage(page.Sound, panels, MenuPage.Audio);
+
             Bind(page.CycleSteering, menu, nameof(PauseMenu.CycleSteering));
             Bind(page.CyclePedals, menu, nameof(PauseMenu.CyclePedals));
             Bind(page.Recalibrate.GetComponent<Button>(), menu, nameof(PauseMenu.RecalibrateTilt));

@@ -165,12 +165,15 @@ namespace Horizon.EditorTools
 
                 Restore();
 
+                CaptureAudio(canvas, camera, directory);
+
                 CaptureJourney(canvas, camera, directory);
 
                 CaptureStart(canvas, camera, directory);
 
                 Debug.Log($"[Horizon] HUD preview written to {directory}: {DrivingShot}, {MapShot}, "
                           + $"{FadeShot}, {MultiplayerShot}, {RoomShot}, {PhotoShot}, {GarageShot}, "
+                          + $"{AudioShot}, "
                           + $"{JourneyShot} and {StartShot}");
             }
             finally
@@ -236,6 +239,17 @@ namespace Horizon.EditorTools
         /// the wrong row height shows two and a half cars, which is a fault no count can report.</para>
         /// </summary>
         private const string GarageShot = "HudPreview_Garage.png";
+
+        /// <summary>
+        /// The sound page.
+        ///
+        /// <para><b>The one page in this menu that no frame could otherwise show at all</b>, and
+        /// it is also the one whose subject is invisible by nature: a volume makes no pixel. What
+        /// the picture can answer is whether three sliders, a vibration row and a Back button lay
+        /// out inside the panel and inside the screen — which is exactly what <c>ValidatePageHeights</c>
+        /// counts and cannot look at.</para>
+        /// </summary>
+        private const string AudioShot = "HudPreview_Audio.png";
 
         /// <summary>
         /// The start screen, over the world.
@@ -529,6 +543,48 @@ namespace Horizon.EditorTools
         /// honest picture: the interesting question is whether the page reads with nothing in those
         /// lists, because that is what everybody sees first.</para>
         /// </summary>
+        /// <summary>
+        /// The sound page, with its sliders put somewhere worth photographing.
+        ///
+        /// <para><b>Three different positions rather than the built default.</b> The page is
+        /// built with all three sliders at 1 and <c>PauseMenu.RefreshAudio</c> — which would put
+        /// the player's own saved values on them — has never run in a saved scene, so left alone
+        /// the frame comes back as three identical full bars. That is a legitimate state and it
+        /// answers nothing: it cannot show where a handle sits at a middling value, which is the
+        /// only thing about a slider a picture can check. Driven here rather than serialized, for
+        /// the reason <c>PlayerChoices.SeedVisited</c> gives about the viewpoint marks — a tool
+        /// that wrote a developer's preferences to take a photograph would be the working-tree
+        /// hazard moved somewhere git cannot see it.</para>
+        /// </summary>
+        private static void CaptureAudio(Canvas canvas, Camera camera, string directory)
+        {
+            ShowMenuPage(canvas, "AudioPanel");
+
+            SetSlider(canvas, "Master", 0.85f);
+            SetSlider(canvas, "Vehicle", 0.4f);
+            SetSlider(canvas, "Interface", 0.65f);
+
+            Canvas.ForceUpdateCanvases();
+            MapPreviewRenderer.Shoot(camera, Width, Height, Path.Combine(directory, AudioShot), Msaa);
+
+            Restore();
+        }
+
+        private static void SetSlider(Canvas canvas, string sliderName, float value)
+        {
+            UnityEngine.UI.Slider[] sliders =
+                canvas.GetComponentsInChildren<UnityEngine.UI.Slider>(true);
+
+            for (int i = 0; i < sliders.Length; i++)
+            {
+                if (sliders[i].name == sliderName)
+                {
+                    sliders[i].SetValueWithoutNotify(value);
+                    return;
+                }
+            }
+        }
+
         private static void ShowMenuPage(Canvas canvas, string panelName)
         {
             Hide(canvas, "Wheel");

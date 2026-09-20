@@ -186,7 +186,16 @@ namespace Horizon.Game
 
         private void Pulse(int milliseconds, float amplitude, string what)
         {
-            float scaled = amplitude * amount;
+            // The switch is read here and at no other site, because this is the one place a
+            // pulse can be asked for. A flag tested at each of the three callers would be
+            // three chances to add a fourth caller and forget — and what that ships is a
+            // phone that still buzzes after the player has turned buzzing off, which is the
+            // setting failing at the only thing it does.
+            //
+            // LastPulse still records what was asked for, so DriveDebugOverlay shows the
+            // suppression rather than an absence: a haptics line that simply stopped
+            // updating would read as the director having died.
+            float scaled = PlayerChoices.Haptics ? amplitude * amount : 0f;
             LastPulse = $"{what} {milliseconds} ms at {scaled:0.00}";
 
             if (scaled > 0.001f)

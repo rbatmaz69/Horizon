@@ -3671,6 +3671,115 @@ gone silent looks exactly like one that has not, in every frame this project tak
 `HapticsDirector`, and it is a second thing the player may want to turn off on its own; that is a
 setting and a decision, not a line appended to this one.
 
+## How loud it is
+
+**This game could not be turned down.** No master volume, no mix, no mute, no way to stop the phone
+buzzing — on a game whose engine is a synthesised harmonic stack that starts on the frame the car is
+placed and never stops, with rain, impacts, tyre scrape and sixty menu taps layered over it. Every
+other decision in the audio section of this file is about what the mix *should* be, argued carefully,
+and not one of them is worth anything to somebody who wants it quieter.
+
+**It was reported as a headache.** Not by a check, not by a log line, and not by any of the four
+hundred and sixty pictures this project takes of itself — by the person listening to it. That is the
+same instrument that reported the car in its own shadow, the reversing lamps that read as two lamps
+missing, and the sector gates nobody could see: *a check tells you whether a thing is what you said it
+was, and it can never tell you whether it should exist.* Nothing here was broken. The number simply
+existed nowhere a player could reach.
+
+**Three sliders, and both of the obvious alternatives are worse.** One master alone cannot answer the
+complaint — somebody who wants the engine quieter rarely wants the menu to stop answering them, and a
+single slider makes that trade on their behalf. One per source family would be six, and would invite a
+mix in which the car is not the loudest thing in the frame, which is the arrangement the audio section
+above spends three paragraphs arriving at. Overall, the car, and the menu is the smallest set in which
+the actual complaint is expressible.
+
+**`AudioLevels` is in `Horizon.Core`, and that is the module layout rather than a preference.** The
+sound is made in `Horizon.Vehicle` — eleven sources across `EngineAudio`, `ContactAudio` and
+`RainAudio` — and the choice is made in a menu, which is `Horizon.Game`. A lower module may not
+reference a higher one, so the number lives in the assembly with no dependencies and is written from
+above. `DriveInput.Current` is the existing example and this follows it rather than inventing a
+second shape. `GroundSurface` and `SurfaceRelief` are there for the same reason.
+
+**Not an `AudioMixer`, which is the ordinary Unity answer.** A mixer is a GUID-linked asset with no
+scripting API to create one, and everything here is built from code by `PrototypeSetup` precisely so
+that it can be reviewed as a diff. It would be the first hand-authored asset in the world and the
+first thing a rebuild could not reproduce.
+
+**And not a director pushing volumes at the sources.** Every one of those eleven has its level
+recomputed from the car's state on the frame it is heard — revs, load, slip, boost, closing speed, how
+much roof is overhead. A director writing `volume` would be a second writer on a field with one owner,
+and what shows is an engine fighting its own mix. The scale is read where the level is already being
+written, through `AudioLevels.SetVehicleVolume`, and nowhere else.
+
+**That last rule is checkable rather than a convention, and the first version of the check was wrong
+in the way this file keeps writing down.** The invariant was stated as *no `.volume =` anywhere in
+`Horizon.Vehicle`*. It was true the moment it was written, it was quoted as proof, and it missed four
+sounds outright: the exhaust bang, the overrun, the blow-off valve and the impact thud take their
+level as an argument to `PlayOneShot` and never touch `AudioSource.volume` at all. So the car could be
+turned down to nothing and the first thing it hit still arrived at full level — the worst exception a
+slider built for a headache could have, and invisible to the grep that was standing in for a test.
+
+**A check that cannot reach its subject finds nothing wrong and is indistinguishable from a clean
+pass.** That sentence is already in this file three times — about `ValidateSurfaces`' rays, about
+`ValidateDriveableCorridor`'s box being narrower than the cars, about `TyreProud` reading healthy while
+the cars stood on spacers — and it was written *by the grep's own author, in the same commit*. The
+invariant is two greps now: neither `.volume =` nor `PlayOneShot(` may appear in that assembly, and
+`AudioLevels.PlayVehicleOneShot` is the second door. A scale applied at ten sites out of fourteen is
+one sound that ignores the slider, which reads as the setting being broken rather than as a line having
+been missed — the "one forgotten call" failure already recorded against tagged surfaces, against the
+wind mask and against `VegetationStats.Add`.
+
+**The haptics switch is one test in `HapticsDirector.Pulse`**, the single point every pulse passes
+through. Tested at the three callers instead, it would be three chances for a fourth caller to be added
+without it — and what ships then is a phone that still buzzes after buzzing was turned off, which is the
+setting failing at the only thing it does. `LastPulse` still records what was *asked* for, so
+`DriveDebugOverlay` shows the suppression rather than an absence: a haptics line that simply stopped
+updating would read as the director having died.
+
+**`AudioDirector` polls rather than being told, for `WeatherDirector`'s reason.** Every path that can
+change a volume would otherwise have to remember to call it, and a forgotten call is a slider that does
+nothing. Three float comparisons a frame is free, and the native write behind them happens only when a
+number actually moved.
+
+**No ramp, which is the opposite call from the rain's and for the opposite reason.** A volume slider is
+dragged while the sound it controls is playing, and hearing the result under your thumb is the entire
+point. Easing towards the new value puts lag between the finger and the ear on the one control in this
+game whose feedback *is* the thing being controlled, and that reads as the slider being broken.
+
+**The defaults are all 1, and that is deliberate restraint.** What was asked for was a control, not a
+new mix. If the level the engine was tuned at is itself too much — and it may well be — that is a
+separate judgement and it wants driving rather than a number nudged on the strength of one report. The
+control is what makes the question answerable at all.
+
+**The way in is the controls page, and that is arithmetic.** The start screen stands at 988 units
+against about 1000 of usable canvas and its bottom row is already three buttons wide; the controls page
+is where a player already goes to change how the game behaves at them. `ValidatePageHeights` still
+reports `Conditions` as the tallest at 1000, so both pages fit.
+
+**`HudPreview_Audio` drives its own sliders to three different values before the shot.** The page is
+built with all three at 1 and `PauseMenu.RefreshAudio` has never run in a saved scene, so left alone the
+frame comes back as three identical full bars — a legitimate state that answers nothing, because it
+cannot show where a handle sits at a middling value, which is the only thing about a slider a picture
+can check. Driven rather than serialized, for the reason `PlayerChoices.SeedVisited` gives.
+
+**And the thing that produced the report was this project's own bench.** `FrameCostBenchRunner` holds
+Play mode for the better part of ten minutes with a car at idle, out of a batch process nobody watched
+start, and `EngineAudio` is a one-second loop — so what it made was an unbroken drone. It takes
+`AudioListener.volume` to zero for the length of the run and gives it back on every exit, including both
+early ones. A tool that measures frames has no business making a noise, and every number it prints is
+correct either way. `AudioListener.volume` is a runtime global and touches no asset, so unlike most of
+what this project mutes or points elsewhere for the length of a measurement, there is nothing here to
+leave modified in a working tree.
+
+**And that bench cannot be run in batch mode at all, which took two hung runs and a table of zeros to
+establish.** First it waited on `WaitForEndOfFrame`, which Unity never signals under `-batchmode` — so
+the coroutine stopped at the first station, at full CPU, with no exception and no log line, looking
+exactly like a bench being thorough. Fixed to a plain frame wait it then ran to completion and reported
+**every station drawing nothing**, because `UnityStats` reports the *Game view's* last frame and a batch
+editor has no Game view. It refuses batch mode now rather than pretending, and the per-station "drew
+nothing" error is what stands between that mistake and a table of confident noughts — the shape of an
+answer, which is the thing this project fears more than a missing one.
+
 ## What you have done
 
 Three things this game kept and never showed together. `PlayerChoices.VisitedCount` **had no reader

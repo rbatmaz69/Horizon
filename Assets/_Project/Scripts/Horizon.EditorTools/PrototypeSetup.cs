@@ -6113,6 +6113,13 @@ namespace Horizon.EditorTools
             DriveDebugOverlay overlay = root.AddComponent<DriveDebugOverlay>();
             QualityDirector quality = root.AddComponent<QualityDirector>();
 
+            // How loud the game is. On the Bootstrap object and not in the world, because the
+            // car starts making noise on the frame it is placed — a director that arrived with
+            // the additive load would let a second of engine through at full volume for
+            // somebody who had set it to nothing, and that second is the whole of the
+            // complaint this exists to answer.
+            root.AddComponent<AudioDirector>();
+
             // On the Bootstrap object, because what it counts has to survive a zone change and because
             // the car it reads does not exist until the additive load has finished.
             root.AddComponent<Odometer>();

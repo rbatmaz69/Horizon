@@ -40,6 +40,13 @@ namespace Horizon.Game
         [Header("Settings widgets")]
         [SerializeField] private Text schemeLabel;
         [SerializeField] private Slider sensitivitySlider;
+
+        [Tooltip("The sound page's three sliders and its vibration row. See AudioDirector for "
+               + "who owns the numbers these write.")]
+        [SerializeField] private Slider masterVolumeSlider;
+        [SerializeField] private Slider vehicleVolumeSlider;
+        [SerializeField] private Slider interfaceVolumeSlider;
+        [SerializeField] private Text hapticsLabel;
         [SerializeField] private GameObject recalibrateButton;
 
         [Header("Start widgets")]
@@ -622,6 +629,54 @@ namespace Horizon.Game
         /// <see cref="TouchControlState.SteerSensitivity01"/> and decides for itself what that means in
         /// its own units, so nothing here has to know which one is active.
         /// </summary>
+        /// <summary>
+        /// The three volume sliders, and the vibration row.
+        ///
+        /// <para><b>Saved on every move rather than when the page closes.</b> A volume is dragged
+        /// and then listened to, and the way out of this page is as often the hardware back button
+        /// or the app being switched away from as it is the Back row — so a value held until close
+        /// is a value that is sometimes lost. <c>PlayerPrefs.Save</c> touches the disk, which the
+        /// performance budget forbids in driving code; this is a menu at <c>timeScale</c> zero,
+        /// which is the one place in this game where that rule does not apply.</para>
+        ///
+        /// <para><b>Nothing here writes a volume at a source.</b> These set the saved choice and
+        /// <c>AudioDirector</c> picks it up — polling, so that a path which forgets to tell it
+        /// cannot exist. See that class for why it is not told.</para>
+        /// </summary>
+        public void OnMasterVolumeChanged(float value)
+        {
+            PlayerChoices.MasterVolume = Mathf.Clamp01(value);
+            PlayerChoices.Save();
+        }
+
+        /// <summary>See <see cref="OnMasterVolumeChanged"/>.</summary>
+        public void OnVehicleVolumeChanged(float value)
+        {
+            PlayerChoices.VehicleVolume = Mathf.Clamp01(value);
+            PlayerChoices.Save();
+        }
+
+        /// <summary>See <see cref="OnMasterVolumeChanged"/>.</summary>
+        public void OnInterfaceVolumeChanged(float value)
+        {
+            PlayerChoices.InterfaceVolume = Mathf.Clamp01(value);
+            PlayerChoices.Save();
+        }
+
+        /// <summary>
+        /// Turns the phone's vibration on or off.
+        ///
+        /// <para>A row that reports its own state rather than a checkbox, which is what every
+        /// other two-state control in this menu already is — see the steering and throttle rows on
+        /// the controls page. One shape of control for one shape of decision.</para>
+        /// </summary>
+        public void ToggleHaptics()
+        {
+            PlayerChoices.Haptics = !PlayerChoices.Haptics;
+            PlayerChoices.Save();
+            RefreshAudio();
+        }
+
         public void OnSteerSensitivityChanged(float value)
         {
             TouchControlState.SteerSensitivity01 = Mathf.Clamp01(value);
@@ -689,6 +744,29 @@ namespace Horizon.Game
             if (recalibrateButton != null && router != null)
             {
                 recalibrateButton.SetActive(router.Steering == SteeringMethod.Tilt);
+            }
+
+            RefreshAudio();
+        }
+
+        /// <summary>
+        /// Puts the saved volumes on the sound page's sliders.
+        ///
+        /// <para><b>Without notifying</b>, which is the whole reason this is a method rather than
+        /// an assignment: a slider written normally raises <c>onValueChanged</c>, so seeding it
+        /// from the saved value would call the handler, which saves — harmless here, and exactly
+        /// the shape of bug that writes a default over a player's choice the first time somebody
+        /// adds a clamp. The tilt sensitivity slider beside it is seeded the same way.</para>
+        /// </summary>
+        private void RefreshAudio()
+        {
+            masterVolumeSlider?.SetValueWithoutNotify(PlayerChoices.MasterVolume);
+            vehicleVolumeSlider?.SetValueWithoutNotify(PlayerChoices.VehicleVolume);
+            interfaceVolumeSlider?.SetValueWithoutNotify(PlayerChoices.InterfaceVolume);
+
+            if (hapticsLabel != null)
+            {
+                hapticsLabel.text = PlayerChoices.Haptics ? "Vibration: on" : "Vibration: off";
             }
         }
     }

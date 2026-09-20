@@ -102,5 +102,19 @@ namespace Horizon.Game
         /// in a saved <c>UnityEvent</c>, which this enum's own remarks now say six times.</para>
         /// </summary>
         Journey = 13,
+
+        /// <summary>
+        /// How loud the game is, and whether the phone may buzz.
+        ///
+        /// <para><b>There was no such page and no such setting.</b> The engine is synthesised and
+        /// plays continuously from the moment the car is placed; the menu taps, the rain and the
+        /// impacts all sit on top of it; and none of it could be turned down by one decibel. It was
+        /// reported as a headache, which is the only way a fault of this kind is ever reported.</para>
+        ///
+        /// <para><b>Appended at 14</b>, which this enum's remarks now say seven times: the page a
+        /// button opens is a bare integer in a saved <c>UnityEvent</c>, so a value inserted in the
+        /// middle sends every button after it to the wrong screen.</para>
+        /// </summary>
+        Audio = 14,
     }
 }

@@ -69,6 +69,19 @@ namespace Horizon.Game
         private const string NameKey = "Horizon.Name";
 
         /// <summary>
+        /// The three volumes and the haptics switch.
+        ///
+        /// <para>Floats 0..1, stored under their own keys rather than packed, for the reason this
+        /// class records against <c>WeatherPreset</c>: a value whose meaning depends on its
+        /// position is one that breaks silently the first time the list changes. A key per setting
+        /// costs a few bytes and cannot be renumbered.</para>
+        /// </summary>
+        private const string MasterVolumeKey = "Horizon.Volume.Master";
+        private const string VehicleVolumeKey = "Horizon.Volume.Vehicle";
+        private const string InterfaceVolumeKey = "Horizon.Volume.Interface";
+        private const string HapticsKey = "Horizon.Haptics";
+
+        /// <summary>
         /// The viewpoints this player has stood at, one name per line.
         ///
         /// <para><b>Names and not a bitmask, and the deviation is deliberate.</b> A mask indexed by
@@ -219,6 +232,32 @@ namespace Horizon.Game
         /// when it changes rather than at the next <c>Save</c>. <c>Odometer</c> is the only writer and
         /// it batches, so what an app kill costs is the last few hundred metres.</para>
         /// </summary>
+        /// <summary>
+        /// Everything, the menu included. Spent on <c>AudioListener.volume</c>.
+        ///
+        /// <para><b>This game had no volume control of any kind</b> — no master, no mix, no mute —
+        /// while the engine is a synthesised stack that runs from the moment the car is placed and
+        /// never stops. See <c>Horizon.Core.AudioLevels</c> for why the numbers live there and are
+        /// only stored here.</para>
+        /// </summary>
+        public static float MasterVolume { get; set; } = 1f;
+
+        /// <summary>The car: engine, exhaust, turbo, tyres, impacts and the rain on the roof.</summary>
+        public static float VehicleVolume { get; set; } = 1f;
+
+        /// <summary>The menu's two taps.</summary>
+        public static float InterfaceVolume { get; set; } = 1f;
+
+        /// <summary>
+        /// Whether the phone is allowed to buzz.
+        ///
+        /// <para>A setting rather than a constant because haptics is the one output here that
+        /// cannot be ignored — a sound can be left playing quietly in a pocket, a vibration cannot
+        /// — and because on a phone it is the setting most likely to be wanted off for a reason
+        /// that has nothing to do with the game.</para>
+        /// </summary>
+        public static bool Haptics { get; set; } = true;
+
         public static float Distance { get; private set; }
 
         /// <summary>
@@ -327,6 +366,14 @@ namespace Horizon.Game
 
             Name = PlayerPrefs.GetString(NameKey, string.Empty);
 
+            // Clamped on read like everything else here, because these come off disk and a file
+            // edited by hand — or written by a build that once had a different range — must cost
+            // one launch at the wrong volume rather than an AudioListener at minus three.
+            MasterVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(MasterVolumeKey, 1f));
+            VehicleVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(VehicleVolumeKey, 1f));
+            InterfaceVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(InterfaceVolumeKey, 1f));
+            Haptics = PlayerPrefs.GetInt(HapticsKey, 1) != 0;
+
             Distance = PlayerPrefs.GetFloat(DistanceKey, 0f);
 
             visited.Clear();
@@ -364,6 +411,10 @@ namespace Horizon.Game
             PlayerPrefs.SetInt(WeatherKey, (int)Weather);
             PlayerPrefs.SetInt(QualityKey, (int)Quality);
             PlayerPrefs.SetString(NameKey, Name != null ? Name : string.Empty);
+            PlayerPrefs.SetFloat(MasterVolumeKey, MasterVolume);
+            PlayerPrefs.SetFloat(VehicleVolumeKey, VehicleVolume);
+            PlayerPrefs.SetFloat(InterfaceVolumeKey, InterfaceVolume);
+            PlayerPrefs.SetInt(HapticsKey, Haptics ? 1 : 0);
             PlayerPrefs.Save();
         }
 

@@ -1,3 +1,4 @@
+using Horizon.Core;
 using Horizon.Input;
 using UnityEngine;
 
@@ -268,12 +269,12 @@ namespace Horizon.Vehicle
 
             if (engineLoadSource != null)
             {
-                engineLoadSource.volume = 0f;
+                AudioLevels.SetVehicleVolume(engineLoadSource, 0f);
             }
 
             if (exhaustToneSource != null)
             {
-                exhaustToneSource.volume = 0f;
+                AudioLevels.SetVehicleVolume(exhaustToneSource, 0f);
             }
 
             // Builds the three clips and starts all three sources.
@@ -283,7 +284,7 @@ namespace Horizon.Vehicle
             {
                 tyreSource.clip = BuildSquealClip();
                 tyreSource.loop = true;
-                tyreSource.volume = 0f;
+                AudioLevels.SetVehicleVolume(tyreSource, 0f);
                 tyreSource.Play();
             }
 
@@ -294,7 +295,7 @@ namespace Horizon.Vehicle
             {
                 turboSource.clip = BuildTurboClip();
                 turboSource.loop = true;
-                turboSource.volume = 0f;
+                AudioLevels.SetVehicleVolume(turboSource, 0f);
                 turboSource.Play();
             }
 
@@ -382,13 +383,13 @@ namespace Horizon.Vehicle
             if (engineSource != null)
             {
                 engineSource.pitch = pitch;
-                engineSource.volume = level * (1f - load);
+                AudioLevels.SetVehicleVolume(engineSource, level * (1f - load));
             }
 
             if (engineLoadSource != null)
             {
                 engineLoadSource.pitch = pitch;
-                engineLoadSource.volume = level * load;
+                AudioLevels.SetVehicleVolume(engineLoadSource, level * load);
             }
 
             // The pipe follows the same note, and is loudest when the engine is working — but never
@@ -399,8 +400,9 @@ namespace Horizon.Vehicle
                 float exhaustLevel = config != null ? config.ExhaustLevel : 0.55f;
 
                 exhaustToneSource.pitch = pitch;
-                exhaustToneSource.volume = exhaustVolume * exhaustLevel
-                                          * (0.35f + 0.65f * load) * coverGain * runGain;
+                AudioLevels.SetVehicleVolume(
+                    exhaustToneSource,
+                    exhaustVolume * exhaustLevel * (0.35f + 0.65f * load) * coverGain * runGain);
             }
 
             if (engineReverb != null)
@@ -443,7 +445,7 @@ namespace Horizon.Vehicle
             // The first frame of the shift, not every frame of it.
             if (shifting && !wasShifting && throttle >= bangThrottle && revs >= bangRevs)
             {
-                exhaustSource.PlayOneShot(bangClip, bangVolume * boost);
+                AudioLevels.PlayVehicleOneShot(exhaustSource, bangClip, bangVolume * boost);
                 Banged?.Invoke();
             }
 
@@ -458,7 +460,8 @@ namespace Horizon.Vehicle
                 {
                     // Quieter than a shift bang and quieter still as the revs fall away.
                     float fade = Mathf.InverseLerp(overrunRevs, 1f, revs);
-                    exhaustSource.PlayOneShot(bangClip, overrunVolume * boost * (0.4f + 0.6f * fade));
+                    AudioLevels.PlayVehicleOneShot(
+                        exhaustSource, bangClip, overrunVolume * boost * (0.4f + 0.6f * fade));
                     Crackled?.Invoke();
 
                     overrunTimer = overrunInterval * (0.55f + NextFloat() * 1.1f);
@@ -509,7 +512,7 @@ namespace Horizon.Vehicle
 
                 if (turboSource != null)
                 {
-                    turboSource.volume = 0f;
+                    AudioLevels.SetVehicleVolume(turboSource, 0f);
                 }
 
                 return;
@@ -528,7 +531,9 @@ namespace Horizon.Vehicle
 
             if (turboSource != null)
             {
-                turboSource.volume = whistleVolume * whistle * boostPressure * boostPressure * coverGain;
+                AudioLevels.SetVehicleVolume(
+                    turboSource,
+                    whistleVolume * whistle * boostPressure * boostPressure * coverGain);
 
                 // An octave below the car's note at the bottom to the note itself at full boost. A
                 // compressor's whistle is its shaft speed, so it rises with boost and not with rpm —
@@ -565,8 +570,10 @@ namespace Horizon.Vehicle
             {
                 // Scaled by how much boost there was to lose, so a lift at the top of third is a report
                 // and a lift at part load is a sigh.
-                exhaustSource.PlayOneShot(
-                    blowOffClip, blowOffVolume * valve * (0.35f + 0.65f * boostPressure) * coverGain);
+                AudioLevels.PlayVehicleOneShot(
+                    exhaustSource,
+                    blowOffClip,
+                    blowOffVolume * valve * (0.35f + 0.65f * boostPressure) * coverGain);
                 blowOffTimer = blowOffCooldown;
             }
 
@@ -590,7 +597,7 @@ namespace Horizon.Vehicle
 
             // Squared, so a tyre on the edge of grip whispers and one properly alight howls — a linear
             // ramp has the car squealing gently through every roundabout.
-            tyreSource.volume = squealVolume * slip * slip;
+            AudioLevels.SetVehicleVolume(tyreSource, squealVolume * slip * slip);
             tyreSource.pitch = Mathf.Lerp(0.82f, 1.25f, slip);
         }
 

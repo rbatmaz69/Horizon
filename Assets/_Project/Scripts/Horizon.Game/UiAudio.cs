@@ -1,3 +1,4 @@
+using Horizon.Core;
 using UnityEngine;
 
 namespace Horizon.Game
@@ -78,7 +79,11 @@ namespace Horizon.Game
                 return;
             }
 
-            source.PlayOneShot(clip, level);
+            // Scaled here and not at the source, because PlayOneShot takes the level per call:
+            // AudioSource.volume is never written on this one, so there is nothing for a director
+            // to push at. AudioLevels.Interface is the menu's own slider; the master is spent on
+            // AudioListener.volume and reaches this the same way it reaches everything else.
+            source.PlayOneShot(clip, level * AudioLevels.Interface);
         }
 
         /// <summary>

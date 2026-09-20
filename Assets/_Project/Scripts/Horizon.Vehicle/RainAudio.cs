@@ -1,3 +1,4 @@
+using Horizon.Core;
 using UnityEngine;
 
 namespace Horizon.Vehicle
@@ -68,7 +69,7 @@ namespace Horizon.Vehicle
 
             source.clip = BuildRainClip();
             source.loop = true;
-            source.volume = 0f;
+            AudioLevels.SetVehicleVolume(source, 0f);
             source.Play();
         }
 
@@ -84,7 +85,7 @@ namespace Horizon.Vehicle
 
             heard = Mathf.Lerp(heard, target, 1f - Mathf.Exp(-LevelResponse * Time.deltaTime));
 
-            source.volume = rainVolume * heard;
+            AudioLevels.SetVehicleVolume(source, rainVolume * heard);
 
             // Duller under a roof as well as quieter. What a bridge takes away first is the top of the
             // spectrum — the hiss of drops landing near you — and level alone reads as the rain having

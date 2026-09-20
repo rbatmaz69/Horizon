@@ -1,3 +1,4 @@
+using Horizon.Core;
 using UnityEngine;
 
 namespace Horizon.Vehicle
@@ -138,17 +139,17 @@ namespace Horizon.Vehicle
 
             if (scrapeSource != null)
             {
-                scrapeSource.volume = 0f;
+                AudioLevels.SetVehicleVolume(scrapeSource, 0f);
             }
 
             if (rumbleSource != null)
             {
-                rumbleSource.volume = 0f;
+                AudioLevels.SetVehicleVolume(rumbleSource, 0f);
             }
 
             if (gritSource != null)
             {
-                gritSource.volume = 0f;
+                AudioLevels.SetVehicleVolume(gritSource, 0f);
             }
         }
 
@@ -182,7 +183,8 @@ namespace Horizon.Vehicle
             }
 
             impactSource.pitch = Mathf.Lerp(1.3f, 0.72f, severity);
-            impactSource.PlayOneShot(thud, Mathf.Lerp(lightImpactVolume, impactVolume, severity));
+            AudioLevels.PlayVehicleOneShot(
+                impactSource, thud, Mathf.Lerp(lightImpactVolume, impactVolume, severity));
         }
 
         private void UpdateScrape(float follow)
@@ -195,7 +197,7 @@ namespace Horizon.Vehicle
             float speed = Mathf.Clamp01(vehicle.ScrapeSpeed / Mathf.Max(0.1f, scrapeFullSpeed));
 
             scrapeLevel = Mathf.Lerp(scrapeLevel, speed, follow);
-            scrapeSource.volume = scrapeVolume * scrapeLevel;
+            AudioLevels.SetVehicleVolume(scrapeSource, scrapeVolume * scrapeLevel);
             scrapeSource.pitch = Mathf.Lerp(0.7f, 1.35f, scrapeLevel);
         }
 
@@ -234,13 +236,13 @@ namespace Horizon.Vehicle
 
             if (rumbleSource != null)
             {
-                rumbleSource.volume = level * (1f - gritBlend);
+                AudioLevels.SetVehicleVolume(rumbleSource, level * (1f - gritBlend));
                 rumbleSource.pitch = pitch;
             }
 
             if (gritSource != null)
             {
-                gritSource.volume = level * gritBlend;
+                AudioLevels.SetVehicleVolume(gritSource, level * gritBlend);
                 gritSource.pitch = pitch;
             }
         }
@@ -254,7 +256,7 @@ namespace Horizon.Vehicle
 
             source.clip = clip;
             source.loop = true;
-            source.volume = 0f;
+            AudioLevels.SetVehicleVolume(source, 0f);
             source.Play();
         }
 
