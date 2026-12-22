@@ -252,13 +252,21 @@ namespace Horizon.EditorTools
             /// and a separate asset only so that the rain can tell them apart from a hillside.
             /// </summary>
             public readonly Material TownStreet;
+            public readonly Material Forecourt;
             public readonly Material Rock;
             public readonly Material Lane;
             public readonly Material Footway;
             public readonly Material WindowDay;
+
+            /// <summary>Lit at every hour, as a tunnel is.</summary>
+            public readonly Material TunnelLamp;
+            public readonly Material TunnelGlow;
             public readonly Material WindowNight;
             public readonly Material LampNight;
             public readonly Material LampPool;
+
+            /// <summary>The same light, switched off: black, on a shader that then draws nothing.</summary>
+            public readonly Material LampPoolDay;
 
             /// <summary>
             /// A filling station's sign face. Unlit and bright, and it never changes.
@@ -459,6 +467,8 @@ namespace Horizon.EditorTools
                 // state and to leave the dry one pixel-identical, which is checkable in the town frames.
                 // Whether a town street should be as glossy as a trunk road when dry is a separate
                 // question and a separate look — see RoadTint's own note for the argument it would use.
+                Forecourt = HorizonAssetUtility.LoadOrCreateMaterial(
+                    MaterialsFolder + "/M_Forecourt.mat", "M_Forecourt", FuelStationMeshes.ApronColour, 0.12f);
                 TownStreet = HorizonAssetUtility.LoadOrCreateTintMaterial(
                     MaterialsFolder + "/M_TownStreet.mat", "M_TownStreet", 0.08f);
 
@@ -527,6 +537,8 @@ namespace Horizon.EditorTools
                 LampPool = HorizonAssetUtility.LoadOrCreateUnlitMaterial(
                     MaterialsFolder + "/M_LampPool.mat", "M_LampPool",
                     new Color(0.62f, 0.54f, 0.38f));
+                LampPoolDay = HorizonAssetUtility.LoadOrCreateUnlitMaterial(
+                    MaterialsFolder + "/M_LampPoolDay.mat", "M_LampPoolDay", Color.black);
 
                 // Warm near-white, and under 1 on every channel unlike the lamps above: those are light
                 // sources and are allowed to blow out, this is a painted panel catching the day. It has
@@ -594,6 +606,10 @@ namespace Horizon.EditorTools
                     TrafficPaint("M_TrafficNavy", new Color(0.22f, 0.27f, 0.36f)),
                     TrafficPaint("M_TrafficRust", new Color(0.46f, 0.31f, 0.23f)),
                 };
+                TunnelGlow = HorizonAssetUtility.LoadOrCreateUnlitMaterial(
+                    MaterialsFolder + "/M_TunnelGlow.mat", "M_TunnelGlow", new Color(0.30f, 0.21f, 0.11f));
+                TunnelLamp = HorizonAssetUtility.LoadOrCreateUnlitMaterial(
+                    MaterialsFolder + "/M_TunnelLamp.mat", "M_TunnelLamp", new Color(1.9f, 1.35f, 0.72f));
                 Concrete = HorizonAssetUtility.LoadOrCreateMaterial(
                     MaterialsFolder + "/M_Concrete.mat", "M_Concrete", new Color(0.52f, 0.51f, 0.49f), 0.20f);
 
@@ -748,6 +764,39 @@ namespace Horizon.EditorTools
             /// </summary>
             private void DressGround()
             {
+                Shader glass = Shader.Find("Horizon/Glass");
+                if (glass == null)
+                {
+                    Debug.LogError("[Horizon] Horizon/Glass not found, so every window in the world is a flat "
+                                   + "rectangle. If it is in Art/Shaders, it failed to compile.");
+                }
+                else
+                {
+                    WindowDay.shader = glass;
+                    WindowDay.SetFloat("_Lit", 0f);
+                    WindowNight.shader = glass;
+                    WindowNight.SetFloat("_Lit", 1f);
+
+                    Shader pool = Shader.Find("Horizon/LightPool");
+                    LampPool.shader = pool;
+                    LampPool.SetColor("_BaseColor", new Color(0.50f, 0.37f, 0.21f));
+                    LampPool.renderQueue = -1;
+                    LampPoolDay.shader = pool;
+                    LampPoolDay.SetColor("_BaseColor", Color.black);
+                    LampPoolDay.renderQueue = -1;
+                    TunnelGlow.shader = pool;
+                    TunnelGlow.SetColor("_BaseColor", new Color(0.30f, 0.21f, 0.11f));
+                    TunnelGlow.renderQueue = -1;
+                    EditorUtility.SetDirty(TunnelGlow);
+                    EditorUtility.SetDirty(LampPool);
+                    EditorUtility.SetDirty(LampPoolDay);
+
+                    // Brighter than it was, because every pane now takes a tone at or under one of it.
+                    WindowNight.SetColor("_BaseColor", new Color(1.12f, 1.05f, 0.92f));
+                    EditorUtility.SetDirty(WindowDay);
+                    EditorUtility.SetDirty(WindowNight);
+                }
+
                 Shader ground = Shader.Find("Horizon/Ground");
                 Shader water = Shader.Find("Horizon/Water");
                 if (ground == null || water == null)
@@ -778,6 +827,7 @@ namespace Horizon.EditorTools
                 Dress(RoadWet[3], soil: 0.8f);
                 Dress(RoadTint, vertexTint: 1f, asphalt: 0.8f);
                 Dress(TownStreet, vertexTint: 1f, asphalt: 0.6f);
+                Dress(Forecourt, asphalt: 0.8f);
                 Dress(RoadWet[5], vertexTint: 1f, asphalt: 0.6f, puddles: 0.8f);
                 Dress(TerrainTint, vertexTint: 1f, soil: 1f);
                 TerrainTint.SetFloat("_Cull", (float)UnityEngine.Rendering.CullMode.Off);
@@ -2734,6 +2784,10 @@ namespace Horizon.EditorTools
             TownBuild yalikoy = PrepareTown(
                 YalikoyCourse.TownName, YalikoyLayout.Build(), yalikoyPath, TownShape.Yalikoy,
                 worldRoot.transform, roadShape, terrainShape, levelSamples);
+
+            hochstadt.Style = BuildingStyle.City;
+            seeburg.Style = BuildingStyle.Hanse;
+            yalikoy.Style = BuildingStyle.Aegean;
 
             var towns = new[] { talheim, hochstadt, seeburg, yalikoy };
 
@@ -8812,6 +8866,8 @@ namespace Horizon.EditorTools
                 extraRegions[towns.Count + i] = waterBands[i];
             }
 
+            CarModels.ParkedFleet(out Mesh[] parkedCars, out Color[] parkedPaints);
+
             List<TerrainTileKey> tiles = TerrainTileBuilder.ListTiles(
                 field, terrainShape, terrainShape.CorridorWidth, extraRegions);
 
@@ -9016,7 +9072,7 @@ namespace Horizon.EditorTools
 
                     Mesh buildings = TownPlanner.BuildTile(
                         key, terrainShape, town.Shape, town.Plan, $"{name}_{town.Name}",
-                        out TownStats townStats, town.Style);
+                        out TownStats townStats, town.Style, parkedCars, parkedPaints);
 
                     if (buildings != null)
                     {
@@ -9068,7 +9124,7 @@ namespace Horizon.EditorTools
                             townSlotStart.Add(townSlots.Count);
                         }
 
-                        AddPlotColliders(townObject.transform, key, terrainShape, town.Plan);
+                        AddPlotColliders(townObject.transform, key, terrainShape, town.Plan, town.Style);
 
                         // The one thing in a town that moves. A child of the tile object, so it streams
                         // in and out with the mill it belongs to rather than turning on its own in an
@@ -9085,6 +9141,11 @@ namespace Horizon.EditorTools
                 WorldChunk chunk = tileObject.AddComponent<WorldChunk>();
                 chunk.RecalculateBounds();
                 EditorUtility.SetDirty(chunk);
+            }
+
+            foreach (Mesh car in parkedCars)
+            {
+                Object.DestroyImmediate(car);
             }
 
             // The baseline is worth the second pass: the whole argument for a local corridor is that it
@@ -9591,9 +9652,9 @@ namespace Horizon.EditorTools
                 HorizonAssetUtility.SetObjectArray(serialized, "dayMaterials",
                     new[]
                     {
-                        materials.WindowDay, materials.Lane,
                         materials.WindowDay, materials.WindowDay,
-                        materials.Lane,
+                        materials.WindowDay, materials.WindowDay,
+                        materials.LampPoolDay,
                     });
                 HorizonAssetUtility.SetObjectArray(serialized, "nightMaterials",
                     new[]
@@ -9631,7 +9692,8 @@ namespace Horizon.EditorTools
                       + $"{stats.Stalls} market stalls, {stats.Windmills} windmill, "
                       + $"{stats.Barns} barns, {stats.Sawmills} sawmills, {stats.Fences} fences, "
                       + $"{stats.Lamps} lamps with {stats.Pools} ground pools, {stats.Cars} parked cars, "
-                      + $"{stats.Figures} people — {stats.Triangles} triangles "
+                      + $"{stats.Figures} people, {stats.Landmarks} landmarks, {stats.StreetTrees} street trees, "
+                      + $"{stats.Benches} benches, {stats.Cafes} cafés, {stats.Shelters} shelters — {stats.Triangles} triangles "
                       + $"over {plan.Footprint.size.x:0} x {plan.Footprint.size.z:0} m.");
 
             // Warned at zero, because a figure costs no draw call and thirty triangles inside forty
@@ -9651,7 +9713,12 @@ namespace Horizon.EditorTools
                                  + "vacancy.");
             }
 
-            ReportGlassSplit(stats);
+            if (stats.Lamps > 0 && what != "Talheim" && (stats.StreetTrees == 0 || stats.Benches == 0 || stats.Cafes == 0))
+            {
+                Debug.LogWarning($"[Horizon] {what} has pavements with nothing on them. See StreetLifeMeshes.");
+            }
+
+            ReportGlassSplit(stats, what);
             ReportWindingFlips("Town", stats.Flips);
         }
 
@@ -9665,7 +9732,7 @@ namespace Horizon.EditorTools
         /// screenshot distinguishes from right. The expected figure is a weighted average of the
         /// quarters, which lands well under a half.</para>
         /// </summary>
-        private static void ReportGlassSplit(TownStats stats)
+        private static void ReportGlassSplit(TownStats stats, string what)
         {
             int total = stats.LitGlass + stats.DarkGlass;
             if (total == 0)
@@ -9680,7 +9747,7 @@ namespace Horizon.EditorTools
             Debug.Log($"[Horizon] Town glass: {lit * 100f:0.0} % of {total} pane triangles light after "
                       + "dark. Expect roughly 25-45 %, weighted across the quarters.");
 
-            if (lit > 0.46f || lit < 0.12f)
+            if (lit > (what == "Hochstadt" ? 0.55f : 0.46f) || lit < 0.12f)
             {
                 Debug.LogWarning(
                     $"[Horizon] Town glass is {lit * 100f:0.0} % lit, which is outside the range the "
@@ -10087,16 +10154,13 @@ namespace Horizon.EditorTools
                     // TownLights swaps this one after sunset.
                     result[i] = materials.WindowDay;
                 }
-                else if (submesh == BuildingMeshes.LampLitSubmesh
-                         || submesh == BuildingMeshes.LampPoolSubmesh)
+                else if (submesh == BuildingMeshes.LampLitSubmesh)
                 {
-                    // The street's own material, so the pool of light on the carriageway is not merely
-                    // close to the road colour by day but is the road colour, to the last digit. The
-                    // lantern head goes dark grey with it, which is what an unlit lantern is.
-                    //
-                    // Both take it, and they differ only after dusk — which is the whole reason the pool
-                    // was split out. By day there is nothing to tell apart.
-                    result[i] = materials.Lane;
+                    result[i] = materials.WindowDay;
+                }
+                else if (submesh == BuildingMeshes.LampPoolSubmesh)
+                {
+                    result[i] = materials.LampPoolDay;
                 }
                 else
                 {
@@ -10158,7 +10222,7 @@ namespace Horizon.EditorTools
         /// has not run — so there is nothing here to merge, and a <c>Terrace</c> entry with no producer
         /// would be a line of code that has never once executed.</para>
         /// </summary>
-        private static BuildingBox[] ColliderFor(TownPlotKind kind, in TownPlan.Plot plot)
+        private static BuildingBox[] ColliderFor(TownPlotKind kind, in TownPlan.Plot plot, BuildingStyle style)
         {
             switch (kind)
             {
@@ -10171,6 +10235,26 @@ namespace Horizon.EditorTools
 
                 case TownPlotKind.TownHall:
                     return new[] { new BuildingBox(12f, 8f, 15.5f) };
+
+                case TownPlotKind.TelevisionTower:
+                    return new[] { new BuildingBox(8.5f, 8.5f, 6f), new BuildingBox(3.5f, 3.5f, 110f) };
+
+                case TownPlotKind.Minster:
+                    return new[] { new BuildingBox(11f, 21f, 20f, 0f, -1f), new BuildingBox(11.2f, 4f, 40f, 0f, 19f) };
+
+                case TownPlotKind.Station:
+                    return new[] { new BuildingBox(26f, 15f, 12f), new BuildingBox(3.4f, 3.4f, 34f, 22f, 9.5f) };
+
+                case TownPlotKind.HorizonTower:
+                    return new[] { new BuildingBox(12.5f, 12.5f, 130f) };
+
+                case TownPlotKind.Tower:
+                case TownPlotKind.Block:
+                case TownPlotKind.House:
+                {
+                    BuildingFootprint foot = TownHouse.Measure(style, kind, plot.Seed, plot.HalfWidth, plot.HalfDepth);
+                    return new[] { new BuildingBox(foot.HalfWidth, foot.HalfDepth, foot.Height, 0f, foot.Forward) };
+                }
 
                 case TownPlotKind.Windmill:
                     return new[] { new BuildingBox(4.5f, 4.5f, 16f) };
@@ -10203,7 +10287,8 @@ namespace Horizon.EditorTools
             Transform parent,
             TerrainTileKey key,
             in TerrainShape terrainShape,
-            TownPlan plan)
+            TownPlan plan,
+            BuildingStyle style)
         {
             float tileSize = TerrainTileBuilder.TileSize(terrainShape);
             float originX = key.Column * tileSize;
@@ -10219,7 +10304,7 @@ namespace Horizon.EditorTools
                     continue;
                 }
 
-                BuildingBox[] boxes = ColliderFor(plot.Kind, plot);
+                BuildingBox[] boxes = ColliderFor(plot.Kind, plot, style);
 
                 var holder = new GameObject($"Plot_{i}");
                 holder.transform.SetParent(parent, false);
@@ -11452,6 +11537,15 @@ namespace Horizon.EditorTools
                     new[] { materials.Rock, materials.StoneWall }, addCollider: true, markStatic: true,
                     collisionMesh: collision);
 
+                Mesh fittings = TunnelBuilder.BuildFittings(path, roadShape, feature, name + "_Fittings");
+                if (fittings != null)
+                {
+                    fittings = HorizonAssetUtility.ReplaceAsset(
+                        fittings, $"{GeneratedFolder}/{name}_Fittings.asset");
+                    CreateMeshObject(root.transform, name + "_Fittings", fittings,
+                        new[] { materials.TunnelLamp, materials.Concrete, materials.TunnelGlow }, addCollider: false);
+                }
+
                 built++;
             }
 
@@ -12546,18 +12640,19 @@ namespace Horizon.EditorTools
                 return;
             }
 
-            // One entry per submesh, in FuelStationMeshes' own order. The first four are tinted and
-            // MergeTinted folds them into the lowest of them, so only the first is ever really used;
-            // the last two are the untinted slots and keep their own materials.
-            var stationMaterials = new[]
+            // One entry per submesh, in FuelStationMeshes' own order. The tinted ones are folded into the
+            // lowest of them, which is the structure.
+            var stationMaterials = new Material[FuelStationMeshes.SubmeshCount];
+            stationMaterials[FuelStationMeshes.PoolSubmesh] = materials.LampPoolDay;
+            new[]
             {
-                materials.RoadTint,      // Apron
+                materials.Forecourt,     // Apron
                 materials.BuildingTint,  // Structure
                 materials.BuildingTint,  // Trim
                 materials.RoadTint,      // Marking — paint on a road, so road smoothness if ever untinted
                 materials.WindowDay,     // Lit — TownLights swaps this after dusk
                 materials.SignFace,      // Sign — registered with nothing, bright always
-            };
+            }.CopyTo(stationMaterials, 0);
 
             int triangles = 0;
             float worstRelief = 0f;
@@ -12656,6 +12751,14 @@ namespace Horizon.EditorTools
                     litRenderers.Add(station.GetComponent<MeshRenderer>());
                     litSlots.Add(litSlot);
                     litSlotGroups.Add((int)LitGroup.Windows);
+
+                    int poolSlot = used.IndexOf(FuelStationMeshes.PoolSubmesh);
+                    if (poolSlot >= 0)
+                    {
+                        litSlots.Add(poolSlot);
+                        litSlotGroups.Add((int)LitGroup.LampPools);
+                    }
+
                     litSlotStart.Add(litSlots.Count);
                 }
 

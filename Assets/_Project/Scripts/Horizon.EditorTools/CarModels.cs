@@ -513,6 +513,30 @@ namespace Horizon.EditorTools
             return mesh;
         }
 
+        /// <summary>
+        /// The cars people leave at the kerb: the ambient fleet's own bodies without its lorries and its bus,
+        /// for a town to copy into the mesh it is already drawing. The caller destroys them.
+        /// </summary>
+        internal static void ParkedFleet(out Mesh[] bodies, out Color[] paints)
+        {
+            var found = new List<Mesh>();
+            foreach (TrafficShape shape in Traffic)
+            {
+                if (shape.Name != "Lorry" && shape.Name != "Bus" && shape.Name != "Delivery")
+                {
+                    found.Add(TrafficBody(shape, out float _));
+                }
+            }
+
+            bodies = found.ToArray();
+            paints = new[]
+            {
+                new Color(0.33f, 0.36f, 0.40f), new Color(0.72f, 0.66f, 0.52f), new Color(0.12f, 0.24f, 0.20f),
+                new Color(0.46f, 0.08f, 0.06f), new Color(0.80f, 0.79f, 0.74f), new Color(0.08f, 0.15f, 0.32f),
+                new Color(0.62f, 0.30f, 0.08f), new Color(0.09f, 0.09f, 0.10f),
+            };
+        }
+
         private static Mesh Convert(string path, string objectName, string meshName, int submeshCount)
         {
             var importer = (ModelImporter)AssetImporter.GetAtPath(path);

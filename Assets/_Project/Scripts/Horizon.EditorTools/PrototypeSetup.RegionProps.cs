@@ -342,6 +342,7 @@ namespace Horizon.EditorTools
                 return null;
             }
 
+            sketch.Buffer.Glaze(BuildingMeshes.WindowDarkSubmesh, BuildingMeshes.WindowLitSubmesh);
             sketch.Buffer.MergeTinted(PropSketch.Tints());
             var used = new List<int>();
             Mesh mesh = sketch.Buffer.ToMesh(name + "Mesh", used);
