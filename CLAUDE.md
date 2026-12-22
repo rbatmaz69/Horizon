@@ -1369,8 +1369,31 @@ nothing. The alpha is the wind's and is left alone.
 
 ## The houses
 
-`BuildingStyle` is per town. Talheim is `ChaletMeshes`; the others are still `BuildingMeshes.AddHouse`.
-A style draws from the plot's own seed and never from the planner's stream, so no plot moves.
+`BuildingStyle` is per town: Talheim is `ChaletMeshes`, Seeburg `HanseMeshes`, Hochstadt `CityMeshes`, Yalıköy
+`AegeanMeshes`. A style draws from the plot's own seed and never from the planner's stream, so no plot moves.
+
+**`TownHouse.Measure` is the only place that says how big a house is**, and the mesh and its collider both ask it.
+Until it existed, towers and blocks had fallen through to a cottage's collider: a car could drive into the lobby.
+
+Everything is drawn with `Facade` (a wall, in metres along it, up it and out of it) and `BuildingKit` (boxes, roofs,
+drums). `StreetLifeMeshes` puts cafés, benches, trees and shelters on the pavement, from a stream of its own.
+
+**Glass is `Horizon/Glass`, one slot for lit and dark.** `VegetationMeshBuffer.Glaze` folds the dark panes into the lit
+slot with vertex alpha 0 and gives each lit one a tone. `TownLights` swaps the same two materials it always did, and
+anything that uses `WindowDay` without calling `Glaze` still works: white vertices are plain lit panes. Below the
+skyline a pane reflects the houses opposite and not the road, or every tower is black to its tenth floor.
+
+A tone looks far paler on the screen than it is written: over 1 it clips, and three warm tones came out as one cream.
+
+Hochstadt's landmarks are plots like any other (`HochstadtLayout`), so nothing is planted or parked through them.
+Parked cars are the traffic's own bodies, copied into the tile by `AddMesh` and painted through one vertex mark.
+
+`AddForecourt` paves the strip the planner leaves between a house and the footway. It was grass, and a row of
+cafés stood on a lawn in the middle of the city.
+
+`Render Building Preview` shows every style, tower and landmark in two seconds and without a rebuild.
+`Render Town Preview` stands in the driver's lane of each built town, by day and by night. The lamp puddles and
+the lawn were both found there and in no picture taken before it.
 
 **No window of any house was ever visible until now.** The panes sat sixteen centimetres behind the façade
 in a recess that was drawn but never cut, because the wall is a closed box. The lit-glass count was right
@@ -3137,28 +3160,18 @@ that clips to white reads as a bulb, and the same white spread over three metres
 sheet of paper lying in the road. They are one thing physically and two things to look at, and the
 whole difference is level — which is a material, which is a group.
 
-`LitGroup.LampPools` is that group and `BuildingMeshes.LampPoolSubmesh` is the submesh. `M_LampPool` is
-**under 1 on every channel**, unlike every other lit material in the town: a lantern is a light source
-and is allowed to blow out, a pool is a piece of asphalt being lit and has to stay asphalt. It is
-warmer than the lantern too, because what reaches the ground has come off a sodium source and then off
-the road.
+`LitGroup.LampPools` is that group and `BuildingMeshes.LampPoolSubmesh` is the submesh.
 
-**It costs 40 draw calls at the worst station, and that number is why this took a measurement rather
-than an afternoon.** `ReportDrawCallBudget` said 819 before and 859 after, against a warning threshold
-of 400 that this world has been past for a long time. Everything else in the light-pool idea was
-cheaper and none of it worked: the pool cannot carry a radial falloff, because it is on an unlit
-material and unlit ignores vertex colour, and a lit material on a road at midnight is black; it cannot
-borrow `WindowLitSubmesh`, because that slot's *day* material is dark glass and a dark rectangle in the
-carriageway at noon is worse than a bright one at night; and it cannot be baked into the street mesh,
-because the street cannot switch off at dawn. **A category that cannot be tinted is the expensive kind
-of category** — see `BuildingMeshes.SubmeshCount` — and this is the third of them.
+**The light is added to the road now rather than laid over it.** `Horizon/LightPool` is additive, bright in the
+middle and nothing at the rim, and reads how much from the vertex colour. The disc before it wore the road's
+own asphalt by day, which held until `Horizon/Ground` repainted the road and every lamp in four towns had a
+dark puddle under it. By day the material is black and the shader collapses the vertices, so it costs no pixel.
+The same shader is the light under a filling station's canopy and, always on, what a tunnel's lamps throw on
+the road and the lining.
 
-The pool also grew from 1.5 m to 2.1 and from six corners to ten, and those two changes only make
-sense together with the material: a dimmer wash can afford to be wider, where a brighter one could
-not, and a hexagon four metres across has corners you can count from the car. It cannot spill past the
-kerb however far it is pushed, because `AddPoolCorners` seats its centre at
-`HalfWidth − PoolRadius − 0.05` — the far edge lands five centimetres inside the near gutter whatever
-the radius is, and the near edge walks towards the crown instead.
+A pool is never wider than half the carriageway: a polygon across the crown is a chord under the road.
+**An unshaded vertex is white**, which here means full light: a mesh whose last part was never passed to
+`Occlude` once came out as hard orange discs in every tunnel, with an error in the log as the only word.
 
 **`WorldPreview_Town_Night_Square` and `WorldPreview_Town_Night_Street` are the two that carry it.**
 Nothing in the build log distinguishes a pool that is the right brightness from one that is not; the
