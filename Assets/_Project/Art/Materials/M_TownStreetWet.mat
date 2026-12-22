@@ -35,6 +35,7 @@ Material:
     m_Ints: []
     m_Floats:
     - _Asphalt: 0.6
+    - _Cull: 2
     - _Masonry: 0
     - _Metallic: 0
     - _Puddles: 0.8
