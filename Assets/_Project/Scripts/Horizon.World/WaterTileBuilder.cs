@@ -13,15 +13,11 @@ namespace Horizon.World
     /// naming without any of them being mentioned here. Water then exists precisely where terrain
     /// exists, which is the only place anybody can see it from.</para>
     ///
-    /// <para><b>No water shader, and none wanted.</b> <c>Horizon/VertexTintLit</c> multiplies its
-    /// base colour by the vertex colour and already draws the terrain, the streets, the houses and
-    /// the foliage. Depth is resolved here, at build time, and baked into the vertex colour — so the
-    /// shading a real water shader would compute from a depth texture is simply already in the mesh.
-    /// That matters because on Android this project has <b>no depth texture and no opaque
-    /// texture</b>: a transparent shader there would get no soft shore, no refraction and, with
-    /// <c>m_ShadowTransparentReceive: 0</c>, no shadows either. It also matches what the game already
-    /// does everywhere else — the car's glass is opaque, and the fountain in the market square is an
-    /// unlit disc. The cost is that the water does not move.</para>
+    /// <para><b>The depth is baked and the surface is not.</b> On the phone this project has <b>no
+    /// depth texture and no opaque texture</b>, so a transparent water shader would get no soft shore and
+    /// no refraction there. Depth is resolved here instead, into the vertex colour and, in metres, into
+    /// the first texture coordinate. <c>Horizon/Water</c> adds what moves: ripples, the sun broken up on
+    /// them, and foam walking in to the shore, which is what it needs the metres for.</para>
     ///
     /// <para><b>The edge dives to meet the ground.</b> A flat plane clipped to the waterline leaves a
     /// hairline of terrain showing through wherever the two disagree, and the two do disagree: the
@@ -35,13 +31,16 @@ namespace Horizon.World
     public static class WaterTileBuilder
     {
         /// <summary>Colour of water a hand deep. Warm, because it is the sand showing through.</summary>
-        private static readonly Color32 ShallowTint = new Color(0.42f, 0.58f, 0.55f);
+        private static readonly Color32 ShallowTint = new Color(0.24f, 0.45f, 0.44f);
 
         /// <summary>And of water deep enough to hide its bed.</summary>
         private static readonly Color32 DeepTint = new Color(0.10f, 0.20f, 0.30f);
 
-        /// <summary>The band of broken water along the shore.</summary>
-        private static readonly Color32 FoamTint = new Color(0.78f, 0.82f, 0.82f);
+        /// <summary>
+        /// The last of the water over its bed. Pale, but not foam: the shader draws that and moves it, and
+        /// a white band under it made every tarn in the world look frozen over.
+        /// </summary>
+        private static readonly Color32 FoamTint = new Color(0.44f, 0.60f, 0.57f);
 
         /// <summary>
         /// Over how many metres of depth the colour reaches its deep value.
@@ -115,6 +114,7 @@ namespace Horizon.World
             var vertices = new List<Vector3>(256);
             var colours = new List<Color32>(256);
             var triangles = new List<int>(384);
+            var depths = new List<Vector2>(256);
 
             for (int w = 0; w < waters.Count; w++)
             {
@@ -139,7 +139,7 @@ namespace Horizon.World
                 int cells = Mathf.Max(1, Mathf.RoundToInt(tileSize / cell));
 
                 AppendBody(body, field, shape, originX, originZ, cell, cells,
-                    vertices, colours, triangles);
+                    vertices, colours, depths, triangles);
             }
 
             if (triangles.Count == 0)
@@ -154,6 +154,7 @@ namespace Horizon.World
 
             mesh.SetVertices(vertices);
             mesh.SetColors(colours);
+            mesh.SetUVs(0, depths);
             mesh.SetTriangles(triangles, 0);
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
@@ -180,6 +181,7 @@ namespace Horizon.World
             int cells,
             List<Vector3> vertices,
             List<Color32> colours,
+            List<Vector2> depths,
             List<int> triangles)
         {
             int corners = cells + 1;
@@ -229,9 +231,13 @@ namespace Horizon.World
                     int start = vertices.Count;
 
                     Add(vertices, colours, x0, height[i00], z0, depth[i00]);
+                    depths.Add(new Vector2(depth[i00], 0f));
                     Add(vertices, colours, x0 + cell, height[i10], z0, depth[i10]);
+                    depths.Add(new Vector2(depth[i10], 0f));
                     Add(vertices, colours, x0, height[i01], z0 + cell, depth[i01]);
+                    depths.Add(new Vector2(depth[i01], 0f));
                     Add(vertices, colours, x0 + cell, height[i11], z0 + cell, depth[i11]);
+                    depths.Add(new Vector2(depth[i11], 0f));
 
                     // Wound so the face points up, which is the only way anybody looks at water here.
                     triangles.Add(start);
