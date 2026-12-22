@@ -143,7 +143,7 @@ namespace Horizon.EditorTools
         ///
         /// <para><b>Here rather than in the Inspector, for this class's own reason</b> — a setting
         /// nobody wrote down is a setting nobody can review. It is also what makes the icon regenerable:
-        /// the three textures are drawn by <c>HorizonAssetUtility</c> and handed back untouched if they
+        /// the textures are drawn by <c>HorizonAssetUtility</c> and handed back untouched if they
         /// already exist, so a hand-retouched icon survives a rebuild exactly as a hand-tuned config
         /// does.</para>
         ///
@@ -162,6 +162,8 @@ namespace Horizon.EditorTools
                 $"{IconFolder}/AppIcon_Background.png", HorizonAssetUtility.AppIconLayer.Background);
             Texture2D foreground = HorizonAssetUtility.LoadOrCreateAppIcon(
                 $"{IconFolder}/AppIcon_Foreground.png", HorizonAssetUtility.AppIconLayer.Foreground);
+            Texture2D monochrome = HorizonAssetUtility.LoadOrCreateAppIcon(
+                $"{IconFolder}/AppIcon_Monochrome.png", HorizonAssetUtility.AppIconLayer.Monochrome);
             Texture2D flattened = HorizonAssetUtility.LoadOrCreateAppIcon(
                 $"{IconFolder}/AppIcon.png", HorizonAssetUtility.AppIconLayer.Composite);
 
@@ -174,7 +176,11 @@ namespace Horizon.EditorTools
 
                 foreach (PlatformIcon icon in icons)
                 {
-                    if (icon.maxLayerCount >= 2)
+                    if (icon.minLayerCount >= 3)
+                    {
+                        icon.SetTextures(background, foreground, monochrome);
+                    }
+                    else if (icon.maxLayerCount >= 2)
                     {
                         icon.SetTextures(background, foreground);
                     }

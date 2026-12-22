@@ -1093,6 +1093,12 @@ namespace Horizon.EditorTools
 
             /// <summary>Both, flattened and opaque. Every icon kind that takes one texture.</summary>
             Composite = 2,
+
+            /// <summary>
+            /// The foreground as a white stencil, for Android 13's themed icons: the launcher throws the
+            /// colour away and tints by alpha. Unity 6000.7 refuses an adaptive icon without it.
+            /// </summary>
+            Monochrome = 3,
         }
 
         /// <summary>
@@ -1194,6 +1200,13 @@ namespace Horizon.EditorTools
         /// <summary>One pixel of the icon, composited front to back in source-over order.</summary>
         private static Color IconPixel(AppIconLayer layer, float u, float v, float pixel)
         {
+            if (layer == AppIconLayer.Monochrome)
+            {
+                // Bright parts solid, dark parts faint, so the sun and the road still stand off the ridge.
+                Color drawn = IconPixel(AppIconLayer.Foreground, u, v, pixel);
+                return new Color(1f, 1f, 1f, drawn.a * Mathf.Lerp(0.35f, 1f, drawn.grayscale * 1.5f));
+            }
+
             Color sky = IconSky(v);
 
             if (layer == AppIconLayer.Background)
