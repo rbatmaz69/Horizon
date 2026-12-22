@@ -1305,6 +1305,28 @@ is not. So the instanced path itself has to be looked at in Play mode.
 
 `Render Plant Preview` and `Render Building Preview` need no world. Look there first; a rebuild is minutes.
 
+## The ground and the water have shaders of their own
+
+`Horizon/Ground` draws roads, verges, streets, terrain, rock and laid stone; `Horizon/Water` draws every body
+of water. Detail comes from one tiling texture sampled in **world metres**, so nothing needed new coordinates
+and no seam between two tiles shows. `PrototypeSetup.DressGround` moves the existing materials onto them each
+rebuild and keeps their colour, map and smoothness: hand retints survive.
+
+**Terrain vertex alpha 0 is rock.** Terrain never sways, so the wind's channel was free there. The strata, and
+the crags `TerrainTileBuilder.AddCrag` stands on steep faces, are in the tile's own mesh and draw call.
+
+**The ground shader takes the environment cubemap out and puts the sky's own colours in.** That cubemap is
+rebuilt on a throttle and knows nothing about a roof, so a wet road at dusk, or in a tunnel, was blue.
+
+`RetainingWallBuilder` is the guard rail's question asked the other way: has the ground risen past the verge.
+It has to look 17 m out, because `MountainField` levels a shelf beside every road and at 5 m there was no bank
+in the world. It stays low behind a bake, whose board starts at a metre. Coordinates are metres along and up;
+`_Masonry` lays courses by them, on tunnel faces too, and a quarter turn makes voussoirs.
+
+**Terrain is drawn from both sides.** The world is a strip along each road, so from a lake shore the mountain
+across it is seen from behind, and one-sided it was trees and boulders hanging in the air. Rays with
+`queriesHitBackfaces` settled it; the first explanation written here was a guess and wrong.
+
 ## Shade that is baked
 
 `VegetationMeshBuffer.Occlude` multiplies light into the vertex colour a mesh already carries, and
@@ -2879,6 +2901,11 @@ which is what makes the two constants choosable rather than guessed at. The repo
 **mixed** field rather than the broad channel, because two fields lerped together are narrower than
 either and the shader mixes them.
 
+Two more taps came later: a slow one that gathers the clouds into banks with clear sky between, and one a step
+towards the sun that gives a cloud a lit side. At night there are stars, and a moon opposite the sun; under
+`Overcast` a cloud's base is lifted to near the horizon's colour, or a wet afternoon is white holes in a black
+ceiling. `Sky_Moon` is the frame for it.
+
 The noise is hand-rolled, and that reverses `SurfaceRelief`'s rule for a different reason than that one
 gives. This bakes once, so Unity's Perlin ought to be right — except that it cannot be made to tile: its
 permutation repeats with period 256, so the only sample range that wraps exactly spans 256 lattice cells,
@@ -2973,7 +3000,7 @@ instead was that no straight in this game ended in anything: the road ran into a
 colour, and behind it there was never a distance. Half the concept this project is written against is
 *wide vistas*.
 
-`BackdropBuilder` is three concentric curtains of faceted ridge, 64 segments each, **384 triangles and
+`BackdropBuilder` is three concentric curtains of faceted ridge, 96 segments each, **1728 triangles and
 one draw call for every view from every road in the game.** It is not terrain and it deliberately
 meets none of the machinery terrain goes through: no `WorldChunk`, so it is never streamed out from
 under a driver; no collider; and above all no level sample, so `MountainField` never hears of it and
@@ -3014,6 +3041,9 @@ is what the sky already is at the skyline and what every ridge at the edge of th
 resolves to. Anything authored there instead would be a seam along the horizon. That is the sky
 shader's own argument for taking its horizon from the fog rather than from a gradient, one object
 further out.
+
+**Each road has its own range.** `Backdrop.places` holds, per road, how high the summits stand and how far down
+the snow comes, and the shader blends them by distance. Weissjoch is white, the Stadtfeld is low hills.
 
 **All three colours are derived and none of them is a new thing to tune.** The far ring is the air; the
 near ring is the same colour pulled 30 % towards the zenith and darkened 16 %; a summit takes a third of
@@ -3061,7 +3091,7 @@ sharpened a few peaks and left the skyline as flat as it was. The exponent came 
 **`WorldPreview_Seeburg_Harbour`, `WorldPreview_Strait_6_Deck` and `WorldPreview_Weissjoch_9_Col` are
 the three that carry it** — a far shore across open water, a hem that must not show against a sea, and
 a range that must sink rather than clip when the camera is nine hundred metres up. The build log says
-`Backdrop: 3 rings, 384 triangles` and errors at zero, because a world with no horizon in it builds,
+`Backdrop: 3 rings, 1728 triangles` and errors at zero, because a world with no horizon in it builds,
 validates and drives exactly like one that has one.
 
 ## The light on the road
