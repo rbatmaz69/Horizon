@@ -52,6 +52,7 @@ Shader "Horizon/VertexTintLit"
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "HorizonCommon.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseColor;
@@ -79,45 +80,6 @@ Shader "Horizon/VertexTintLit"
                 UNITY_VERTEX_INPUT_INSTANCE_ID
                 UNITY_VERTEX_OUTPUT_STEREO
             };
-
-            // --- Wind.
-            //
-            // The sway mask is the vertex colour's alpha, inverted: 1 - a. Everything in this project
-            // writes 255, so the default reads as rigid and terrain, buildings and roads stay still
-            // without anyone marking them. See VegetationMeshBuffer.ApplySway.
-            //
-            // _HorizonWind is xyz = direction times strength, w = time scale. Written once a frame by
-            // Horizon.Game's WindDirector, so every plant and every pass agrees about the weather.
-            float4 _HorizonWind;
-
-            float3 HorizonSway(float3 positionWS, float alpha)
-            {
-                float sway = 1.0 - alpha;
-                if (sway <= 0.001)
-                {
-                    return positionWS;
-                }
-
-                // Phase from world position, so neighbouring plants are never in step. Two frequencies
-                // that do not divide into each other, or the whole wood breathes as one object.
-                float phase = positionWS.x * 0.35 + positionWS.z * 0.27;
-                float t = _Time.y * _HorizonWind.w;
-
-                float gust = sin(t + phase) * 0.65 + sin(t * 1.73 + phase * 2.31) * 0.35;
-
-                // Across the wind as well as along it, or every tree leans in one plane and the wood
-                // reads as a flag rather than as foliage.
-                float3 along = _HorizonWind.xyz;
-                float3 across = float3(-along.z, 0.0, along.x);
-
-                // A vertical term on its own phase, so a surface that only wants to rise and fall — open
-                // water — has something to do, and a canopy gets the small lift that stops a wood
-                // reading as a row of metronomes. Its length is the wind's, so one strength drives both.
-                float bob = cos(t * 0.83 + phase * 0.61) * length(_HorizonWind.xyz) * 0.4;
-
-                return positionWS
-                     + (along * gust + across * gust * 0.35 + float3(0.0, bob, 0.0)) * sway;
-            }
 
             Varyings Vertex(Attributes input)
             {
@@ -167,6 +129,18 @@ Shader "Horizon/VertexTintLit"
                 lighting.shadowMask = half4(1, 1, 1, 1);
 
                 half4 colour = UniversalFragmentPBR(lighting, surface);
+
+                // Leaves let light through. Only what sways is a leaf, and only what is matt — water is on
+                // this shader too and sways, but light does not come through it.
+                half leaf = saturate((1.0h - input.colour.a) * 6.0h) * step(_Smoothness, 0.3h);
+                if (leaf > 0.0h)
+                {
+                    Light sun = GetMainLight(lighting.shadowCoord);
+                    half through = saturate(dot(-lighting.viewDirectionWS, sun.direction) * 0.6h + 0.4h);
+                    half back = saturate(0.35h - dot(lighting.normalWS, sun.direction));
+                    colour.rgb += surface.albedo * sun.color
+                                * (through * through * back * lerp(0.35h, 1.0h, sun.shadowAttenuation) * 0.55h * leaf);
+                }
                 colour.rgb = MixFog(colour.rgb, input.fogFactor);
 
                 return colour;
@@ -194,6 +168,7 @@ Shader "Horizon/VertexTintLit"
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
+            #include "HorizonCommon.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseColor;
@@ -203,45 +178,6 @@ Shader "Horizon/VertexTintLit"
 
             float3 _LightDirection;
             float3 _LightPosition;
-
-            // --- Wind.
-            //
-            // The sway mask is the vertex colour's alpha, inverted: 1 - a. Everything in this project
-            // writes 255, so the default reads as rigid and terrain, buildings and roads stay still
-            // without anyone marking them. See VegetationMeshBuffer.ApplySway.
-            //
-            // _HorizonWind is xyz = direction times strength, w = time scale. Written once a frame by
-            // Horizon.Game's WindDirector, so every plant and every pass agrees about the weather.
-            float4 _HorizonWind;
-
-            float3 HorizonSway(float3 positionWS, float alpha)
-            {
-                float sway = 1.0 - alpha;
-                if (sway <= 0.001)
-                {
-                    return positionWS;
-                }
-
-                // Phase from world position, so neighbouring plants are never in step. Two frequencies
-                // that do not divide into each other, or the whole wood breathes as one object.
-                float phase = positionWS.x * 0.35 + positionWS.z * 0.27;
-                float t = _Time.y * _HorizonWind.w;
-
-                float gust = sin(t + phase) * 0.65 + sin(t * 1.73 + phase * 2.31) * 0.35;
-
-                // Across the wind as well as along it, or every tree leans in one plane and the wood
-                // reads as a flag rather than as foliage.
-                float3 along = _HorizonWind.xyz;
-                float3 across = float3(-along.z, 0.0, along.x);
-
-                // A vertical term on its own phase, so a surface that only wants to rise and fall — open
-                // water — has something to do, and a canopy gets the small lift that stops a wood
-                // reading as a row of metronomes. Its length is the wind's, so one strength drives both.
-                float bob = cos(t * 0.83 + phase * 0.61) * length(_HorizonWind.xyz) * 0.4;
-
-                return positionWS
-                     + (along * gust + across * gust * 0.35 + float3(0.0, bob, 0.0)) * sway;
-            }
 
 
             struct ShadowAttributes
@@ -316,51 +252,13 @@ Shader "Horizon/VertexTintLit"
             #pragma multi_compile_instancing
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "HorizonCommon.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseColor;
                 float _Smoothness;
                 float _Metallic;
             CBUFFER_END
-
-            // --- Wind.
-            //
-            // The sway mask is the vertex colour's alpha, inverted: 1 - a. Everything in this project
-            // writes 255, so the default reads as rigid and terrain, buildings and roads stay still
-            // without anyone marking them. See VegetationMeshBuffer.ApplySway.
-            //
-            // _HorizonWind is xyz = direction times strength, w = time scale. Written once a frame by
-            // Horizon.Game's WindDirector, so every plant and every pass agrees about the weather.
-            float4 _HorizonWind;
-
-            float3 HorizonSway(float3 positionWS, float alpha)
-            {
-                float sway = 1.0 - alpha;
-                if (sway <= 0.001)
-                {
-                    return positionWS;
-                }
-
-                // Phase from world position, so neighbouring plants are never in step. Two frequencies
-                // that do not divide into each other, or the whole wood breathes as one object.
-                float phase = positionWS.x * 0.35 + positionWS.z * 0.27;
-                float t = _Time.y * _HorizonWind.w;
-
-                float gust = sin(t + phase) * 0.65 + sin(t * 1.73 + phase * 2.31) * 0.35;
-
-                // Across the wind as well as along it, or every tree leans in one plane and the wood
-                // reads as a flag rather than as foliage.
-                float3 along = _HorizonWind.xyz;
-                float3 across = float3(-along.z, 0.0, along.x);
-
-                // A vertical term on its own phase, so a surface that only wants to rise and fall — open
-                // water — has something to do, and a canopy gets the small lift that stops a wood
-                // reading as a row of metronomes. Its length is the wind's, so one strength drives both.
-                float bob = cos(t * 0.83 + phase * 0.61) * length(_HorizonWind.xyz) * 0.4;
-
-                return positionWS
-                     + (along * gust + across * gust * 0.35 + float3(0.0, bob, 0.0)) * sway;
-            }
 
             struct DepthAttributes
             {

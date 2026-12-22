@@ -1337,7 +1337,7 @@ namespace Horizon.EditorTools
                 CarMeshBuilder.CarProfile profile = profiles[i];
 
                 Mesh mesh = HorizonAssetUtility.ReplaceAsset(
-                    CarMeshBuilder.BuildBody(profile, $"CarBodyMesh_{profile.Name}"),
+                    CarModels.Body(profile, $"CarBodyMesh_{profile.Name}"),
                     $"{GeneratedFolder}/CarBodyMesh_{profile.Name}.asset");
 
                 // Both, because the ring-direction creases are a change whose entire signature is
@@ -1357,23 +1357,7 @@ namespace Horizon.EditorTools
                     bodiesRoot.transform,
                     $"Body_{profile.Name}",
                     mesh,
-                    new[]
-                    {
-                        materials.CarBody,
-                        materials.CarGlass,
-                        materials.LightFront,
-                        materials.LightRear,
-                        materials.CarRim,
-
-                        // The reversing lamps, on the headlight's own off-white rather than the tail's
-                        // red — this is the one lamp on the car that is white when it is lit. The glow
-                        // is a property block like the other two, so the material is only ever the
-                        // unlit state.
-                        materials.LightFront,
-
-                        // The number plates. Appended, so every literal lamp index stays where it was.
-                        materials.CarPlate,
-                    },
+                    CarModels.Materials(profile, materials.CarBody),
                     addCollider: false,
                     markStatic: false);
 
@@ -1390,9 +1374,7 @@ namespace Horizon.EditorTools
                 // transform, and wide enough to stand slightly proud of the arch — which is what makes
                 // the stance read.
                 bodyWheels[i] = HorizonAssetUtility.ReplaceAsset(
-                    CarMeshBuilder.BuildWheel(
-                        profile.WheelRadius, profile.TyreWidth, 18, $"WheelMesh_{profile.Name}",
-                        profile.RimFraction, profile.Rim),
+                    CarModels.Wheel(profile, $"WheelMesh_{profile.Name}"),
                     $"{GeneratedFolder}/WheelMesh_{profile.Name}.asset");
 
                 bodyObjects[i].SetActive(i == 0);
@@ -1751,26 +1733,7 @@ namespace Horizon.EditorTools
                         bodiesRoot.transform,
                         $"Body_{profiles[i].Name}",
                         bodyMeshes[i],
-                        new[]
-                        {
-                            materials.CarBody,
-                            materials.CarGlass,
-                            materials.LightFront,
-                            materials.LightRear,
-                            materials.CarRim,
-
-                            // A remote car has no VehicleLights, so its reversing lens is never driven
-                            // and stays at the material's own unlit value — which is the right answer:
-                            // nothing on the wire says whether somebody else is backing up, and a lamp
-                            // guessing would be a lamp that lies. It still needs the slot, because a
-                            // materials array shorter than the mesh's submesh count draws the rest in
-                            // Unity's magenta.
-                            materials.LightFront,
-
-                            // The number plates — the same seventh slot as the player's body, for the
-                            // same reason the reversing lens above needs its sixth.
-                            materials.CarPlate,
-                        },
+                        CarModels.Materials(profiles[i], materials.CarBody),
                         addCollider: false,
                         markStatic: false);
 

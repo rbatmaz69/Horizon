@@ -50,6 +50,9 @@ namespace Horizon.Vehicle
             float target = IsCovered ? 1f : 0f;
             CoverAmount = Mathf.MoveTowards(
                 CoverAmount, target, Time.deltaTime / Mathf.Max(0.01f, responseTime));
+
+            // Car paint mirrors the sky, and there is none under a mountain.
+            Shader.SetGlobalFloat(ShelterId, CoverAmount);
         }
 
         private void Probe()
@@ -86,5 +89,7 @@ namespace Horizon.Vehicle
 
         /// <summary>How far above the origin the ray starts, metres. Clears the tallest body's roof.</summary>
         private const float BodyClearance = 1.6f;
+
+        private static readonly int ShelterId = Shader.PropertyToID("_HorizonShelter");
     }
 }

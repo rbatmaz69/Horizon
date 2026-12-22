@@ -149,10 +149,8 @@ namespace Horizon.EditorTools
             {
                 foreach (CarMeshBuilder.CarProfile profile in CarMeshBuilder.PlayerProfiles)
                 {
-                    Mesh mesh = CarMeshBuilder.BuildBody(profile, $"Side_{profile.Name}");
-                    Mesh wheelMesh = CarMeshBuilder.BuildWheel(
-                        profile.WheelRadius, profile.TyreWidth, 18, $"SideWheel_{profile.Name}",
-                        profile.RimFraction, profile.Rim);
+                    Mesh mesh = CarModels.Body(profile, $"Side_{profile.Name}");
+                    Mesh wheelMesh = CarModels.Wheel(profile, $"SideWheel_{profile.Name}");
 
                     var stand = new GameObject($"Side_{profile.Name}");
 
@@ -164,7 +162,7 @@ namespace Horizon.EditorTools
                         MeshRenderer standRenderer = stand.AddComponent<MeshRenderer>();
                         if (shared != null)
                         {
-                            standRenderer.sharedMaterials = shared;
+                            standRenderer.sharedMaterials = CarModels.Materials(profile, shared[0]);
                         }
 
                         AddThumbnailWheels(stand.transform, profile, wheelMesh, wheelMaterials);
@@ -282,10 +280,8 @@ namespace Horizon.EditorTools
             {
                 foreach (CarMeshBuilder.CarProfile profile in CarMeshBuilder.PlayerProfiles)
                 {
-                    Mesh mesh = CarMeshBuilder.BuildBody(profile, $"Ends_{profile.Name}");
-                    Mesh wheelMesh = CarMeshBuilder.BuildWheel(
-                        profile.WheelRadius, profile.TyreWidth, 18, $"EndsWheel_{profile.Name}",
-                        profile.RimFraction, profile.Rim);
+                    Mesh mesh = CarModels.Body(profile, $"Ends_{profile.Name}");
+                    Mesh wheelMesh = CarModels.Wheel(profile, $"EndsWheel_{profile.Name}");
 
                     var stand = new GameObject($"Ends_{profile.Name}");
 
@@ -297,7 +293,7 @@ namespace Horizon.EditorTools
                         MeshRenderer standRenderer = stand.AddComponent<MeshRenderer>();
                         if (shared != null)
                         {
-                            standRenderer.sharedMaterials = shared;
+                            standRenderer.sharedMaterials = CarModels.Materials(profile, shared[0]);
                         }
 
                         AddThumbnailWheels(stand.transform, profile, wheelMesh, wheelMaterials);
@@ -460,10 +456,8 @@ namespace Horizon.EditorTools
 
                 foreach (CarMeshBuilder.CarProfile profile in CarMeshBuilder.PlayerProfiles)
                 {
-                    Mesh mesh = CarMeshBuilder.BuildBody(profile, $"Thumb_{profile.Name}");
-                    Mesh wheelMesh = CarMeshBuilder.BuildWheel(
-                        profile.WheelRadius, profile.TyreWidth, 18, $"ThumbWheel_{profile.Name}",
-                        profile.RimFraction, profile.Rim);
+                    Mesh mesh = CarModels.Body(profile, $"Thumb_{profile.Name}");
+                    Mesh wheelMesh = CarModels.Wheel(profile, $"ThumbWheel_{profile.Name}");
 
                     var stand = new GameObject($"Thumb_{profile.Name}");
 
@@ -480,7 +474,7 @@ namespace Horizon.EditorTools
                         MeshRenderer renderer = stand.AddComponent<MeshRenderer>();
                         if (shared != null)
                         {
-                            renderer.sharedMaterials = shared;
+                            renderer.sharedMaterials = CarModels.Materials(profile, shared[0]);
                         }
 
                         AddThumbnailWheels(stand.transform, profile, wheelMesh, wheelMaterials);

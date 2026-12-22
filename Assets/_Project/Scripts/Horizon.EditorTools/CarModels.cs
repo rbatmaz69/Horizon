@@ -1,0 +1,280 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace Horizon.EditorTools
+{
+    /// <summary>
+    /// The one place that answers "what does this car look like": a model from
+    /// <c>Art/Models/Vehicles</c> when there is one, <see cref="CarMeshBuilder"/>'s loft when there is not.
+    ///
+    /// <para>The models are written by <c>Tools/Blender/cars</c>, from dimensions
+    /// <see cref="ExportDimensions"/> takes out of the same <see cref="CarMeshBuilder.CarProfile"/> the
+    /// physics, the collider, the lamps and the exhaust already use. So the profile stays the only copy of
+    /// where a wheel stands, and a model is a skin over it.</para>
+    ///
+    /// <para><b>The mesh is rebuilt here rather than used as imported.</b> Everything downstream indexes
+    /// submeshes by constant — <c>VehicleBodySet</c> paints slot 0, <c>VehicleLights</c> drives 2, 3 and 5 —
+    /// and an FBX hands its submeshes over in whatever order its faces first used them, silently dropping
+    /// any that are empty. The material names carry the slot instead.</para>
+    /// </summary>
+    internal static class CarModels
+    {
+        internal const string ModelFolder = "Assets/_Project/Art/Models/Vehicles";
+        private const string SpecFolder = "Tools/Blender/cars/specs";
+        private const string MaterialsFolder = "Assets/_Project/Art/Materials";
+
+        /// <summary>The cabin behind the glass. Only a model has one.</summary>
+        internal const int InteriorSubmesh = CarMeshBuilder.BodySubmeshCount;
+
+        /// <summary>Grilles, wells, rubber and shut lines.</summary>
+        internal const int TrimSubmesh = InteriorSubmesh + 1;
+
+        private const int ModelSubmeshCount = TrimSubmesh + 1;
+
+        internal static bool HasModel(in CarMeshBuilder.CarProfile profile) => File.Exists(PathOf(profile));
+
+        private static string PathOf(in CarMeshBuilder.CarProfile profile) => $"{ModelFolder}/{profile.Name}.fbx";
+
+        internal static Mesh Body(in CarMeshBuilder.CarProfile profile, string meshName)
+        {
+            if (!HasModel(profile))
+            {
+                return CarMeshBuilder.BuildBody(profile, meshName);
+            }
+
+            Mesh mesh = Convert(PathOf(profile), "Body", meshName, ModelSubmeshCount);
+            CheckFit(profile, mesh);
+            return mesh;
+        }
+
+        internal static Mesh Wheel(in CarMeshBuilder.CarProfile profile, string meshName)
+        {
+            return HasModel(profile)
+                ? Convert(PathOf(profile), "Wheel", meshName, CarMeshBuilder.WheelSubmeshCount)
+                : CarMeshBuilder.BuildWheel(
+                    profile.WheelRadius, profile.TyreWidth, 18, meshName, profile.RimFraction, profile.Rim);
+        }
+
+        /// <summary>
+        /// The slots for one car, exactly as long as its mesh has submeshes: Unity draws a surplus material
+        /// over the last submesh a second time, and a missing one in magenta.
+        /// </summary>
+        internal static Material[] Materials(in CarMeshBuilder.CarProfile profile, Material paint)
+        {
+            Material Load(string name) => AssetDatabase.LoadAssetAtPath<Material>($"{MaterialsFolder}/{name}.mat");
+
+            Material front = Load("M_LightFront");
+            Material plate = Load("M_CarPlate");
+            bool model = HasModel(profile);
+
+            var slots = new List<Material>
+            {
+                paint, model ? Glass() : Load("M_CarGlass"), front, Load("M_LightRear"), Load("M_CarRim"),
+
+                // The reversing lamp, on the headlight's off-white: the one lamp at the back that is white.
+                front, plate != null ? plate : front,
+            };
+
+            if (model)
+            {
+                slots.Add(HorizonAssetUtility.LoadOrCreateMaterial(
+                    $"{MaterialsFolder}/M_CarInterior.mat", "M_CarInterior", new Color(0.21f, 0.15f, 0.12f), 0.18f));
+                slots.Add(HorizonAssetUtility.LoadOrCreateMaterial(
+                    $"{MaterialsFolder}/M_CarTrim.mat", "M_CarTrim", new Color(0.055f, 0.055f, 0.06f), 0.32f));
+            }
+
+            return slots.ToArray();
+        }
+
+        /// <summary>
+        /// Glass that can be seen through, for cars with something behind it. The lofted bodies keep the
+        /// opaque one: through theirs you would see the road.
+        /// </summary>
+        private static Material Glass()
+        {
+            const string path = MaterialsFolder + "/M_CarGlassTint.mat";
+
+            Material glass = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (glass == null)
+            {
+                glass = new Material(PaintShader) { name = "M_CarGlassTint" };
+                AssetDatabase.CreateAsset(glass, path);
+            }
+
+            glass.SetColor("_BaseColor", new Color(0.05f, 0.07f, 0.08f, 0.52f));
+            glass.SetFloat("_Smoothness", 0.9f);
+            glass.SetFloat("_Coat", 1f);
+            glass.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+            glass.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+            glass.SetFloat("_ZWrite", 0f);
+            glass.SetOverrideTag("RenderType", "Transparent");
+            glass.renderQueue = (int)RenderQueue.Transparent;
+
+            // A window that casts a solid shadow puts the cabin behind it in the dark.
+            glass.SetShaderPassEnabled("ShadowCaster", false);
+            EditorUtility.SetDirty(glass);
+            return glass;
+        }
+
+        internal static Shader PaintShader => Shader.Find("Horizon/CarPaint");
+
+        private static Mesh Convert(string path, string objectName, string meshName, int submeshCount)
+        {
+            var importer = (ModelImporter)AssetImporter.GetAtPath(path);
+            if (importer == null)
+            {
+                AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
+                importer = (ModelImporter)AssetImporter.GetAtPath(path);
+            }
+
+            if (!importer.isReadable || importer.importNormals != ModelImporterNormals.Import)
+            {
+                importer.isReadable = true;
+                importer.importNormals = ModelImporterNormals.Import;
+                importer.importTangents = ModelImporterTangents.None;
+                importer.importAnimation = false;
+                importer.animationType = ModelImporterAnimationType.None;
+                importer.importCameras = false;
+                importer.importLights = false;
+                importer.meshCompression = ModelImporterMeshCompression.Off;
+                importer.SaveAndReimport();
+            }
+
+            Transform found = null;
+            foreach (Transform t in AssetDatabase.LoadAssetAtPath<GameObject>(path).GetComponentsInChildren<Transform>(true))
+            {
+                found = t.name == objectName ? t : found;
+            }
+
+            Mesh source = found.GetComponent<MeshFilter>().sharedMesh;
+            Material[] named = found.GetComponent<MeshRenderer>().sharedMaterials;
+
+            // The FBX axis change leaves the model facing backwards; half a turn about up puts its nose on +Z.
+            Matrix4x4 place = Matrix4x4.Rotate(Quaternion.Euler(0f, 180f, 0f)) * found.localToWorldMatrix;
+
+            Vector3[] vertices = source.vertices;
+            Vector3[] normals = source.normals;
+            for (int i = 0; i < vertices.Length; i++)
+            {
+                vertices[i] = place.MultiplyPoint3x4(vertices[i]);
+                normals[i] = place.MultiplyVector(normals[i]).normalized;
+            }
+
+            var mesh = new Mesh
+            {
+                name = meshName,
+                indexFormat = vertices.Length > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16,
+                vertices = vertices,
+                normals = normals,
+                subMeshCount = submeshCount,
+            };
+
+            for (int i = 0; i < source.subMeshCount; i++)
+            {
+                if (named[i] == null || named[i].name.Length < 2
+                    || !int.TryParse(named[i].name.Substring(0, 2), out int slot) || slot >= submeshCount)
+                {
+                    Debug.LogError($"[Horizon] {path}: submesh {i} of '{objectName}' is on material "
+                                   + $"'{(named[i] != null ? named[i].name : "none")}', which names no slot.");
+                    continue;
+                }
+
+                mesh.SetTriangles(source.GetTriangles(i), slot);
+            }
+
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        /// <summary>
+        /// Whether the model is the car its profile describes. Facing the wrong way, mirrored or built from
+        /// an old export all look perfectly good on their own.
+        /// </summary>
+        private static void CheckFit(in CarMeshBuilder.CarProfile profile, Mesh mesh)
+        {
+            Bounds hull = CarMeshBuilder.HullBounds(profile);
+            Bounds model = mesh.bounds;
+            float front = mesh.GetSubMesh(CarMeshBuilder.HeadlightSubmesh).bounds.center.z;
+            float rear = mesh.GetSubMesh(CarMeshBuilder.TaillightSubmesh).bounds.center.z;
+            float side = mesh.GetSubMesh(TrimSubmesh).bounds.center.x;
+
+            float longer = model.size.z - hull.size.z;
+            float wider = model.size.x - hull.size.x;
+            bool fits = front > 0f && rear < 0f && Mathf.Abs(longer) < 0.35f && Mathf.Abs(wider) < 0.15f
+                        && Mathf.Abs(model.max.y - hull.max.y) < 0.12f && Mathf.Abs(side) < 0.1f;
+
+            string line = $"[Horizon] Car model {profile.Name}: {mesh.triangles.Length / 3} triangles, "
+                          + $"{mesh.vertexCount} vertices, {longer * 100f:+0;-0} cm in length and "
+                          + $"{wider * 100f:+0;-0} cm in width against the hull, lamps at {front:0.00} and {rear:0.00}.";
+
+            if (fits)
+            {
+                Debug.Log(line);
+            }
+            else
+            {
+                Debug.LogError(line + " It does not fit its own profile: export the dimensions again and "
+                               + "rebuild the model.");
+            }
+        }
+
+        /// <summary>Writes every player car's dimensions for the Blender scripts to build to.</summary>
+        [MenuItem("Tools/Horizon/Export Car Dimensions", priority = 63)]
+        internal static void ExportDimensions()
+        {
+            string folder = Path.Combine(Directory.GetParent(Application.dataPath).FullName, SpecFolder);
+            Directory.CreateDirectory(folder);
+
+            foreach (CarMeshBuilder.CarProfile p in CarMeshBuilder.PlayerProfiles)
+            {
+                var json = new StringBuilder("{\n");
+                void Put(string key, float value) => json.Append($" \"{key}\": {Number(value)},\n");
+
+                json.Append($" \"name\": \"{p.Name}\",\n");
+                Put("noseZ", p.NoseZ);
+                Put("tailZ", p.TailZ);
+                Put("wheelRadius", p.WheelRadius);
+                Put("suspensionRestLength", p.SuspensionRestLength);
+                Put("rideHeight", p.RideHeight);
+                Put("tyreWidth", p.TyreWidth);
+                Put("flareWidth", p.FlareWidth);
+                Put("archTop", p.ArchTop);
+                Put("trackHalfFront", p.TrackHalfFront);
+                Put("trackHalfRear", p.TrackHalfRear);
+                Put("wheelBaseHalf", p.WheelBaseHalf);
+                Put("rimFraction", p.RimFraction);
+                Put("exhaustRadius", p.ExhaustRadius);
+
+                json.Append(" \"exhausts\": [");
+                Vector3[] pipes = CarMeshBuilder.ExhaustOutletsFor(p);
+                for (int i = 0; i < pipes.Length; i++)
+                {
+                    json.Append(i > 0 ? ", " : "").Append(
+                        $"[{Number(pipes[i].x)}, {Number(pipes[i].y)}, {Number(pipes[i].z)}]");
+                }
+
+                json.Append("],\n \"stations\": [\n");
+                for (int i = 0; i < p.Stations.Length; i++)
+                {
+                    CarMeshBuilder.Station s = p.Stations[i];
+                    json.Append($"  {{\"z\": {Number(s.Z)}, \"halfWidth\": {Number(s.HalfWidth)}, "
+                                + $"\"beltY\": {Number(s.BeltY)}, \"topY\": {Number(s.TopY)}, "
+                                + $"\"topHalfWidth\": {Number(s.TopHalfWidth)}, \"sillY\": {Number(s.SillY)}}}"
+                                + (i + 1 < p.Stations.Length ? ",\n" : "\n"));
+                }
+
+                json.Append(" ]\n}\n");
+                File.WriteAllText(Path.Combine(folder, p.Name + ".json"), json.ToString());
+            }
+
+            Debug.Log($"[Horizon] {CarMeshBuilder.PlayerProfiles.Length} car dimension files written to {SpecFolder}.");
+        }
+
+        private static string Number(float value) =>
+            value.ToString("0.#####", System.Globalization.CultureInfo.InvariantCulture);
+    }
+}

@@ -207,6 +207,15 @@ namespace Horizon.EditorTools
                 return;
             }
 
+            // Existing assets were made on URP/Lit; moving the shader rather than the asset keeps their GUID,
+            // which is what every body in both scenes points at.
+            Shader paintShader = CarModels.PaintShader;
+            if (paintShader != null && material.shader != paintShader)
+            {
+                material.shader = paintShader;
+            }
+
+            material.SetFloat("_Coat", 0.45f + 1.4f * paint.Smoothness);
             material.SetColor(BaseColorId, paint.Colour);
             material.SetFloat(SmoothnessId, paint.Smoothness);
             material.SetFloat(MetallicId, paint.Metallic);
