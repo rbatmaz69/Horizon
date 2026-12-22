@@ -2414,6 +2414,27 @@ reference offset from the tail and the roof and raised the aim with the roof —
 so the pickup's lamps stayed on the bottom edge and the van and the off-roader went off it. A translation
 cannot hold a picture when the thing in it is a different size.
 
+## The driver's side of it
+
+- **`BodyMotion` leans the shell and nothing else.** It moves the "Bodies" parent on a spring; the hull, the
+  wheels and every number the bench measures stay where they were. These cars corner at 2.6 g, so a degree of
+  roll per g is already a lot.
+- **`DriftHelp` is nought on the controller and set from `DriveFeel`**, so the bench measures the bare car. It
+  adds opposite lock, and it leans on a slide that is still opening. The lock alone did nothing: a second of
+  handbrake at 100 km/h went round to 88 degrees with it and without it, and stops at 52 now.
+- **A lifted wheel is held near the road's speed** (`HoldLiftedWheels`). Across a verge one wheel can hang, and
+  it ran up to 110 m/s, traction control cut the engine for all four, and the car crept under full throttle.
+  A loaded wheel never passes through it.
+- **`TyreMarks` is one ring mesh and `WheelSpray` two emitters.** Puffs are lit by the fog's colour, because the
+  particle shader is unlit and smoke glowed at midnight, and are spread over the ground covered since the last
+  frame, or at speed they are beads on a string.
+- **The steering wheel is taken out of the modelled body** by what it is, a loose ring in the trim slot
+  (`CarModels.TakeSteeringWheel`), and one that turns stands there. The driver's view is placed off it. Placed
+  off the windscreen it was in front of the dashboard in the two cars whose glass stands upright.
+- **How a control is shaped is `SteerCurve`, per method.** Views are `CameraView`, saved by index: append only.
+
+`CarPreview_View_<body>_{Far,Bonnet,Driver,Back,Lean}.png` come out of `Render Car Drive Preview`.
+
 ## What the phone feels
 
 This is played on a phone and the phone was never used as an output: no `Handheld.Vibrate`, no gamepad
