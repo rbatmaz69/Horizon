@@ -164,6 +164,11 @@ namespace Horizon.EditorTools
                     // cloud drifting over the sun put it out.
                     Set(clock, SunHours, PlayerChoices.OvercastFor(WeatherPreset.Hazy));
                     Capture(camera, Path.Combine(directory, "Sky_Sun_Hazy.png"));
+
+                    // The moon stands opposite the sun, so twelve hours on it is found by turning round.
+                    Set(clock, SunHours + 9f, PlayerChoices.OvercastFor(WeatherPreset.Clear));
+                    cameraObject.transform.rotation = Quaternion.LookRotation(sun.transform.forward, Vector3.up);
+                    Capture(camera, Path.Combine(directory, "Sky_Moon.png"));
                 }
             }
             finally

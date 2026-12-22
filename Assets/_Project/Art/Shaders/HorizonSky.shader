@@ -52,6 +52,11 @@ Shader "Horizon/Sky"
         _SunOuter("Sun Disc Outer", Float) = 0.019
         _SunHaloChord("Sun Halo Reach", Float) = 0.42
         _SunHaloStrength("Sun Halo Strength", Range(0,1)) = 0.55
+
+        _CloudBank("Cloud Banks and Clearings", Range(0,1)) = 0.42
+        _CloudRelief("Cloud Relief", Range(0,12)) = 5
+        _MoonRadius("Moon Radius", Float) = 0.034
+        _Stars("Stars", Range(0,2)) = 1.3
     }
 
     SubShader
@@ -100,6 +105,10 @@ Shader "Horizon/Sky"
                 float _SunOuter;
                 float _SunHaloChord;
                 float _SunHaloStrength;
+                float _CloudBank;
+                float _CloudRelief;
+                float _MoonRadius;
+                float _Stars;
             CBUFFER_END
 
             TEXTURE2D(_CloudTex);
@@ -169,6 +178,38 @@ Shader "Horizon/Sky"
                 // sun's own colour and the sky cannot bloom at all. See PushSky for the arithmetic.
                 sky = lerp(sky, _HorizonSunTint.rgb, halo * _SunHaloStrength * _HorizonSunTint.a);
 
+                // --- Night: stars, and a moon standing opposite the sun.
+                //
+                // Under a branch, so a day pays nothing for it. Stars are one to a cell of a grid laid
+                // through the unit sphere, most of them left out, and none in the haze at the skyline.
+                float night = smoothstep(0.04, -0.14, _HorizonSun.y) * (1.0 - _HorizonOvercast);
+                if (night > 0.001)
+                {
+                    float3 grid = direction * 54.0;
+                    float3 cell = floor(grid);
+                    float3 dice = frac(sin(float3(dot(cell, float3(127.1, 311.7, 74.7)),
+                                                  dot(cell, float3(269.5, 183.3, 246.1)),
+                                                  dot(cell, float3(113.5, 271.9, 124.6)))) * 43758.5453);
+                    float away = length(frac(grid) - (0.25 + 0.5 * dice));
+                    float size = lerp(0.05, 0.12, dice.z * dice.z);
+                    float star = smoothstep(size, size * 0.3, away) * step(0.62, frac(dice.x * 7.3 + dice.y));
+                    float twinkle = 0.75 + 0.25 * sin(_Time.y * (1.5 + dice.y * 3.0) + dice.x * 40.0);
+                    sky += lerp(float3(0.72, 0.82, 1.0), float3(1.0, 0.88, 0.70), dice.z)
+                         * (star * twinkle * night * _Stars * smoothstep(0.05, 0.35, direction.y));
+
+                    float3 moonward = -_HorizonSun.xyz;
+                    float moonChord = length(direction - moonward);
+                    float glow = saturate(1.0 - moonChord / 0.45);
+                    sky = lerp(sky, float3(0.30, 0.36, 0.48), glow * glow * glow * 0.5 * night);
+
+                    // A second disc set to one side takes a bite out of it.
+                    float3 aside = normalize(moonward + normalize(cross(moonward, float3(0.3, 1.0, 0.2)))
+                                                       * (_MoonRadius * 0.75));
+                    float face = 1.0 - smoothstep(_MoonRadius * 0.93, _MoonRadius, moonChord);
+                    float bite = smoothstep(_MoonRadius * 0.86, _MoonRadius * 0.98, length(direction - aside));
+                    sky = lerp(sky, float3(0.86, 0.87, 0.80), face * lerp(0.10, 1.0, bite) * night);
+                }
+
                 // --- The cloud, projected on a plane rather than wrapped on the dome.
                 //
                 // Chosen over a lat-long lookup and over noise in the fragment shader, and the reason
@@ -190,6 +231,18 @@ Shader "Horizon/Sky"
                 half detail = SAMPLE_TEXTURE2D(_CloudTex, sampler_CloudTex, uv2).g;
                 half field = lerp(broad, detail, _CloudDetailWeight);
 
+                // The same field again and much larger decides where there are banks of cloud and where
+                // there is open sky. Without it every part of the sky is equally clouded, which is a
+                // pattern. A mean of nought, so the share of sky covered stays what the build reports.
+                half bank = SAMPLE_TEXTURE2D(_CloudTex, sampler_CloudTex,
+                                             uv1 * 0.31 + float2(0.37, 0.61)).r - 0.5h;
+                field = saturate(field + bank * _CloudBank * (1.0h - _HorizonOvercast));
+
+                // And once more a step towards the sun: thinner that way is a side the light is on.
+                float2 sunward = _HorizonSun.xz / max(length(_HorizonSun.xz), 0.01) * 0.022;
+                half ahead = SAMPLE_TEXTURE2D(_CloudTex, sampler_CloudTex, uv1 + sunward).r;
+                half relief = (broad - ahead) * _CloudRelief * (1.0h - 0.7h * _HorizonOvercast);
+
                 half cover = lerp(_CoverClear, _CoverFull, _HorizonOvercast);
                 half edge = lerp(_EdgeClear, _EdgeFull, _HorizonOvercast);
 
@@ -199,13 +252,19 @@ Shader "Horizon/Sky"
                 // Three flat tones, because this world is flat shaded and a soft gradient inside a
                 // cloud would be the one smoothly shaded thing in the frame. Narrow smoothsteps rather
                 // than steps: a hard edge on a minified mipped field crawls once the sky is moving.
+                half height = field + relief * 0.12h;
                 half tone =
                     smoothstep(_ToneSplitLow - _ToneSplitWidth,
-                               _ToneSplitLow + _ToneSplitWidth, field) * 0.5
+                               _ToneSplitLow + _ToneSplitWidth, height) * 0.4
                   + smoothstep(_ToneSplitHigh - _ToneSplitWidth,
-                               _ToneSplitHigh + _ToneSplitWidth, field) * 0.5;
+                               _ToneSplitHigh + _ToneSplitWidth, height) * 0.3
+                  + smoothstep(-0.10h, 0.10h, relief) * 0.3;
 
                 half3 cloud = lerp(_HorizonSkyCloudShade.rgb, _HorizonSkyCloudLit.rgb, tone);
+
+                // Under a closed deck the light comes through it, so its base is nearly as bright as what
+                // is left of the sky. Unlifted, a wet afternoon has holes of white in a black ceiling.
+                cloud = lerp(cloud, _HorizonSkyHorizon.rgb * lerp(0.66h, 0.92h, tone), _HorizonOvercast * 0.85h);
                 half3 colour = lerp(sky, cloud, alpha);
 
                 // --- The disc. The only additive term in this shader, and therefore the only thing in
