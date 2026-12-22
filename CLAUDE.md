@@ -1278,6 +1278,55 @@ from a road and nothing for the falloff to thin. A stacked climb is all near fie
 why its tiles are the heaviest in the world, and why `LandRegion.TreeDensity` is the knob rather than
 `FarDensity`.
 
+## Near and far
+
+A baked tree is paid for everywhere it stands, so it could never have more than forty triangles. The world
+is now drawn twice over with a seam between: the merged tile meshes are the **far** version, and
+`NearFieldRenderer` draws the plants round the camera **instanced**, from thirty prototypes
+(`NearPlantMeshes`), at 80 m on Balanced.
+
+**One circle decides both halves, per plant.** Every baked vertex carries the way to its own trunk
+(`TEXCOORD0`, two half floats), so the shared shader folds a plant away as a whole when that trunk is
+inside `_HorizonNearCentre`, and the renderer asks the same question of the same trunk before drawing the
+detailed one. No tile pops and nothing is drawn twice. Anything that is not a plant carries an offset of
+thirty kilometres. `VegetationMeshBuffer.Finish` ends a plant and does all of it: wind, offset, shade and
+the record. **A plant added without it stands inside its own detailed copy.**
+
+**The record's size is measured off the baked plant, never drawn again from the seed.** Two copies of a
+random sequence agree until one is retuned, and what shows is a tree that changes height as you drive up.
+
+**Grass has no far version at all.** It was a million baked triangles nobody could see past sixty metres.
+It costs 24 bytes a tuft, so there is three times as much of it.
+
+**A still picture cannot show an instanced draw**, because a draw queued at edit time stays queued for every
+other camera in the same editor frame. `PreviewCapture` asks `NearFieldRenderer.BuildStill` for the same
+plants as objects: which stand, how big and in what colour is still the game's code, and only the draw call
+is not. So the instanced path itself has to be looked at in Play mode.
+
+`Render Plant Preview` and `Render Building Preview` need no world. Look there first; a rebuild is minutes.
+
+## Shade that is baked
+
+`VegetationMeshBuffer.Occlude` multiplies light into the vertex colour a mesh already carries, and
+`MergeTinted` multiplies the tint over it. It is all the ambient occlusion the phone gets and costs a frame
+nothing. The alpha is the wind's and is left alone.
+
+## The houses
+
+`BuildingStyle` is per town. Talheim is `ChaletMeshes`; the others are still `BuildingMeshes.AddHouse`.
+A style draws from the plot's own seed and never from the planner's stream, so no plot moves.
+
+**No window of any house was ever visible until now.** The panes sat sixteen centimetres behind the façade
+in a recess that was drawn but never cut, because the wall is a closed box. The lit-glass count was right
+in every build. `AddFramedWindow` stands the pane on the wall.
+
+## The modelled cars
+
+`Tools/Blender/cars/` builds a car from a script and the dimensions `Export Car Dimensions` writes out of
+`CarProfile`, so wheelbase, track and hull cannot drift from the physics. `CarModels` uses the FBX where one
+exists and `CarMeshBuilder` where none does. Submesh order is `CarMeshBuilder`'s, with the interior and the
+black trim appended after it. Paint is `Horizon/CarPaint`, which reflects the sky's own globals.
+
 ## How wide a road is
 
 Every carriageway in the world is a quarter wider than it was authored at, and the reason is not that
