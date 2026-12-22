@@ -1322,10 +1322,30 @@ in every build. `AddFramedWindow` stands the pane on the wall.
 
 ## The modelled cars
 
-`Tools/Blender/cars/` builds a car from a script and the dimensions `Export Car Dimensions` writes out of
-`CarProfile`, so wheelbase, track and hull cannot drift from the physics. `CarModels` uses the FBX where one
-exists and `CarMeshBuilder` where none does. Submesh order is `CarMeshBuilder`'s, with the interior and the
-black trim appended after it. Paint is `Horizon/CarPaint`, which reflects the sky's own globals.
+`Tools/Blender/cars/` builds all ten player cars from scripts and the dimensions `Export Car Dimensions`
+writes out of `CarProfile`, so wheelbase, track and hull cannot drift from the physics. `CarModels` uses
+the FBX where one exists and `CarMeshBuilder` where none does; traffic is still the loft. Submesh order is
+`CarMeshBuilder`'s, with the interior and the black trim appended after it. Paint is `Horizon/CarPaint`,
+which reflects the sky's own globals.
+
+`fastback.py` came first and stands alone. The other nine are `kit.py` plus what makes each one itself.
+Faces and tails are built flat and bent round in plan by `Kit.finish`, last of all, because a lamp is easy
+to place on a plane.
+
+**Blender draws both sides of a face and the game draws one.** Every tyre and every round headlamp was
+wound inside out, on the approved Fastback too, and no Blender render said so: the wheels came out as rims
+with no tyre round them. The preview materials cull now. `Part.revolve` states which way a profile has to
+run, and anything new wants looking at in `CarPreview_Front_<body>` before it is believed.
+
+**The tail slot is a lamp, not a red.** A red tow hook and a red grille line were put on it because it was
+the right colour, and they would have lit up at the front of the car under braking. `CheckFit`'s "lamps at"
+line is what said so: a tail lamp whose centre is at -0.05 is not at the tail.
+
+`Render Car Drive Preview` found its bodies with a scene search, and a remote car in Bootstrap has a
+`VehicleBodySet` as well, so it photographed the default car ten times. It asks the player's car now.
+
+The Pickup and the Offroader have their sills lowered and arches tightened in the model alone
+(`arch_drop`); nothing in `CarProfile` moved.
 
 ## How wide a road is
 

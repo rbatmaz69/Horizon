@@ -34,6 +34,8 @@ def materials(slots):
     for name, colour, metal, rough in slots:
         m = bpy.data.materials.get(name) or bpy.data.materials.new(name)
         m.use_nodes = True
+        # The game draws front faces only. A preview that draws both hides every part wound inside out.
+        m.use_backface_culling = True
         b = m.node_tree.nodes["Principled BSDF"]
         b.inputs["Base Color"].default_value = (*colour, 1)
         b.inputs["Metallic"].default_value = metal
@@ -131,7 +133,10 @@ class Part:
         self.take(tmp, mat)
 
     def revolve(self, c, axis, profile, mats, sides=24, phase=0.0, squash=1.0):
-        """profile: (radius, offset along axis). axis is 'x' or 'l'."""
+        """profile: (radius, offset along axis). axis is 'x' or 'l'.
+
+        The side a face shows depends on which way the profile runs: seen from outside, it must run
+        towards minus on the outer surface, whichever the axis."""
         tmp = bmesh.new()
         rows = []
         for r, o in profile:

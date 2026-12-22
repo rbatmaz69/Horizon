@@ -121,7 +121,7 @@ def build(spec):
             car.grid(strips, BODY, flip=sg > 0)
 
     # --- Shut lines.
-    W, LIFT = 0.013, 0.0022
+    W, LIFT = 0.013, 0.004
 
     def side_line(pts, width=W, mat=TRIM):
         for sg in (1, -1):
@@ -216,9 +216,9 @@ def build(spec):
     lamp_x, lamp_r = fw - 0.155, 0.118
     for sg in (1, -1):
         c = (sg * lamp_x, gh + 0.03, front - 0.125)
-        car.revolve(c, 'l', [(lamp_r + 0.026, 0.0), (lamp_r + 0.026, 0.085), (lamp_r + 0.010, 0.100), (lamp_r - 0.002, 0.075)],
+        car.revolve(c, 'l', [(lamp_r + 0.026, 0.0), (lamp_r + 0.026, 0.085), (lamp_r + 0.010, 0.100), (lamp_r - 0.002, 0.075)][::-1],
                     CHROME, 24)
-        car.revolve(c, 'l', [(lamp_r, 0.070), (lamp_r * 0.82, 0.092), (lamp_r * 0.45, 0.106), (0.0, 0.110)], HEAD, 24)
+        car.revolve(c, 'l', [(lamp_r, 0.070), (lamp_r * 0.82, 0.092), (lamp_r * 0.45, 0.106), (0.0, 0.110)][::-1], HEAD, 24)
         # Amber-less running lamps in the lower bumper corners share the headlight slot.
         car.box((sg * 0.78, -0.435, front - 0.008), (0.22, 0.060, 0.03), HEAD, bevel=0.010)
         car.box((sg * 0.78, -0.435, front - 0.012), (0.25, 0.088, 0.03), CHROME, bevel=0.008)
@@ -308,7 +308,7 @@ def build(spec):
             car.box((sg * x if i == 0 else -0.14, 0.385, 1.03), (0.52, 0.012, 0.016), TRIM, bevel=0.003) if sg > 0 else None
     p, _ = lay.side(-1, 0.10, -2.32)
     if p:
-        car.revolve((p.x - 0.004, 0.10, -2.32), 'x', [(0.062, 0.02), (0.062, -0.006), (0.050, -0.012), (0, -0.012)][::-1], CHROME, 18)
+        car.revolve((p.x - 0.004, 0.10, -2.32), 'x', [(0.062, 0.02), (0.062, -0.006), (0.050, -0.012), (0, -0.012)], CHROME, 18)
     scoop_l = 1.72
     p, _ = lay.top(0, scoop_l)
     car.box((0, p.z + 0.018, scoop_l), (0.52, 0.085, 0.62), BODY, bevel=0.022, taper=(0.86, 0.80), segments=2)
@@ -318,8 +318,8 @@ def build(spec):
     car.box((0, 0.325, 0.80), (1.62, 0.11, 0.34), INTERIOR, bevel=0.03, segments=2)
     for x in (0.42, -0.42):
         car.box((x, 0.30, -0.22), (0.56, 0.13, 0.56), INTERIOR, bevel=0.04, segments=2)
-        car.box((x, 0.44, -0.50), (0.54, 0.46, 0.14), INTERIOR, bevel=0.045, rot=-0.22, segments=2)
-    car.box((0, 0.36, -1.12), (1.30, 0.20, 0.16), INTERIOR, bevel=0.05, rot=-0.3, segments=2)
+        car.box((x, 0.44, -0.50), (0.54, 0.46, 0.14), INTERIOR, bevel=0.045, rot=0.22, segments=2)
+    car.box((0, 0.36, -1.12), (1.30, 0.20, 0.16), INTERIOR, bevel=0.05, rot=0.3, segments=2)
     wheel_c = P(-0.42, 0.47, 0.50)
     tmp = bmesh.new()
     R, r, n, m = 0.175, 0.016, 18, 6
@@ -353,7 +353,7 @@ def wheel(spec):
     sides = 36
     p.revolve((0, 0, 0), 'x', [(rim, -w * 0.86), (rim + 0.012, -w * 0.97), (R - 0.055, -w), (R - 0.016, -w * 0.93), (R, -w * 0.78),
                                (R, -w * 0.10), (R - 0.010, -w * 0.07), (R - 0.010, w * 0.07), (R, w * 0.10),
-                               (R, w * 0.78), (R - 0.016, w * 0.93), (R - 0.055, w), (rim + 0.012, w * 0.97), (rim, w * 0.86)],
+                               (R, w * 0.78), (R - 0.016, w * 0.93), (R - 0.055, w), (rim + 0.012, w * 0.97), (rim, w * 0.86)][::-1],
               TYRE, sides)
     for sg in (1, -1):
         prof = [(rim + 0.002, sg * w * 0.90), (rim - 0.012, sg * w * 0.92), (rim - 0.026, sg * w * 0.80), (rim - 0.040, sg * w * 0.10)]
