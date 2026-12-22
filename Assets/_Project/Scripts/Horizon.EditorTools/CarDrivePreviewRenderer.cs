@@ -69,7 +69,10 @@ namespace Horizon.EditorTools
             // "no car" against a scene that has one.
             var vehicle = Object.FindFirstObjectByType<VehicleController>(FindObjectsInactive.Include);
             var chase = Object.FindFirstObjectByType<ChaseCamera>(FindObjectsInactive.Include);
-            var bodies = Object.FindFirstObjectByType<VehicleBodySet>(FindObjectsInactive.Include);
+            
+            // Off the car itself: every remote car in Bootstrap carries a VehicleBodySet too, and a search
+            // that finds one of those photographs the parked default ten times over.
+            VehicleBodySet bodies = vehicle != null ? vehicle.GetComponentInChildren<VehicleBodySet>(true) : null;
 
             string directory = Directory.GetParent(Application.dataPath).FullName;
             var cameraObject = new GameObject("CarDrivePreviewCamera");
