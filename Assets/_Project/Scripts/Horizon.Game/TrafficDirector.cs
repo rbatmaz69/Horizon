@@ -25,25 +25,21 @@ namespace Horizon.Game
     /// </summary>
     public sealed class TrafficDirector : MonoBehaviour
     {
-        /// <summary>One car: where it is on the network and what it is doing.</summary>
-        /// <summary>What a traffic car's tail lamps are showing.</summary>
-        private enum TailLamp
+        /// <summary>What the director has to know about a car's shape. Written by the setup tool from its mesh.</summary>
+        [System.Serializable]
+        private struct Body
         {
-            /// <summary>Unlit. Dark red glass in daylight.</summary>
-            Day = 0,
+            [Tooltip("Half its length, metres.")]
+            public float HalfLength;
 
-            /// <summary>Lit because it is dark.</summary>
-            Night = 1,
+            [Tooltip("What it will not go faster than, m/s, whatever the lane allows.")]
+            public float TopSpeed;
 
-            /// <summary>Braking, which reads at any hour.</summary>
-            Braking = 2,
+            [Tooltip("Metres it covers in one turn of its wheels.")]
+            public float WheelTurn;
         }
 
-        /// <summary>One material array per car, held so the lamp swap allocates nothing.</summary>
-        private Material[][] lampCache;
-
-        private bool lampsAreLit;
-
+        /// <summary>One car: where it is on the network and what it is doing.</summary>
         private struct Agent
         {
             public int Lane;
@@ -53,11 +49,14 @@ namespace Horizon.Game
             /// <summary>The junction whose capacity this agent is occupying, or -1.</summary>
             public int HeldNode;
 
-            /// <summary>What its tail lamps are showing, so the material is only assigned on a change.</summary>
-            public TailLamp Lamp;
+            /// <summary>What the shader was last told, so the renderer is only written on a change.</summary>
+            public uint Shown;
 
-            /// <summary>Whether it is slowing hard enough this step to light them.</summary>
-            public bool Braking;
+            /// <summary>Seconds its brake lights stay on for. Above nought is braking.</summary>
+            public float Braking;
+
+            /// <summary>How far round its wheels are, 0 to 1.</summary>
+            public float Rolled;
 
             /// <summary>
             /// The connector this agent has decided to take, chosen once as it approaches the junction.
@@ -85,17 +84,8 @@ namespace Horizon.Game
         [Tooltip("Renderers to switch off past the load radius, parallel to the car array.")]
         [SerializeField] private MeshRenderer[] renderers;
 
-        [Tooltip("Which material slot on each renderer is the tail lamps, or -1 where a body folded "
-               + "them away. Looked up at build time, never assumed: traffic bodies compact their "
-               + "submeshes, so the index is not the same on every car.")]
-        [SerializeField] private int[] taillightSlots;
-
-        [Tooltip("Tail lamps unlit, lit after dark, and under braking.")]
-        [SerializeField] private Material taillightDay;
-
-        [SerializeField] private Material taillightNight;
-
-        [SerializeField] private Material taillightBraking;
+        [Tooltip("Each car's shape, parallel to the car array.")]
+        [SerializeField] private Body[] bodies;
 
         [Tooltip("Deceleration in m/s^2 above which the lamps come on.\n\n"
                + "Not any deceleration at all. These agents ease off constantly — for a speed limit, "
@@ -118,27 +108,21 @@ namespace Horizon.Game
                + "the look-ahead below to be able to stop in time.")]
         [SerializeField] private float braking = 7f;
 
-        [Tooltip("How far the car's transform sits above the lane, metres. The lane follows the road "
-               + "surface; this is the ride height that puts the wheels on it. Written by the setup "
-               + "tool from CarMeshBuilder.TrafficRideHeight, so the body and the number agree.")]
-        [SerializeField] private float rideHeight = 0.74f;
-
         [Header("Look-ahead")]
         [Tooltip("How far ahead an agent watches for something to brake for, metres.")]
         [SerializeField] private float lookAhead = 22f;
 
-        [Tooltip("Stops this far short of whatever is in front of it.\n\n"
-               + "It is a gap between positions, so it is a car length plus a clearance, and it has been "
-               + "outgrown by the cars twice: 6.5 m was close on a 4.74 m car, and the 8.1 that replaced "
-               + "it left 74 cm in front of a 7.36 m pickup. Written by the setup tool as the longest "
-               + "body there is plus the 2.17 m of bumper gap 8.1 left behind the fastback.")]
-        [SerializeField] private float stopGap = 9.53f;
+        [Tooltip("Bumper to bumper, metres. The lengths of the two cars are added to it, so a bus and a "
+               + "hatchback both stop this far off.")]
+        [SerializeField] private float stopGap = 2.17f;
 
-        [Tooltip("How much room a car needs on the far side of a junction before it enters, metres — "
-               + "measured to the position of the nearest car already there, so it is a car length plus a "
-               + "margin. Written by the setup tool as the longest body plus the 1.07 m the literal 7 "
-               + "left over the fastback.")]
-        [SerializeField] private float boxLength = 8.43f;
+        [Tooltip("How much more than its own length a car needs free on the far side of a junction before it "
+               + "enters, metres.")]
+        [SerializeField] private float boxClearance = 1.07f;
+
+        [Tooltip("How far before a junction a car that is going to turn starts to indicate, metres. Three "
+               + "seconds at its own speed where that is further.")]
+        [SerializeField] private float indicateDistance = 45f;
 
         [Tooltip("How far off an agent's own path something can be and still count as being in the way. "
                + "Half a carriageway: wide enough to catch a car merging out of a junction, narrow "
@@ -343,14 +327,14 @@ namespace Horizon.Game
 
         private void Awake()
         {
-            if (network == null || cars == null || cars.Length == 0 || network.LaneCount == 0)
+            if (network == null || cars == null || cars.Length == 0 || network.LaneCount == 0
+                || bodies == null || bodies.Length != cars.Length)
             {
                 enabled = false;
                 return;
             }
 
             agents = new Agent[cars.Length];
-            lampCache = new Material[cars.Length][];
             agentAt = new Vector3[cars.Length];
             agentForward = new Vector3[cars.Length];
 
@@ -360,6 +344,7 @@ namespace Horizon.Game
             BuildLaneWeights();
             BuildNodeCapacity();
             BuildTurnWeights();
+            BuildTurnSides();
             BuildLaneGrid();
             BuildWatchdogLimits();
 
@@ -378,8 +363,22 @@ namespace Horizon.Game
 
                 // Spread over the network rather than started together, or the whole pool leaves the
                 // same junction in convoy on the first frame.
-                PlaceOnLane(i, DrivenLane(ref agents[i].Random),
-                    NextFloat(ref agents[i].Random));
+                // Thrown again until it lands on a road it is allowed on and on nobody else.
+                int lane = DrivenLane(ref agents[i].Random);
+                float along = NextFloat(ref agents[i].Random);
+                for (int again = 0; again < 12; again++)
+                {
+                    network.GetLane(lane, along * network.LengthOf(lane), out Vector3 point, out Vector3 _);
+                    if (Allowed(i, lane) && Clear(i, point, i))
+                    {
+                        break;
+                    }
+
+                    lane = DrivenLane(ref agents[i].Random);
+                    along = NextFloat(ref agents[i].Random);
+                }
+
+                PlaceOnLane(i, lane, along);
             }
         }
 
@@ -393,6 +392,7 @@ namespace Horizon.Game
 
             int count = Mathf.Min(agents.Length, activeBudget);
 
+            MeasureViewer(eye, dt);
             RefreshSignals();
             RefreshLaneHeads(count);
 
@@ -401,8 +401,8 @@ namespace Horizon.Game
                 Advance(i, dt, eye, gaze, count);
             }
 
-            // After Advance, because it reads the braking each agent decided this step.
-            UpdateTailLamps(count);
+            // After Advance, because it shows what each agent decided this step.
+            ShowStates(count);
 
             Census(dt, eye, gaze, count);
         }
@@ -412,22 +412,39 @@ namespace Horizon.Game
             network.GetLane(agents[index].Lane, agents[index].Distance,
                 out Vector3 position, out Vector3 forward);
 
-            float gap = GapAhead(index, position, forward, eye, count);
+            float limit = LimitOf(index, agents[index].Lane);
+            float reach = Mathf.Max(lookAhead, limit * limit / (2f * ComfortBraking * braking) + stopGap + 5f);
+            float gap = GapAhead(index, position, forward, eye, count, reach, out float safe);
 
             bool onConnector = network.NodeOf(agents[index].Lane) >= 0;
 
             // And the junction ahead, if the lane runs out before the look-ahead does. An agent stops at
             // the end of its lane rather than in the middle of the junction, which is what a give-way
             // line — and now a stop line — is.
-            float remaining = network.LengthOf(agents[index].Lane) - agents[index].Distance;
+            // Measured from its nose, so what stands at the line is the bumper and not the middle of a bus.
+            float toEnd = network.LengthOf(agents[index].Lane) - agents[index].Distance;
+            float remaining = toEnd - bodies[index].HalfLength;
             bool atSignal = false;
 
-            if (!onConnector && remaining < lookAhead && !CanEnterNext(index, remaining, out atSignal))
+            // The turn is settled in time to be announced.
+            if (!onConnector && toEnd < Mathf.Max(indicateDistance, agents[index].Speed * 3f))
             {
-                gap = Mathf.Min(gap, remaining + stopGap);
+                ChooseExit(index);
             }
 
-            float limit = LimitOf(agents[index].Lane);
+            if (!onConnector && remaining < reach && !CanEnterNext(index, remaining, out atSignal))
+            {
+                gap = Mathf.Min(gap, remaining + stopGap);
+                safe = Mathf.Min(safe, SafeSpeed(remaining, 0f));
+            }
+
+            // Down to the turn's own speed by the time it gets there. On a town street the two are close
+            // enough that nobody sees it happen; at the end of the motorway they are not.
+            if (!onConnector && agents[index].NextLane >= 0 && limit > FastRoad)
+            {
+                safe = Mathf.Min(safe, SafeSpeed(remaining, LimitOf(index, agents[index].NextLane)));
+            }
+
             float target = limit;
 
             if (gap < stopGap)
@@ -439,15 +456,25 @@ namespace Horizon.Game
                 target = limit * Mathf.InverseLerp(stopGap, lookAhead, gap);
             }
 
+            // The look-ahead is a town's. From thirty-five metres a second it takes four times that to stop,
+            // and a car on the motorway used to drive straight through the tail of a queue.
+            target = Mathf.Min(target, safe);
+
             float rate = target > agents[index].Speed ? acceleration : braking;
 
             // Taken here because this is where the decision already exists. Anything downstream would be
             // a second opinion about whether this car is slowing, and the lamps would disagree with the
             // speed that is actually being integrated one line below.
-            agents[index].Braking = target < agents[index].Speed - brakeThreshold * dt;
+            // Held for a moment, because a car easing up to a queue crosses the threshold and back many
+            // times, and on while it waits, because a driver at a red light has a foot on the pedal.
+            bool slowing = target < agents[index].Speed - brakeThreshold * dt
+                           || (agents[index].Speed < 0.6f && target < 0.6f);
+            agents[index].Braking = slowing ? 0.35f : Mathf.Max(0f, agents[index].Braking - dt);
 
             agents[index].Speed = Mathf.MoveTowards(agents[index].Speed, target, rate * dt);
             agents[index].Distance += agents[index].Speed * dt;
+            agents[index].Rolled = Mathf.Repeat(
+                agents[index].Rolled + agents[index].Speed * dt / Mathf.Max(0.5f, bodies[index].WheelTurn), 1f);
 
             // Out of the junction before the turn is finished. A car holds a junction from the moment it
             // enters the connector until it hands over at the far end, which counts the whole tail of the
@@ -473,7 +500,6 @@ namespace Horizon.Game
             }
 
             network.GetLane(agents[index].Lane, agents[index].Distance, out position, out forward);
-            position.y += rideHeight;
 
             cars[index].SetPositionAndRotation(position, Quaternion.LookRotation(forward, Vector3.up));
             agentAt[index] = position;
@@ -487,6 +513,99 @@ namespace Horizon.Game
         private const float JunctionClearance = 5f;
 
         /// <summary>
+        /// Tells each car's shader what the car is doing: how far round its wheels are, whether it is
+        /// braking, and which way it is about to turn.
+        ///
+        /// <para>One number on the renderer and no material anywhere. The lamps used to be material swaps,
+        /// which cost a slot, and so a draw call, for each kind of lamp on each of ninety-six cars; a
+        /// <c>MaterialPropertyBlock</c> would have taken every one of them out of the SRP batcher. The user
+        /// value is per-object data the batcher already sends. Whether it is dark is not in here, because
+        /// that is the same for all of them and <c>TownLights</c> says it once.</para>
+        /// </summary>
+        private void ShowStates(int count)
+        {
+            float beat = Time.time * BlinksPerSecond;
+
+            for (int i = 0; i < count && i < renderers.Length; i++)
+            {
+                if (!agents[i].Visible || renderers[i] == null)
+                {
+                    continue;
+                }
+
+                uint state = (uint)(agents[i].Rolled * 4096f) & 4095u;
+
+                if (agents[i].Braking > 0f)
+                {
+                    state |= BrakeBit;
+                }
+
+                // Every car on a beat of its own. A queue blinking in step is a string of fairy lights.
+                int turning = TurningOf(i);
+                if (turning != 0 && Mathf.Repeat(beat + i * 0.37f, 1f) < 0.55f)
+                {
+                    state |= turning < 0 ? LeftBit : RightBit;
+                }
+
+                if (state != agents[i].Shown)
+                {
+                    agents[i].Shown = state;
+                    renderers[i].SetShaderUserValue(state);
+                }
+            }
+        }
+
+        private const uint BrakeBit = 1u << 12;
+        private const uint LeftBit = 1u << 13;
+        private const uint RightBit = 1u << 14;
+
+        /// <summary>As fast as a real one.</summary>
+        private const float BlinksPerSecond = 1.4f;
+
+        /// <summary>-1 where this agent is turning left or about to, 1 for right, 0 for neither.</summary>
+        private int TurningOf(int index)
+        {
+            int lane = network.NodeOf(agents[index].Lane) >= 0 ? agents[index].Lane : agents[index].NextLane;
+            return lane >= 0 ? turnSide[lane] : 0;
+        }
+
+        /// <summary>Which way each connector turns. Nought on every lane that is a road.</summary>
+        private sbyte[] turnSide;
+
+        /// <summary>
+        /// Under this a junction is a bend in the road rather than a turn off it, degrees. The shallowest
+        /// thing anybody would indicate for here is the eighteen-degree mouth of the Bahce Ring's pit road.
+        /// </summary>
+        private const float TurnDegrees = 16f;
+
+        private void BuildTurnSides()
+        {
+            turnSide = new sbyte[network.LaneCount];
+
+            // From the road a car is on to the road it is bound for. The connector's own ends will not do: a
+            // turn is cut across the junction, so its curve starts and stops at angles of its own.
+            for (int lane = 0; lane < turnSide.Length; lane++)
+            {
+                if (network.NodeOf(lane) >= 0)
+                {
+                    continue;
+                }
+
+                network.GetLane(lane, network.LengthOf(lane), out Vector3 _, out Vector3 from);
+
+                for (int i = 0; i < network.ExitCount(lane); i++)
+                {
+                    int connector = network.ExitAt(lane, i);
+                    network.GetLane(Onward(connector), 0f, out Vector3 _, out Vector3 to);
+
+                    float angle = Vector3.SignedAngle(
+                        new Vector3(from.x, 0f, from.z), new Vector3(to.x, 0f, to.z), Vector3.up);
+                    turnSide[connector] = (sbyte)(Mathf.Abs(angle) < TurnDegrees ? 0 : angle < 0f ? -1 : 1);
+                }
+            }
+        }
+
+        /// <summary>
         /// Distance to the nearest thing in front of this agent — another car, or the player.
         ///
         /// <para>A forward cone rather than a projection onto the lane, and the difference is worth
@@ -498,97 +617,13 @@ namespace Horizon.Game
         ///
         /// <para>Bounded by the active budget, not by the pool. See <see cref="ActiveBudget"/>.</para>
         /// </summary>
-        /// <summary>
-        /// Shows each car's tail lamps, and assigns a material only when one actually changes.
-        ///
-        /// <para><b>Why the director owns these and TownLights does not.</b> That class swaps a whole
-        /// group between a day material and a night one, twice a day, which is right for a window and
-        /// wrong for a lamp that also has to answer the brake pedal — and two writers on one material
-        /// slot is the failure this project keeps naming. So the traffic tail lamps left the group and
-        /// the thing that knows the car is slowing shows it.</para>
-        ///
-        /// <para><b>The material array is cached per car and the assignment is edge-triggered.</b>
-        /// <c>Renderer.sharedMaterials</c> allocates a fresh array on every read and
-        /// <c>MeshRenderer.sharedMaterials =</c> is not free either, so doing this per car per frame
-        /// would be ninety-six allocations a frame in driving code — which the performance budget
-        /// forbids outright. Held once, written on a change.</para>
-        ///
-        /// <para>Night comes from the sun's own intensity with hysteresis, which is
-        /// <c>VehicleLights</c>' pattern and its reason: a single threshold sits in the middle of dusk,
-        /// where the sun moves slowly, and the whole road flickers for minutes.</para>
-        /// </summary>
-        private void UpdateTailLamps(int count)
-        {
-            if (taillightSlots == null || taillightBraking == null)
-            {
-                return;
-            }
-
-            bool dark = IsDark();
-            lampsAreLit = dark;
-
-            for (int i = 0; i < count && i < renderers.Length; i++)
-            {
-                MeshRenderer renderer = renderers[i];
-                if (renderer == null || i >= taillightSlots.Length || taillightSlots[i] < 0)
-                {
-                    continue;
-                }
-
-                TailLamp wanted = agents[i].Braking
-                    ? TailLamp.Braking
-                    : (dark ? TailLamp.Night : TailLamp.Day);
-
-                if (agents[i].Lamp == wanted && lampCache[i] != null)
-                {
-                    continue;
-                }
-
-                agents[i].Lamp = wanted;
-
-                Material[] cached = lampCache[i] ??= renderer.sharedMaterials;
-                int slot = taillightSlots[i];
-                if (slot >= cached.Length)
-                {
-                    continue;
-                }
-
-                cached[slot] = wanted switch
-                {
-                    TailLamp.Braking => taillightBraking,
-                    TailLamp.Night => taillightNight,
-                    _ => taillightDay,
-                };
-
-                renderer.sharedMaterials = cached;
-            }
-        }
-
-        /// <summary>
-        /// Night from the sun's intensity, with hysteresis. Matched to <c>VehicleLights</c>' own
-        /// thresholds rather than to the ones TownLights used for this group, so the traffic and the
-        /// player's car light up together — they did not before, and a road where the other cars switch
-        /// on a full minute before yours is a road that looks like it knows something you do not.
-        /// </summary>
-        private bool IsDark()
-        {
-            Light sun = RenderSettings.sun;
-            if (sun == null)
-            {
-                return false;
-            }
-
-            if (!sun.enabled)
-            {
-                return true;
-            }
-
-            return sun.intensity < (lampsAreLit ? 0.45f : 0.35f);
-        }
-
-        private float GapAhead(int index, Vector3 position, Vector3 forward, Vector3 eye, int count)
+        /// <param name="reach">How far to look, metres.</param>
+        /// <param name="safe">The fastest this agent can go and still not run into any of it.</param>
+        private float GapAhead(
+            int index, Vector3 position, Vector3 forward, Vector3 eye, int count, float reach, out float safe)
         {
             float nearest = float.MaxValue;
+            safe = float.MaxValue;
 
             for (int other = 0; other < count; other++)
             {
@@ -604,33 +639,82 @@ namespace Horizon.Game
                     continue;
                 }
 
-                nearest = Mathf.Min(nearest, Ahead(position, forward, agentAt[other]));
+                float gap = Ahead(position, forward, agentAt[other],
+                    bodies[index].HalfLength + bodies[other].HalfLength, reach);
+
+                if (gap < float.MaxValue)
+                {
+                    nearest = Mathf.Min(nearest, gap);
+                    safe = Mathf.Min(safe, SafeSpeed(gap - stopGap, agents[other].Speed));
+                }
             }
 
             // The player is exempt from that rule: a car parked facing the wrong way up a street is
             // still something to stop for, and it is the one obstacle here that can be anywhere.
             if (viewer != null)
             {
-                nearest = Mathf.Min(nearest, Ahead(position, forward, eye));
+                float gap = Ahead(position, forward, eye, bodies[index].HalfLength + PlayerHalfLength, reach);
+
+                if (gap < float.MaxValue)
+                {
+                    nearest = Mathf.Min(nearest, gap);
+                    safe = Mathf.Min(safe, SafeSpeed(gap - stopGap, Vector3.Dot(viewerVelocity, forward)));
+                }
             }
 
             return nearest;
         }
 
-        /// <summary>How far ahead a point is, or <see cref="float.MaxValue"/> if it is not in the way.</summary>
-        private float Ahead(Vector3 from, Vector3 forward, Vector3 point)
+        /// <summary>Above this limit a car slows down for the junction before it is in it, m/s.</summary>
+        private const float FastRoad = 15f;
+
+        /// <summary>How much of the brakes an agent plans on. The rest is for what it did not foresee.</summary>
+        private const float ComfortBraking = 0.7f;
+
+        /// <summary>
+        /// The speed from which it is still possible to be down to <paramref name="ahead"/> after
+        /// <paramref name="room"/> metres.
+        /// </summary>
+        private float SafeSpeed(float room, float ahead)
+        {
+            ahead = Mathf.Max(0f, ahead);
+            return Mathf.Sqrt(ahead * ahead + 2f * ComfortBraking * braking * Mathf.Max(0f, room));
+        }
+
+        /// <summary>
+        /// How fast the player is going, from where they were last frame. A jump is a car being placed.
+        /// </summary>
+        private Vector3 viewerVelocity;
+
+        private Vector3 viewerBefore;
+
+        private void MeasureViewer(Vector3 eye, float dt)
+        {
+            Vector3 moved = eye - viewerBefore;
+            viewerBefore = eye;
+            viewerVelocity = dt > 0f && moved.sqrMagnitude < 25f ? moved / dt : Vector3.zero;
+        }
+
+        /// <summary>Half the longest car in the garage, near enough. The traffic is not told which one is out.</summary>
+        private const float PlayerHalfLength = 3.4f;
+
+        /// <summary>
+        /// The gap between two bumpers, or <see cref="float.MaxValue"/> if the other car is not in the way.
+        /// </summary>
+        /// <param name="lengths">Half of each car's length, added up.</param>
+        private float Ahead(Vector3 from, Vector3 forward, Vector3 point, float lengths, float reach)
         {
             Vector3 offset = point - from;
             offset.y = 0f;
 
             float along = Vector3.Dot(offset, forward);
-            if (along <= 0f || along > lookAhead)
+            if (along <= 0f || along - lengths > reach)
             {
                 return float.MaxValue;
             }
 
             float lateral = (offset - forward * along).magnitude;
-            return lateral <= lateralReach ? along : float.MaxValue;
+            return lateral <= lateralReach ? along - lengths : float.MaxValue;
         }
 
         // ---------------------------------------------------------------------------------------------
@@ -731,13 +815,59 @@ namespace Horizon.Game
             if (!impatient)
             {
                 int onward = network.ExitCount(connector) > 0 ? network.ExitAt(connector, 0) : -1;
-                if (onward >= 0 && LaneHead(onward) < boxLength)
+                if (onward >= 0 && LaneHead(onward) < bodies[index].HalfLength * 2f + boxClearance)
+                {
+                    return false;
+                }
+
+                if (onward >= 0 && node >= 0 && Merging(index, connector, onward, node))
                 {
                     return false;
                 }
             }
 
+            // Its place is taken once it can no longer stop short, not once its middle is over the line.
+            // In between, somebody from another arm could be let in ahead of a car that was coming anyway.
+            if (node >= 0 && remaining < StoppingDistance(index))
+            {
+                ReleaseNode(index);
+                nodeLoad[node]++;
+                agents[index].HeldNode = node;
+            }
+
             return true;
+        }
+
+        /// <summary>
+        /// Whether somebody is turning into the lane this car wants from another arm of the junction.
+        ///
+        /// <para>A signalled junction lets three cars in at once, and two of them from opposite arms can
+        /// be bound for the same street. Neither is in front of the other until both are on it, by which
+        /// time one is inside the other.</para>
+        /// </summary>
+        private bool Merging(int index, int connector, int onward, int node)
+        {
+            int count = Mathf.Min(agents.Length, activeBudget);
+
+            for (int other = 0; other < count; other++)
+            {
+                if (other == index)
+                {
+                    continue;
+                }
+
+                // On its way through, or let in and still short of the line.
+                int turn = network.NodeOf(agents[other].Lane) == node ? agents[other].Lane
+                    : agents[other].HeldNode == node ? agents[other].NextLane
+                    : -1;
+
+                if (turn >= 0 && turn != connector && Onward(turn) == onward)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private float StoppingDistance(int index)
@@ -750,7 +880,7 @@ namespace Horizon.Game
         // Lane occupancy, for the box check
         // ---------------------------------------------------------------------------------------------
 
-        /// <summary>How far along its lane the rearmost active agent on it is.</summary>
+        /// <summary>How far along its lane the tail of the rearmost active agent on it is.</summary>
         private float[] laneHead;
 
         /// <summary>The frame that entry was written, so nothing has to be cleared between frames.</summary>
@@ -765,15 +895,16 @@ namespace Horizon.Game
             for (int i = 0; i < count; i++)
             {
                 int lane = agents[i].Lane;
+                float tail = agents[i].Distance - bodies[i].HalfLength;
 
                 if (laneStamp[lane] != laneStampNow)
                 {
                     laneStamp[lane] = laneStampNow;
-                    laneHead[lane] = agents[i].Distance;
+                    laneHead[lane] = tail;
                 }
-                else if (agents[i].Distance < laneHead[lane])
+                else if (tail < laneHead[lane])
                 {
-                    laneHead[lane] = agents[i].Distance;
+                    laneHead[lane] = tail;
                 }
             }
         }
@@ -895,6 +1026,19 @@ namespace Horizon.Game
                 for (int i = 0; i < count; i++)
                 {
                     if (pick <= exitWeight[first + i])
+                    {
+                        chosen = i;
+                        break;
+                    }
+                }
+            }
+
+            // A lorry that drew one of the fast lanes takes the first it is allowed in instead, if there is one.
+            if (!Allowed(index, Onward(network.ExitAt(lane, chosen))))
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    if (Allowed(index, Onward(network.ExitAt(lane, i))))
                     {
                         chosen = i;
                         break;
@@ -1088,6 +1232,12 @@ namespace Horizon.Game
 
             if (before < WatchdogRethink && agents[index].Stalled >= WatchdogRethink)
             {
+                // And with the turn, the place it had claimed at the junction for it.
+                if (network.NodeOf(agents[index].Lane) < 0)
+                {
+                    ReleaseNode(index);
+                }
+
                 agents[index].NextLane = -1;
             }
 
@@ -1172,10 +1322,12 @@ namespace Horizon.Game
             // At the new lane's own limit rather than at whatever it was doing on the old one. A car
             // recycled from the pass onto a town street would otherwise arrive there at 70 km/h and brake
             // in full view, which is a stranger thing to watch than the teleport it is hiding.
-            agents[index].Speed = LimitOf(lane);
+            // Unless the lane is about to end: set down fifty metres short of the city gate at motorway speed,
+            // a car went through everybody already queueing there.
+            agents[index].Speed = Mathf.Min(LimitOf(index, lane), SafeSpeed(
+                network.LengthOf(lane) - agents[index].Distance - bodies[index].HalfLength - 15f, 6f));
 
             network.GetLane(lane, agents[index].Distance, out Vector3 position, out Vector3 forward);
-            position.y += rideHeight;
 
             cars[index].SetPositionAndRotation(position, Quaternion.LookRotation(forward, Vector3.up));
 
@@ -1186,10 +1338,25 @@ namespace Horizon.Game
             agentForward[index] = forward;
         }
 
-        /// <summary>This lane's speed limit, as the director is set to drive it.</summary>
-        private float LimitOf(int lane)
+        /// <summary>How fast this car goes on this lane, as the director is set to drive it.</summary>
+        private float LimitOf(int index, int lane)
         {
-            return network.SpeedOf(lane) * speedScale;
+            return Mathf.Min(network.SpeedOf(lane) * speedScale, bodies[index].TopSpeed);
+        }
+
+        /// <summary>
+        /// Whether a car belongs on a lane. Only the motorway's two fast lanes turn anything away: nothing
+        /// here overtakes, so one lorry out there would hold up everything behind it for five kilometres.
+        /// </summary>
+        private bool Allowed(int index, int lane)
+        {
+            return network.SpeedOf(lane) <= bodies[index].TopSpeed + 3f;
+        }
+
+        /// <summary>The road a connector comes out on.</summary>
+        private int Onward(int connector)
+        {
+            return network.ExitCount(connector) > 0 ? network.ExitAt(connector, 0) : connector;
         }
 
         // ---------------------------------------------------------------------------------------------
@@ -1425,18 +1592,24 @@ namespace Horizon.Game
 
                     for (int i = cellStart[cell]; i < cellStart[cell + 1]; i++)
                     {
-                        if (!Suits(i, eye, gaze, near))
+                        if (!Suits(index, i, eye, gaze, near))
                         {
                             continue;
                         }
 
-                        seen++;
-
-                        if (NextFloat(ref agents[index].Random) * seen < 1f)
+                        // Asked only of a point about to be taken, because it walks the whole pool.
+                        if (NextFloat(ref agents[index].Random) * (seen + 1) < 1f)
                         {
+                            if (!Clear(index, itemPoint[i], agents.Length))
+                            {
+                                continue;
+                            }
+
                             lane = itemLane[i];
                             at = itemAt[i];
                         }
+
+                        seen++;
                     }
                 }
             }
@@ -1444,8 +1617,37 @@ namespace Horizon.Game
             return lane >= 0;
         }
 
+        /// <summary>
+        /// Whether nobody is standing where a car is about to be put.
+        ///
+        /// <para>The lane head used to be the only question asked, which is the rearmost car on the lane as
+        /// of the start of this frame. It knows nothing of the others on it or of the ones placed a moment
+        /// ago, so a player who changed start place found a dozen cars inside one another.</para>
+        /// </summary>
+        /// <param name="count">How many agents have been placed. Fewer than all of them while seeding.</param>
+        private bool Clear(int index, Vector3 point, int count)
+        {
+            for (int other = 0; other < count; other++)
+            {
+                if (other == index)
+                {
+                    continue;
+                }
+
+                Vector3 offset = agentAt[other] - point;
+                float room = bodies[index].HalfLength + bodies[other].HalfLength + 4f;
+
+                if (Mathf.Abs(offset.y) < 4f && offset.x * offset.x + offset.z * offset.z < room * room)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
         /// <summary>Whether one grid entry is somewhere a car could appear without being seen to.</summary>
-        private bool Suits(int item, Vector3 eye, Vector3 gaze, bool near)
+        private bool Suits(int index, int item, Vector3 eye, Vector3 gaze, bool near)
         {
             int kind = itemKind[item];
             if (kind >= BandNear.Length || BandFar[kind] <= 0f)
@@ -1475,7 +1677,7 @@ namespace Horizon.Game
             // And not on top of the car already leading that lane, which would be one appearing inside
             // another. Cheap because laneHead is this frame's, already gathered.
             int lane = itemLane[item];
-            return Mathf.Abs(LaneHead(lane) - itemAt[item]) > 12f;
+            return Allowed(index, lane) && Mathf.Abs(LaneHead(lane) - itemAt[item]) > 9f + bodies[index].HalfLength;
         }
 
         /// <summary>

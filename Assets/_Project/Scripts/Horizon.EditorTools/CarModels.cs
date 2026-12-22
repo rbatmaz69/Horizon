@@ -122,6 +122,159 @@ namespace Horizon.EditorTools
 
         internal static Shader PaintShader => Shader.Find("Horizon/CarPaint");
 
+        /// <summary>One shape of ambient car, and what it will not go faster than, in m/s.</summary>
+        internal readonly struct TrafficShape
+        {
+            internal readonly string Name;
+            internal readonly float TopSpeed;
+
+            internal TrafficShape(string name, float topSpeed = 99f)
+            {
+                Name = name;
+                TopSpeed = topSpeed;
+            }
+        }
+
+        /// <summary>
+        /// What drives around by itself: the ten cars of the garage again, so that the player's own is one
+        /// car among many, and three nobody can choose. Thirteen, against seven paints: the two share no
+        /// factor, so a pool of ninety-six repeats a pairing only after the ninety-first.
+        /// </summary>
+        internal static readonly TrafficShape[] Traffic =
+        {
+            new TrafficShape("Fastback"), new TrafficShape("Estate"), new TrafficShape("Delivery", 32f),
+            new TrafficShape("Hatchback"), new TrafficShape("Saloon"), new TrafficShape("Lorry", 23f),
+            new TrafficShape("Notchback"), new TrafficShape("Van"), new TrafficShape("Coupe"),
+            new TrafficShape("Pickup"), new TrafficShape("Bus", 25f), new TrafficShape("Liftback"),
+            new TrafficShape("Offroader"),
+        };
+
+        internal static Shader TrafficShader => Shader.Find("Horizon/Traffic");
+
+        /// <summary>What a triangle of an ambient car is made of. HorizonTraffic.shader has the same list.</summary>
+        private enum TrafficPart
+        {
+            Paint, Matt, Metal, Glass, Tyre, Rim, Head, Tail, Left, Right, Cargo,
+        }
+
+        /// <summary>
+        /// What each of traffic.py's slots becomes, and its own colour in linear light. Paint is white: the
+        /// material multiplies it.
+        /// </summary>
+        private static readonly (TrafficPart Part, Color Colour)[] TrafficSlots =
+        {
+            (TrafficPart.Paint, Color.white), (TrafficPart.Glass, new Color(0.012f, 0.017f, 0.021f)),
+            (TrafficPart.Head, new Color(0.62f, 0.62f, 0.58f)), (TrafficPart.Tail, new Color(0.26f, 0.012f, 0.010f)),
+            (TrafficPart.Metal, new Color(0.50f, 0.51f, 0.53f)), (TrafficPart.Glass, new Color(0.55f, 0.55f, 0.55f)),
+            (TrafficPart.Matt, new Color(0.70f, 0.70f, 0.66f)), (TrafficPart.Matt, new Color(0.03f, 0.02f, 0.02f)),
+            (TrafficPart.Matt, new Color(0.014f, 0.014f, 0.016f)), (TrafficPart.Left, new Color(0.45f, 0.15f, 0.01f)),
+            (TrafficPart.Right, new Color(0.45f, 0.15f, 0.01f)), (TrafficPart.Tyre, new Color(0.016f, 0.016f, 0.018f)),
+            (TrafficPart.Rim, new Color(0.42f, 0.43f, 0.45f)), (TrafficPart.Cargo, new Color(0.62f, 0.60f, 0.54f)),
+        };
+
+        /// <summary>
+        /// One ambient car as a single submesh, its origin on the road under the middle of its wheelbase.
+        ///
+        /// <para>Five materials a car were 480 draw calls of the pool's making. What told them apart is on
+        /// the vertices now, with the shade a car stands in: darker towards the road, darker again
+        /// underneath, which is what stops it looking pasted on.</para>
+        /// </summary>
+        internal static Mesh TrafficBody(in TrafficShape shape, out float wheelTurn)
+        {
+            string path = $"{ModelFolder}/Traffic{shape.Name}.fbx";
+            Mesh split = Convert(path, "Traffic", $"TrafficCarMesh_{shape.Name}", TrafficSlots.Length);
+
+            Vector3[] fromVertices = split.vertices;
+            Vector3[] fromNormals = split.normals;
+            Vector2[] fromAxles = split.uv;
+
+            var vertices = new List<Vector3>(fromVertices.Length);
+            var normals = new List<Vector3>(fromVertices.Length);
+            var axles = new List<Vector2>(fromVertices.Length);
+            var colours = new List<Color32>(fromVertices.Length);
+            var triangles = new List<int>();
+            var placed = new Dictionary<int, int>();
+            float radius = 0f;
+
+            for (int slot = 0; slot < TrafficSlots.Length; slot++)
+            {
+                (TrafficPart part, Color colour) = TrafficSlots[slot];
+                bool wheel = part == TrafficPart.Tyre || part == TrafficPart.Rim;
+                bool lamp = part >= TrafficPart.Head && part <= TrafficPart.Right;
+                placed.Clear();
+
+                foreach (int from in split.GetTriangles(slot))
+                {
+                    if (!placed.TryGetValue(from, out int to))
+                    {
+                        to = placed[from] = vertices.Count;
+                        Vector3 at = fromVertices[from];
+                        Vector3 normal = fromNormals[from];
+
+                        float shade = wheel || lamp
+                            ? 1f
+                            : Mathf.Lerp(0.55f, 1f, Mathf.Clamp01(at.y / 0.9f)) * Mathf.Lerp(0.5f, 1f, Mathf.Clamp01(normal.y + 1f));
+
+                        // Straight into bytes: the shader wants these linear, and nothing converts a vertex.
+                        Color lit = colour * shade;
+                        lit.a = (int)part / 15f;
+
+                        vertices.Add(at);
+                        normals.Add(normal);
+                        axles.Add(wheel ? fromAxles[from] : Vector2.zero);
+                        colours.Add(lit);
+
+                        if (wheel)
+                        {
+                            radius = Mathf.Max(radius, fromAxles[from].x);
+                        }
+                    }
+
+                    triangles.Add(to);
+                }
+            }
+
+            var mesh = new Mesh { name = split.name };
+            mesh.SetVertices(vertices);
+            mesh.SetNormals(normals);
+            mesh.SetUVs(0, axles);
+            mesh.SetColors(colours);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateBounds();
+
+            float Middle(TrafficPart part, int axis)
+            {
+                float sum = 0f;
+                int count = 0;
+                for (int i = 0; i < colours.Count; i++)
+                {
+                    if (colours[i].a == (int)part * 17)
+                    {
+                        sum += vertices[i][axis];
+                        count++;
+                    }
+                }
+
+                return count > 0 ? sum / count : 0f;
+            }
+
+            // Mirrored or back to front, every one of these is a car that looks perfectly good parked.
+            bool right = Middle(TrafficPart.Head, 2) > 0.5f && Middle(TrafficPart.Tail, 2) < -0.5f
+                         && Middle(TrafficPart.Left, 0) < -0.5f && Middle(TrafficPart.Right, 0) > 0.5f
+                         && radius > 0.3f && Mathf.Abs(mesh.bounds.min.y) < 0.06f;
+            if (!right)
+            {
+                Debug.LogError($"[Horizon] {path}: lamps at {Middle(TrafficPart.Head, 2):0.0} and "
+                               + $"{Middle(TrafficPart.Tail, 2):0.0} along, indicators at {Middle(TrafficPart.Left, 0):0.0} "
+                               + $"and {Middle(TrafficPart.Right, 0):0.0} across, wheels {radius:0.00} m, lowest point "
+                               + $"{mesh.bounds.min.y:0.00} m. One of those is not where a car keeps it: run traffic.py again.");
+            }
+
+            Object.DestroyImmediate(split);
+            wheelTurn = radius * 2f * Mathf.PI;
+            return mesh;
+        }
+
         private static Mesh Convert(string path, string objectName, string meshName, int submeshCount)
         {
             var importer = (ModelImporter)AssetImporter.GetAtPath(path);
@@ -150,6 +303,9 @@ namespace Horizon.EditorTools
                 found = t.name == objectName ? t : found;
             }
 
+            // A file with one object in it has that object as its root, under the file's own name.
+            found = found != null ? found : AssetDatabase.LoadAssetAtPath<GameObject>(path).transform;
+
             Mesh source = found.GetComponent<MeshFilter>().sharedMesh;
             Material[] named = found.GetComponent<MeshRenderer>().sharedMaterials;
 
@@ -170,6 +326,7 @@ namespace Horizon.EditorTools
                 indexFormat = vertices.Length > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16,
                 vertices = vertices,
                 normals = normals,
+                uv = source.uv,
                 subMeshCount = submeshCount,
             };
 

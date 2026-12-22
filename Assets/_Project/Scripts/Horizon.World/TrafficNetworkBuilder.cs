@@ -277,7 +277,8 @@ namespace Horizon.World
             IRoadPath country = null,
             RoadShape countryShape = default,
             IReadOnlyList<OnwardRoad> onward = null,
-            IReadOnlyList<BranchRoad> branches = null)
+            IReadOnlyList<BranchRoad> branches = null,
+            RoadShape highwayEastShape = default)
         {
             var lanes = new LaneBuffer();
 
@@ -596,7 +597,7 @@ namespace Horizon.World
 
             if (highway != null)
             {
-                AddHighwayLanes(highway, highwayShape, carriagewayOffset,
+                AddHighwayLanes(highway, highwayShape, carriagewayOffset, coastShape, highwayEastShape,
                     highwayWestNode, highwayEastNode, lanes, entryNode, exitNode,
                     merging, rampMergeDistance, interchangeNode);
             }
@@ -613,7 +614,8 @@ namespace Horizon.World
                                    + "the wrong one.");
                 }
 
-                AddInterchangeLanes(highway, highwayShape, carriagewayOffset, link, linkShape,
+                AddInterchangeLanes(highway, highwayShape, carriagewayOffset, coastShape, highwayEastShape,
+                    link, linkShape,
                     rampCapDistance, rampMergeDistance, highwayEastNode, roadStartNode, interchangeNode,
                     lanes, entryNode, exitNode);
             }
@@ -960,6 +962,8 @@ namespace Horizon.World
             IRoadPath centre,
             in RoadShape shape,
             float carriagewayOffset,
+            in RoadShape westShape,
+            in RoadShape eastShape,
             int westNode,
             int eastNode,
             LaneBuffer lanes,
@@ -983,7 +987,7 @@ namespace Horizon.World
                 float across = carriagewayOffset + fromCentre;
                 float speed = HighwayLaneSpeeds[ordinal];
 
-                AddHighwayLane(centre, shape, carriagewayOffset, across, true, speed, lanes);
+                AddHighwayLane(centre, shape, carriagewayOffset, westShape, eastShape, across, true, speed, lanes);
                 entryNode.Add(westNode);
                 exitNode.Add(eastNode);
 
@@ -992,7 +996,7 @@ namespace Horizon.World
                 // the loop, alongside the ramp — see AddInterchangeLanes for why the two go together.
                 bool cut = merging && ordinal == 0;
 
-                AddHighwayLane(centre, shape, -carriagewayOffset, -across, false, speed, lanes,
+                AddHighwayLane(centre, shape, -carriagewayOffset, westShape, eastShape, -across, false, speed, lanes,
                     fromDistance: 0f, toDistance: cut ? mergeDistance : -1f);
 
                 entryNode.Add(cut ? interchangeNode : eastNode);
@@ -1139,6 +1143,8 @@ namespace Horizon.World
             IRoadPath centre,
             in RoadShape shape,
             float carriagewayOffset,
+            in RoadShape westShape,
+            in RoadShape eastShape,
             IRoadPath link,
             in RoadShape linkShape,
             float capDistance,
@@ -1153,7 +1159,7 @@ namespace Horizon.World
             float across = carriagewayOffset + 1.5f * HighwayLaneWidth;
 
             // Upstream half of the nearside lane: from the far end down to the merge point.
-            AddHighwayLane(centre, shape, -carriagewayOffset, -across, false, HighwayLaneSpeeds[0],
+            AddHighwayLane(centre, shape, -carriagewayOffset, westShape, eastShape, -across, false, HighwayLaneSpeeds[0],
                 lanes, fromDistance: mergeDistance, toDistance: -1f);
 
             entryNode.Add(eastNode);
@@ -1183,6 +1189,8 @@ namespace Horizon.World
             IRoadPath centre,
             in RoadShape shape,
             float carriagewayOffset,
+            in RoadShape westShape,
+            in RoadShape eastShape,
             float acrossFromMedian,
             bool forward,
             float speed,
@@ -1207,6 +1215,19 @@ namespace Horizon.World
                 // direction its cars travel.
                 float t = i / (float)(count - 1);
                 float at = forward ? Mathf.Lerp(start, end, t) : Mathf.Lerp(end, start, t);
+
+                // The last two hundred metres of either end are one road coming together, not a carriageway.
+                bool west = at < centre.Length * 0.5f;
+                float back = west ? at : centre.Length - at;
+
+                if (back < MotorwayTerminusBuilder.TerminusLength)
+                {
+                    lanes.Points.Add(MotorwayTerminusBuilder.LanePoint(
+                        centre, shape, Mathf.Abs(carriagewayOffset), west ? westShape : eastShape,
+                        back, at, acrossFromMedian) + Vector3.up * SurfaceClearance);
+                    continue;
+                }
+
                 lanes.Points.Add(LanePoint(carriageway, shape, at, fraction));
             }
 
@@ -1223,10 +1244,9 @@ namespace Horizon.World
         /// send cars up the acceleration lane against the traffic joining from it. The player drives the
         /// ramp both ways regardless; the geometry is two-way and always was.</para>
         ///
-        /// <para>The last stretch is a lateral lerp from the ramp's own lane onto the motorway's nearside
-        /// one, sampled in the carriageway's frame. That is what makes the merge a line a car can follow
-        /// rather than a step across two and a half metres — and it is the same curve the wedge under it
-        /// is built along, so the cars stay on the asphalt that was laid for them.</para>
+        /// <para>The last stretch is <c>MotorwayMergeBuilder.LaneAcross</c>, sampled in the carriageway's
+        /// frame: the wedge under it was laid by the same class, so the cars stay on the asphalt that was laid
+        /// for them.</para>
         /// </summary>
         private static void AddRampLane(
             IRoadPath link,
@@ -1266,10 +1286,13 @@ namespace Horizon.World
                 float t = i / (float)(mergeCount - 1);
                 float at = Mathf.Lerp(capDistance, mergeDistance, t);
 
-                // Eased rather than linear: a straight lerp across four metres puts the whole lateral
-                // move into a constant drift, and a car following it crabs the entire length of the
-                // lane instead of merging at the end of it.
-                float across = Mathf.Lerp(capFraction, nearsideFraction, Mathf.SmoothStep(0f, 1f, t));
+                // The wedge's own line, because the wedge is what there is to drive on. This was one long
+                // ease from the mouth to the merge, which is a path across the grass beside it.
+                float side = Mathf.Sign(nearsideFraction);
+                float across = side * MotorwayMergeBuilder.LaneAcross(
+                    mergeSpan * t, Mathf.Abs(capFraction) * highwayShape.HalfWidth,
+                    Mathf.Abs(nearsideFraction) * highwayShape.HalfWidth, highwayShape.HalfWidth)
+                    / highwayShape.HalfWidth;
                 lanes.Points.Add(LanePoint(carriageway, highwayShape, at, across));
             }
 
@@ -1364,12 +1387,17 @@ namespace Horizon.World
             // The camber is a parabola across the carriageway, so at half the half-width it has given up a
             // quarter of its rise. Written as the offset squared rather than as 0.75 so the two cannot
             // drift apart if the lane ever moves off the quarter point.
-            float crown = shape.Crown * (1f - acrossFraction * acrossFraction);
+            // Nothing past the paved edge: what is laid beside a carriageway is flat, and the parabola run on
+            // out there put the on-ramp's cars seventy centimetres under the road.
+            float crown = shape.Crown * Mathf.Max(0f, 1f - acrossFraction * acrossFraction);
 
             return centre
                    + up * (shape.SurfaceLift + crown + SurfaceClearance)
                    + right * (shape.HalfWidth * acrossFraction);
         }
+
+        /// <summary>Two roads this nearly opposite, twenty degrees off, are the same road the other way.</summary>
+        private const float TurnBackDot = -0.94f;
 
         /// <summary>
         /// A connector for every legal turn, at every junction including the two synthetic ones at the
@@ -1404,6 +1432,7 @@ namespace Horizon.World
                 // the street lanes come first in an even number of them — so a lane's reverse is its
                 // sibling, and the U-turn out of a junction is the one turn that lands on it.
                 int reverse = lane ^ 1;
+                Vector3 leaving = lanes.Heading(lane, true);
 
                 // Everything leaving this junction that is not the way we came in — and if that is
                 // nothing at all, the way we came in after all.
@@ -1415,7 +1444,17 @@ namespace Horizon.World
 
                     for (int other = 0; other < drivenLanes; other++)
                     {
-                        if (entryNode[other] != node || (other == reverse) != allowReverse)
+                        if (entryNode[other] != node)
+                        {
+                            continue;
+                        }
+
+                        // A motorway has four ways back and only one of them is the sibling. Three in four of
+                        // the cars that reached the city gate used to turn round in front of it.
+                        bool turnsBack = other == reverse
+                                         || Vector3.Dot(leaving, lanes.Heading(other, false)) < TurnBackDot;
+
+                        if (turnsBack != allowReverse)
                         {
                             continue;
                         }
@@ -1442,10 +1481,11 @@ namespace Horizon.World
         /// the control point, not a point on the curve, so the turn cuts the corner the way a car does
         /// instead of driving to the middle of the junction and back out.</para>
         ///
-        /// <para>It is also right for the two turns that are not turns at all — carrying straight on past
-        /// a town entrance, and the U-turn at the end of the road. On a straight the control point sits
-        /// on the line between the endpoints and the curve is that line; on the U-turn it sits on the
-        /// centreline between the two lanes and the curve is the loop round it.</para>
+        /// <para><b>The node is only the control point of a U-turn now.</b> For anything else it is where
+        /// the two lanes would meet if they ran on, which is what makes the curve leave one lane and join
+        /// the other along their own directions. The node is on the centreline and the lanes are not, so
+        /// bending a car about it made one that was carrying straight on swerve towards the oncoming side
+        /// and back, at every junction in the world.</para>
         /// </summary>
         private static void AddConnector(
             LaneBuffer lanes, Vector3 nodePosition, int node, int fromLane, int toLane)
@@ -1453,7 +1493,8 @@ namespace Horizon.World
             Vector3 start = lanes.Last(fromLane);
             Vector3 end = lanes.First(toLane);
 
-            Vector3 control = nodePosition;
+            Vector3 control = ControlFor(
+                start, lanes.Heading(fromLane, true), end, lanes.Heading(toLane, false), nodePosition);
             control.y = (start.y + end.y) * 0.5f;
 
             // Length from the chord rather than by integrating the curve: a turn connector is a few tens
@@ -1486,6 +1527,34 @@ namespace Horizon.World
                 Mathf.Min(lanes.Speed[fromLane], lanes.Speed[toLane]) * ConnectorSpeedFactor);
 
             lanes.Close(measured, count, node, TrafficLaneKind.Connector, speed);
+        }
+
+        /// <summary>The point a turn is bent about. See <see cref="AddConnector"/>.</summary>
+        private static Vector3 ControlFor(Vector3 start, Vector3 from, Vector3 end, Vector3 to, Vector3 node)
+        {
+            float dot = from.x * to.x + from.z * to.z;
+            if (dot < -0.7f)
+            {
+                return node;
+            }
+
+            float cross = from.x * to.z - from.z * to.x;
+            Vector3 gap = end - start;
+            float chord = new Vector2(gap.x, gap.z).magnitude;
+
+            if (Mathf.Abs(cross) > 0.05f)
+            {
+                // How far on from the first lane, and how far back from the second, the two lines cross.
+                float on = (gap.x * to.z - gap.z * to.x) / cross;
+                float back = (gap.x * from.z - gap.z * from.x) / cross;
+
+                if (on > 0f && back < 0f && on < chord * 1.5f && -back < chord * 1.5f)
+                {
+                    return start + from * on;
+                }
+            }
+
+            return dot > 0.7f ? (start + end) * 0.5f : node;
         }
 
         /// <summary>
@@ -1561,6 +1630,15 @@ namespace Horizon.World
                 Signal.Add(signal);
 
                 return Length.Count - 1;
+            }
+
+            /// <summary>Which way a lane runs at its far end or its near one, level and of unit length.</summary>
+            public Vector3 Heading(int lane, bool atEnd)
+            {
+                int at = atEnd ? Start[lane + 1] - 2 : Start[lane];
+                Vector3 along = Points[at + 1] - Points[at];
+                along.y = 0f;
+                return along.normalized;
             }
 
             public Vector3 First(int lane)

@@ -136,6 +136,23 @@ namespace Horizon.World
         }
 
         /// <summary>
+        /// Where a car joining here drives, metres from the carriageway's centreline: down the mouth into the
+        /// acceleration lane, along it, and across onto the nearside lane before the taper takes it away.
+        /// </summary>
+        /// <param name="from">Where the ramp's own lane stands at the mouth, metres out.</param>
+        /// <param name="to">The nearside lane, metres out.</param>
+        public static float LaneAcross(float along, float from, float to, float halfWidth)
+        {
+            float beside = halfWidth + LaneWidth * 0.5f;
+            float crossing = MouthLength + LaneLength * 0.4f;
+
+            return along < crossing
+                ? Mathf.Lerp(from, beside, Mathf.SmoothStep(0f, 1f, along / (MouthLength * 0.85f)))
+                : Mathf.Lerp(beside, to, Mathf.SmoothStep(
+                    0f, 1f, (along - crossing) / (LaneLength * 0.6f + TaperLength * 0.15f)));
+        }
+
+        /// <summary>
         /// Appends the wedge.
         /// </summary>
         /// <param name="carriageway">The carriageway being merged onto, as its own offset path.</param>

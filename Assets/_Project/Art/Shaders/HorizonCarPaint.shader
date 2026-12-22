@@ -24,16 +24,7 @@ Shader "Horizon/CarPaint"
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         #include "HorizonCommon.hlsl"
-
-        CBUFFER_START(UnityPerMaterial)
-            float4 _BaseColor;
-            float _Smoothness;
-            float _Metallic;
-            float _Coat;
-            float _SrcBlend;
-            float _DstBlend;
-            float _ZWrite;
-        CBUFFER_END
+        #include "HorizonCar.hlsl"
         ENDHLSL
 
         Pass
@@ -54,6 +45,7 @@ Shader "Horizon/CarPaint"
             #pragma multi_compile_instancing
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "HorizonCarLit.hlsl"
 
             struct Attributes
             {
@@ -88,49 +80,12 @@ Shader "Horizon/CarPaint"
 
             half4 Fragment(Varyings input) : SV_Target
             {
-                half3 normal = normalize(input.normalWS);
-                half3 view = GetWorldSpaceNormalizeViewDir(input.positionWS);
-                half facing = saturate(dot(normal, view));
-
-                Light sun = GetMainLight(TransformWorldToShadowCoord(input.positionWS));
-                half3 light = sun.color * sun.shadowAttenuation;
-
-                // Metallic takes the base towards a wide highlight in its own colour, and away from matt.
-                half3 base = _BaseColor.rgb;
-                half3 colour = base * (light * saturate(dot(normal, sun.direction)) + input.ambient)
-                             * (1.0h - _Metallic * 0.55h);
-
-                half3 halfway = normalize(sun.direction + view);
-                half nh = saturate(dot(normal, halfway));
-                half lit = saturate(dot(normal, sun.direction) * 4.0h);
-                half wide = pow(nh, exp2(2.0h + _Smoothness * 7.0h));
-                colour += light * base * wide * lit * (0.25h + _Metallic * 1.6h);
-
-                half3 mirrored = HorizonReflectedSky(reflect(-view, normal));
-                colour += base * mirrored * _Metallic * 0.7h;
-
-                // The coat. Colourless, four per cent face on and everything at a glance.
-                half grazing = 1.0h - facing;
-                half g2 = grazing * grazing;
-                half fresnel = (0.045h + 0.80h * g2 * g2 * grazing) * _Coat;
-                colour = colour * (1.0h - fresnel) + mirrored * fresnel;
-                half tight = pow(nh, 900.0h) * lit * _Coat;
-                colour += light * tight * 2.2h;
-
-                #if defined(_ADDITIONAL_LIGHTS) || defined(_ADDITIONAL_LIGHTS_VERTEX)
-                    uint count = GetAdditionalLightsCount();
-                    for (uint i = 0u; i < count; i++)
-                    {
-                        Light other = GetAdditionalLight(i, input.positionWS);
-                        half3 reach = other.color * (other.distanceAttenuation * other.shadowAttenuation);
-                        colour += base * reach * saturate(dot(normal, other.direction));
-                    }
-                #endif
+                HorizonCarSurface surface = { _BaseColor.rgb, _Smoothness, _Metallic, _Coat };
+                half4 lit = HorizonCarLit(surface, input.positionWS, normalize(input.normalWS), input.ambient);
 
                 // What glass reflects it does not let through, so a glancing windscreen closes up.
-                half alpha = saturate(_BaseColor.a + fresnel + tight);
-                colour = MixFog(colour, input.fogFactor);
-                return half4(colour, alpha);
+                half alpha = saturate(_BaseColor.a + lit.a);
+                return half4(MixFog(lit.rgb, input.fogFactor), alpha);
             }
             ENDHLSL
         }

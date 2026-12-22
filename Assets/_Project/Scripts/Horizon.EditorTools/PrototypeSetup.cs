@@ -578,45 +578,21 @@ namespace Horizon.EditorTools
                         new Color(0.20f, 1.60f, 0.42f)),
                 };
 
-                // Seven body colours against ten body shapes, and the count is the whole reason it is
-                // seven. The two share no factor, so shape and colour drift against each other and a
-                // pairing only repeats after seventy cars — a pool of ninety-six is very nearly all
-                // distinct. It was six against five for the same reason; ten and six share a factor of
-                // two and would have quietly halved the variety back to thirty at the moment the garage
-                // doubled, which is exactly the kind of regression nobody looks for.
+                // Seven colours against the thirteen shapes in CarModels.Traffic. The two share no factor, so a
+                // pairing repeats only after ninety-one cars and the pool is very nearly all distinct.
                 //
                 // All muted against the player's orange: ambient traffic that pulls the eye is traffic
-                // that has stopped being ambient.
+                // that has stopped being ambient. Bone is the one light colour in the set, and the one that
+                // reads at distance in fog.
                 TrafficBodies = new[]
                 {
-                    HorizonAssetUtility.LoadOrCreateMaterial(
-                        MaterialsFolder + "/M_TrafficSlate.mat", "M_TrafficSlate",
-                        new Color(0.33f, 0.36f, 0.40f), 0.55f, 0.1f),
-                    HorizonAssetUtility.LoadOrCreateMaterial(
-                        MaterialsFolder + "/M_TrafficSand.mat", "M_TrafficSand",
-                        new Color(0.72f, 0.66f, 0.52f), 0.52f, 0.1f),
-                    HorizonAssetUtility.LoadOrCreateMaterial(
-                        MaterialsFolder + "/M_TrafficMoss.mat", "M_TrafficMoss",
-                        new Color(0.34f, 0.42f, 0.34f), 0.55f, 0.1f),
-                    HorizonAssetUtility.LoadOrCreateMaterial(
-                        MaterialsFolder + "/M_TrafficMaroon.mat", "M_TrafficMaroon",
-                        new Color(0.38f, 0.20f, 0.20f), 0.54f, 0.1f),
-
-                    // The one light colour in the set, and the one that reads at distance in fog — a van
-                    // in off-white is the only ambient car you can pick out at four hundred metres.
-                    HorizonAssetUtility.LoadOrCreateMaterial(
-                        MaterialsFolder + "/M_TrafficBone.mat", "M_TrafficBone",
-                        new Color(0.78f, 0.77f, 0.72f), 0.50f, 0.1f),
-                    HorizonAssetUtility.LoadOrCreateMaterial(
-                        MaterialsFolder + "/M_TrafficNavy.mat", "M_TrafficNavy",
-                        new Color(0.22f, 0.27f, 0.36f), 0.56f, 0.1f),
-
-                    // The seventh, added when the garage went from five shapes to ten. Warm and dull, so
-                    // it sits between the sand and the maroon without giving the set a second light
-                    // colour to compete with the bone.
-                    HorizonAssetUtility.LoadOrCreateMaterial(
-                        MaterialsFolder + "/M_TrafficRust.mat", "M_TrafficRust",
-                        new Color(0.46f, 0.31f, 0.23f), 0.53f, 0.1f),
+                    TrafficPaint("M_TrafficSlate", new Color(0.33f, 0.36f, 0.40f)),
+                    TrafficPaint("M_TrafficSand", new Color(0.72f, 0.66f, 0.52f)),
+                    TrafficPaint("M_TrafficMoss", new Color(0.34f, 0.42f, 0.34f)),
+                    TrafficPaint("M_TrafficMaroon", new Color(0.38f, 0.20f, 0.20f)),
+                    TrafficPaint("M_TrafficBone", new Color(0.78f, 0.77f, 0.72f)),
+                    TrafficPaint("M_TrafficNavy", new Color(0.22f, 0.27f, 0.36f)),
+                    TrafficPaint("M_TrafficRust", new Color(0.46f, 0.31f, 0.23f)),
                 };
                 Concrete = HorizonAssetUtility.LoadOrCreateMaterial(
                     MaterialsFolder + "/M_Concrete.mat", "M_Concrete", new Color(0.52f, 0.51f, 0.49f), 0.20f);
@@ -3429,8 +3405,7 @@ namespace Horizon.EditorTools
                 materials, "CoastRoad", signPosts);
 
             TrafficNetwork routes = BuildTraffic(worldRoot.transform, towns, path, roadShape, materials,
-                litRenderers, litSlotStart, litSlots, litSlotGroups,
-                motorwayPath, motorwayShape, AutobahnCourse.CarriagewayOffset,
+                motorwayPath, motorwayShape, boulevardShape, AutobahnCourse.CarriagewayOffset,
                 System.Array.IndexOf(towns, hochstadt), HochstadtLayout.GatewayNode,
                 linkPath, roadShape, rampCapOnMedian, rampMergeOnMedian,
                 coastPath, roadShape, System.Array.IndexOf(towns, seeburg), seeburgGateway,
@@ -8985,10 +8960,6 @@ namespace Horizon.EditorTools
         /// instantiated once, and the director never constructs anything. That is the whole reason
         /// ambient traffic fits the mobile budget at all — see <c>TrafficDirector</c>.</para>
         ///
-        /// <para>Returns the agents' renderers and which material slot carries their lamps, so the same
-        /// <c>TownLights</c> that lights the town's windows lights their headlights too. A car with
-        /// <c>Light</c> components would be two more realtime lights each against a four-per-object
-        /// budget, twenty-eight for the pool; the swap costs nothing and is already written.</para>
         /// </summary>
         private static TrafficNetwork BuildTraffic(
             Transform parent,
@@ -8996,12 +8967,9 @@ namespace Horizon.EditorTools
             RoadPath trunk,
             in RoadShape trunkShape,
             PrototypeMaterials materials,
-            List<MeshRenderer> litRenderers,
-            List<int> litSlotStart,
-            List<int> litSlots,
-            List<int> litSlotGroups,
             IRoadPath highway,
             RoadShape highwayShape,
+            RoadShape highwayEastShape,
             float carriagewayOffset,
             int highwayEndTown,
             int highwayEndNode,
@@ -9043,26 +9011,18 @@ namespace Horizon.EditorTools
                 highwayEndTown, highwayEndNode,
                 link, linkShape, rampCapDistance, rampMergeDistance, plans,
                 coast, coastShape, coastEndTown, coastEndNode,
-                country, countryShape, onward, branches);
+                country, countryShape, onward, branches, highwayEastShape);
             routes = HorizonAssetUtility.ReplaceAsset(routes, GeneratedFolder + "/TrafficNetwork.asset");
 
-            CarMeshBuilder.CarProfile[] profiles = CarMeshBuilder.TrafficProfiles;
+            CarModels.TrafficShape[] shapes = CarModels.Traffic;
+            var bodies = new Mesh[shapes.Length];
+            var wheelTurns = new float[shapes.Length];
 
-            var bodies = new Mesh[profiles.Length];
-            var bodyTriangles = new int[profiles.Length];
-
-            // Which submesh constants each body actually kept. Traffic bodies fold their glass into the
-            // paint and drop the empty slot, so nothing below may assume where a lamp ended up.
-            var bodySlots = new List<int>[profiles.Length];
-
-            for (int i = 0; i < profiles.Length; i++)
+            for (int i = 0; i < shapes.Length; i++)
             {
-                bodySlots[i] = new List<int>(CarMeshBuilder.BodySubmeshCount);
-
-                Mesh shape = CarMeshBuilder.BuildTrafficBody(profiles[i], bodySlots[i]);
-                bodyTriangles[i] = shape.triangles.Length / 3;
                 bodies[i] = HorizonAssetUtility.ReplaceAsset(
-                    shape, $"{GeneratedFolder}/TrafficCarMesh_{profiles[i].Name}.asset");
+                    CarModels.TrafficBody(shapes[i], out wheelTurns[i]),
+                    $"{GeneratedFolder}/TrafficCarMesh_{shapes[i].Name}.asset");
             }
 
             var root = new GameObject("Traffic");
@@ -9071,14 +9031,10 @@ namespace Horizon.EditorTools
             var cars = new Transform[TrafficPoolSize];
             var renderers = new MeshRenderer[TrafficPoolSize];
 
-            // Which slot the tail lamps ended up in on each body, -1 where a body folded them away.
-            // Looked up rather than assumed for the reason the headlight index is, one loop down.
-            var taillightSlots = new int[TrafficPoolSize];
-
             for (int i = 0; i < TrafficPoolSize; i++)
             {
                 // Shape and colour are indexed separately and the two counts share no factor, so a pool
-                // of twenty-four holds no two identical cars. See PrototypeMaterials.TrafficBodies.
+                // of ninety-six holds five pairs of twins. See PrototypeMaterials.TrafficBodies.
                 Mesh body = bodies[i % bodies.Length];
 
                 var carObject = new GameObject($"{TrafficCarPrefix}{i}");
@@ -9086,15 +9042,11 @@ namespace Horizon.EditorTools
 
                 carObject.AddComponent<MeshFilter>().sharedMesh = body;
 
-                List<int> slots = bodySlots[i % bodies.Length];
-
                 MeshRenderer renderer = carObject.AddComponent<MeshRenderer>();
-                renderer.sharedMaterials = TrafficMaterials(
-                    materials, slots, materials.TrafficBodies[i % materials.TrafficBodies.Length]);
+                renderer.sharedMaterial = materials.TrafficBodies[i % materials.TrafficBodies.Length];
 
-                // Shadows off. Fourteen extra shadow casters is a second pass over the whole town for
-                // silhouettes that are under a car's own body anyway at the angle the sun sits at here.
-                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                // On, now that a car is one draw call: without a shadow under it a car hangs over the road.
+                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
 
                 // Kinematic, because the director writes the transform directly. Without a Rigidbody at
                 // all the collider would be static geometry that teleports, which PhysX handles by not
@@ -9117,33 +9069,6 @@ namespace Horizon.EditorTools
 
                 PlaceOnRoute(routes, carObject.transform, i);
 
-                // Looked up, not assumed. These were the literals 2 and 3, which was true while the body
-                // kept all five of its submeshes — and folding the glass away moves every slot behind it
-                // down one, so the fixed version would light the taillights as headlights and the wheels
-                // as taillights. Nothing would have said so: a build log cannot see a car that is wrong
-                // after dark.
-                int headlight = slots.IndexOf(CarMeshBuilder.HeadlightSubmesh);
-                int taillight = slots.IndexOf(CarMeshBuilder.TaillightSubmesh);
-                taillightSlots[i] = taillight;
-
-                if (headlight >= 0 || taillight >= 0)
-                {
-                    litRenderers.Add(renderer);
-
-                    if (headlight >= 0)
-                    {
-                        litSlots.Add(headlight);
-                        litSlotGroups.Add((int)LitGroup.Headlights);
-                    }
-
-                    // The tail lamps are deliberately *not* registered any more. TownLights swaps a
-                    // whole group at once, which is exactly right for a thing that only knows about
-                    // dusk and exactly wrong for one that also has to know about the brake pedal — and
-                    // two writers on one material slot is the failure this project keeps naming. The
-                    // director owns them now, day, night and braking, because it is the only thing that
-                    // knows all three.
-                    litSlotStart.Add(litSlots.Count);
-                }
             }
 
             // A camera station behind the first car, looking the way it faces. Aimed at an agent rather
@@ -9167,35 +9092,21 @@ namespace Horizon.EditorTools
                 HorizonAssetUtility.SetObjectArray(serialized, "cars", cars);
                 HorizonAssetUtility.SetObjectArray(serialized, "renderers", renderers);
 
-                // The tail lamps, which the director owns rather than TownLights — see UpdateTailLamps
-                // for why a group swap cannot also answer a brake pedal.
-                SerializedProperty slotArray = serialized.FindProperty("taillightSlots");
-                slotArray.arraySize = taillightSlots.Length;
-                for (int slot = 0; slot < taillightSlots.Length; slot++)
+                SerializedProperty table = serialized.FindProperty("bodies");
+                table.arraySize = cars.Length;
+                for (int car = 0; car < cars.Length; car++)
                 {
-                    slotArray.GetArrayElementAtIndex(slot).intValue = taillightSlots[slot];
+                    int shape = car % shapes.Length;
+                    SerializedProperty row = table.GetArrayElementAtIndex(car);
+                    row.FindPropertyRelative("HalfLength").floatValue = bodies[shape].bounds.extents.z;
+                    row.FindPropertyRelative("TopSpeed").floatValue = shapes[shape].TopSpeed;
+                    row.FindPropertyRelative("WheelTurn").floatValue = wheelTurns[shape];
                 }
-
-                serialized.FindProperty("taillightDay").objectReferenceValue = materials.WindowDay;
-                serialized.FindProperty("taillightNight").objectReferenceValue = materials.TailNight;
-                serialized.FindProperty("taillightBraking").objectReferenceValue = materials.TailBrake;
-
-                // From the mesh builder, so reshaping the body cannot leave the traffic riding at a
-                // height nothing else believes in.
-                serialized.FindProperty("rideHeight").floatValue = CarMeshBuilder.TrafficRideHeight;
-
-                // Both are a car length and a clearance. The clearances are what the two literals left
-                // over the 5.93 m fastback they were sized against; the length is the longest car there
-                // is, which the literals stopped being the day the pickup became an F-150.
-                float longest = CarMeshBuilder.LongestBodyLength();
-                serialized.FindProperty("stopGap").floatValue = longest + 2.17f;
-                serialized.FindProperty("boxLength").floatValue = longest + 1.07f;
             });
 
             HorizonAssetUtility.AssertReferenceAssigned(director, "network");
-            HorizonAssetUtility.AssertReferenceAssigned(director, "taillightBraking");
 
-            ReportTraffic(routes, profiles, bodies, bodyTriangles);
+            ReportTraffic(routes, shapes, bodies);
 
             return routes;
         }
@@ -9244,41 +9155,21 @@ namespace Horizon.EditorTools
         }
 
         /// <summary>
-        /// The materials for one traffic car, in the order its submeshes survived compaction.
-        ///
-        /// <para>Chrome takes the tyre material rather than the rim's: the reduced body puts its wheels
-        /// in that submesh, which the detail pass would otherwise have filled with exhausts. Four wheels
-        /// for no extra draw call, because the slot is submitted regardless.</para>
+        /// One of the traffic's paints. Written every build rather than only created: these were URP/Lit for
+        /// most of the project's life, and a checkout that has them already would keep them that way.
         /// </summary>
-        private static Material[] TrafficMaterials(
-            PrototypeMaterials materials, List<int> slots, Material body)
+        private static Material TrafficPaint(string name, Color colour)
         {
-            var result = new Material[slots.Count];
+            Material material = HorizonAssetUtility.LoadOrCreateMaterial(
+                $"{MaterialsFolder}/{name}.mat", name, colour, 0.35f, 0.1f);
 
-            for (int i = 0; i < slots.Count; i++)
-            {
-                switch (slots[i])
-                {
-                    case CarMeshBuilder.HeadlightSubmesh:
-                    case CarMeshBuilder.TaillightSubmesh:
-                        result[i] = materials.WindowDay;
-                        break;
-
-                    case CarMeshBuilder.ChromeSubmesh:
-                        result[i] = materials.Tyre;
-                        break;
-
-                    case CarMeshBuilder.GlassSubmesh:
-                        result[i] = materials.CarGlass;
-                        break;
-
-                    default:
-                        result[i] = body;
-                        break;
-                }
-            }
-
-            return result;
+            material.shader = CarModels.TrafficShader;
+            material.SetColor("_BaseColor", colour);
+            material.SetFloat("_Smoothness", 0.35f);
+            material.SetFloat("_Metallic", 0.1f);
+            material.SetFloat("_Coat", 0.7f);
+            EditorUtility.SetDirty(material);
+            return material;
         }
 
         /// <summary>
@@ -9295,15 +9186,8 @@ namespace Horizon.EditorTools
         /// evenly would be invisible.</para>
         ///
         /// <para>The draw-call report does not know that, and should not: it counts every material slot
-        /// on a renderer no <c>WorldChunk</c> owns and calls the total an upper bound. At five slots a
-        /// car the pool is 320 always-resident slots against the old 120 — a real increase, and the
-        /// number to watch, but still under the 400 the report warns at.</para>
-        ///
-        /// <para>If it does start warning, the cheapest lever is not this constant: it is the glass
-        /// submesh in <c>CarMeshBuilder.BuildTrafficBody</c>. A traffic car is seen in motion at a
-        /// distance, where a separate glass material buys a highlight nobody resolves, and folding it
-        /// into the body would take the pool to 256 without removing a single car. That is deliberately
-        /// not done yet — it is a mesh change made to fix a number that has not gone wrong.</para>
+        /// on a renderer no <c>WorldChunk</c> owns. A car is one of those since <c>CarModels.TrafficBody</c>
+        /// moved its lamps, glass and tyres onto the vertices, where it was four.</para>
         /// </summary>
         private const int TrafficPoolSize = 96;
 
@@ -9345,16 +9229,15 @@ namespace Horizon.EditorTools
                 out Vector3 position, out Vector3 forward);
 
             car.SetPositionAndRotation(
-                position + Vector3.up * CarMeshBuilder.TrafficRideHeight,
+                position,
                 Quaternion.LookRotation(forward, Vector3.up));
         }
 
         /// <summary>What the bake produced, and whether the routes are actually connected.</summary>
         private static void ReportTraffic(
             TrafficNetwork routes,
-            CarMeshBuilder.CarProfile[] profiles,
-            Mesh[] bodies,
-            int[] bodyTriangles)
+            CarModels.TrafficShape[] shapes,
+            Mesh[] bodies)
         {
             int streets = 0;
             int trunkLanes = 0;
@@ -9401,25 +9284,24 @@ namespace Horizon.EditorTools
             int poolTriangles = 0;
             for (int i = 0; i < TrafficPoolSize; i++)
             {
-                poolTriangles += bodyTriangles[i % bodyTriangles.Length];
+                poolTriangles += (int)bodies[i % bodies.Length].GetIndexCount(0) / 3;
             }
 
             Debug.Log($"[Horizon] Traffic: {streets} street lanes, {trunkLanes} trunk lanes "
                       + $"({trunkTotal:0} m), {highwayLanes} motorway lanes ({highwayTotal:0} m) and "
                       + $"{connectors} turn connectors, {total:0} m of route, "
-                      + $"{TrafficPoolSize} cars over {profiles.Length} body types "
+                      + $"{TrafficPoolSize} cars over {shapes.Length} body types "
                       + $"({poolTriangles} triangles in total).");
 
-            for (int i = 0; i < profiles.Length; i++)
+            for (int i = 0; i < shapes.Length; i++)
             {
                 Bounds bounds = bodies[i].bounds;
-                int howMany = TrafficPoolSize / profiles.Length
-                              + (i < TrafficPoolSize % profiles.Length ? 1 : 0);
+                int howMany = TrafficPoolSize / shapes.Length
+                              + (i < TrafficPoolSize % shapes.Length ? 1 : 0);
 
-                Debug.Log($"[Horizon] Traffic body '{profiles[i].Name}': {bodyTriangles[i]} triangles, "
+                Debug.Log($"[Horizon] Traffic body '{shapes[i].Name}': {bodies[i].GetIndexCount(0) / 3} triangles, "
                           + $"{bounds.size.z:0.00} x {bounds.size.x:0.00} x {bounds.size.y:0.00} m, "
-                          + $"roof {bounds.max.y + CarMeshBuilder.TrafficRideHeight:0.00} m above the "
-                          + $"road — {howMany} of them in the pool.");
+                          + $"{howMany} of them in the pool.");
             }
 
             if (trunkLanes == 0)

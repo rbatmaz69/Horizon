@@ -29,9 +29,8 @@ namespace Horizon.EditorTools
     /// height on a fastback's tyre is not an off-roader, and everything a wheel decides is derived from
     /// <see cref="CarProfile.RideHeight"/> and <see cref="CarProfile.ArchTop"/>.</para>
     ///
-    /// <para>The player's car is built at full detail (<see cref="BuildBody"/>); traffic runs the same
-    /// loft at a fifth of the ring density with the grille, plates and exhausts left off
-    /// (<see cref="BuildTrafficBody"/>).</para>
+    /// <para>Ambient traffic is not built here. Its shapes are models of their own, see
+    /// <see cref="CarModels.Traffic"/>.</para>
     ///
     /// Authoring-only, hence EditorTools.
     /// </summary>
@@ -223,21 +222,6 @@ namespace Horizon.EditorTools
 
         /// <summary>How far either side of a wheel centre the flare fades back to nothing, metres.</summary>
         private const float FlareReach = 0.75f * PlanScale;
-
-        /// <summary>
-        /// The one height the whole traffic pool is lifted by, metres.
-        ///
-        /// <para>The player's car reaches its ride height through its suspension: the wheel hangs at
-        /// <c>-SuspensionRestLength</c> and the tyre reaches a radius below that. A traffic car has no
-        /// suspension, so it is told the answer, and it is told the <i>same</i> answer for every shape —
-        /// <c>TrafficDirector</c> lifts 96 transforms by one serialized float.</para>
-        ///
-        /// <para><b>Which is why a body whose own <see cref="CarProfile.RideHeight"/> differs from this
-        /// has the difference baked into its traffic mesh</b> (see <see cref="BuildTrafficBody"/>). The
-        /// alternative is a ride height per agent, which is a second number to keep in step for a
-        /// difference of a few centimetres on a car seen at thirty metres through fog.</para>
-        /// </summary>
-        public const float TrafficRideHeight = 0.74f * HeightScale;
 
         /// <summary>
         /// How far apart the headlight beams sit either side of the centre line.
@@ -1815,34 +1799,18 @@ namespace Horizon.EditorTools
             // fat-sidewalled 0.50 rim with a locking hub standing proud of it.
             archGap: 0.15f, rim: RimStyle.MultiSpoke, rimFraction: 0.70f);
         /// <summary>
-        /// The shapes ambient traffic is built from.
-        ///
-        /// <para>The fastback is in here as well as being the player's car, and that is deliberate: the
-        /// player's own model appearing in traffic is what makes it one car among many rather than the
-        /// only one of its kind in the world.</para>
+        /// Every shape the player may drive.
         ///
         /// <para><b>Order is load-bearing.</b> It is the order of <c>VehicleConfigPresets.All</c>, of the
         /// garage menu and of the saved <c>PlayerChoices.Car</c> index. New bodies go on the end, so a
         /// returning player keeps the car they had rather than being handed whatever slid into its
         /// slot.</para>
         /// </summary>
-        public static readonly CarProfile[] TrafficProfiles =
+        public static readonly CarProfile[] PlayerProfiles =
         {
             Fastback, Estate, Van, Pickup, Hatchback,
             Coupe, Liftback, Saloon, Notchback, Offroader,
         };
-
-        /// <summary>
-        /// Every shape the player may drive. The same ten, and deliberately the same array contents as
-        /// <see cref="TrafficProfiles"/>: a car the player can pick is a car they should also meet coming
-        /// the other way, and two lists would drift.
-        ///
-        /// <para>The traffic bodies are the reduced build, so the wings do not come with them —
-        /// <c>details</c> is false in <see cref="BuildTrafficBody"/>. A coupé passing at 30 m is a
-        /// silhouette, and 96 agents paying for a spoiler nobody resolves is the sort of cost this
-        /// project's budget section exists to refuse.</para>
-        /// </summary>
-        public static readonly CarProfile[] PlayerProfiles = TrafficProfiles;
 
         /// <summary>
         /// The profile of that name, or the fastback if there is no such thing.
@@ -1854,14 +1822,8 @@ namespace Horizon.EditorTools
         /// copy of it.</para>
         /// </summary>
         /// <summary>
-        /// The longest body there is, nose to tail, in built metres — and so the longest car in the
-        /// traffic too, since the two lists are one.
-        ///
-        /// <para>Three things elsewhere are a car length with a margin on it: the gap traffic stops short
-        /// of the car in front, the room it wants beyond a junction before it will enter, and a painted
-        /// grid box. All three were literals sized against the 5.93 m fastback, and the F-150 is 7.36 m —
-        /// on the old numbers one would stop 74 cm off the next car's bumper and overhang a grid box at
-        /// both ends. They are derived from this now, each keeping the clearance it had.</para>
+        /// The longest car in the garage, nose to tail, in built metres. A painted grid box is this and a
+        /// margin. It was a literal sized against the 5.93 m fastback, and the F-150 is 7.36.
         /// </summary>
         public static float LongestBodyLength()
         {
@@ -2047,7 +2009,7 @@ namespace Horizon.EditorTools
 
         /// <summary>
         /// How many points each of a cross-section's seventeen key segments is drawn with, for the
-        /// player's car. Ambient traffic runs the same loft at 1 — see <see cref="BuildTrafficBody"/>.
+        /// player's car.
         /// </summary>
         private const int RingSubdivisions = 3;
 
@@ -2207,53 +2169,13 @@ namespace Horizon.EditorTools
         /// Builds a player car body at full detail. Seven submeshes — see the Submesh constants for the
         /// order.
         ///
-        /// <para><b>Never pass <c>usedSubmeshes</c> from here.</b> Leaving it null is what keeps the five
-        /// slots uncompacted and in constant order, which is the only reason
-        /// <c>VehicleLights.headlightMaterialIndex</c> and <c>taillightMaterialIndex</c> can stay the
-        /// literal 2 and 3 for every body. Compacting a player body would put the lamps on the wrong
-        /// material, and nothing would say so until dark.</para>
+        /// <para>The slots stay in constant order even where one is empty, which is the only reason
+        /// <c>VehicleLights.headlightMaterialIndex</c> and <c>taillightMaterialIndex</c> can be the literal
+        /// 2 and 3 for every body.</para>
         /// </summary>
         public static Mesh BuildBody(in CarProfile profile, string meshName)
         {
-            return BuildShell(profile, BuildFineStations(profile), RingSubdivisions, true, meshName);
-        }
-
-        /// <summary>
-        /// The same car at a fraction of the cost, for ambient traffic.
-        ///
-        /// <para>The <i>silhouette</i> is what is being reused, and it is the only thing worth reusing: an
-        /// ambient car is read at thirty metres through fog while the player is looking at the road, and
-        /// at that size a shape that agrees with the player's own car matters and the panel gaps on it do
-        /// not. So it runs off the same station table with the ring subdivided once instead of three
-        /// times and the front, rear and exhaust details left off — about a tenth of the triangles, and a
-        /// pool of fourteen costs less than one player car did.</para>
-        ///
-        /// <para>Key stations only, rather than the interpolated fine grid: the table's own entries are
-        /// where the shape actually changes, and everything between them is a straight loft.</para>
-        /// </summary>
-        /// <param name="usedSubmeshes">
-        /// Filled with the submesh constants that survived, in the order they ended up in the mesh.
-        ///
-        /// <para>Traffic bodies are compacted and the player's car is not, so a traffic car's slot 1 is
-        /// no longer <see cref="GlassSubmesh"/> and its lamps are no longer at 2 and 3. Anything wiring
-        /// materials or the day/night swap onto one has to look its slots up in here rather than know
-        /// them — which is what the town's buildings have always done, for exactly this reason.</para>
-        /// </param>
-        public static Mesh BuildTrafficBody(in CarProfile profile, List<int> usedSubmeshes)
-        {
-            var stations = new List<Station>(profile.Stations);
-
-            // Glass folded into the body, and the empty slot dropped. A traffic car is seen in motion at
-            // fifty metres and up, where a separate glass material buys a reflection nobody resolves —
-            // and at ninety-six cars it was buying ninety-six draw calls of it. The player's own car
-            // keeps its glass: that one sits in the chase camera.
-            // Lowered — or raised — by however far this car's own ride height differs from the one the
-            // director lifts every agent by. See TrafficRideHeight: the pool gets one number, so the
-            // difference has to live in the mesh, and putting it here means the BoxCollider taken from
-            // mesh.bounds follows it without being told.
-            return BuildShell(profile, stations, 1, false, $"TrafficCarMesh_{profile.Name}",
-                mergeGlass: true, usedSubmeshes: usedSubmeshes,
-                verticalOffset: TrafficRideHeight - profile.RideHeight);
+            return BuildShell(profile, BuildFineStations(profile), RingSubdivisions, meshName);
         }
 
         /// <summary>
@@ -2261,18 +2183,13 @@ namespace Horizon.EditorTools
         ///
         /// <paramref name="ringSubdivisions"/> is how many points each of the seventeen key segments of a
         /// cross-section is drawn with, so it multiplies the vertex count of every ring;
-        /// <paramref name="details"/> covers the grille, lights, plates and exhausts, which are a fixed
-        /// cost per car rather than a per-ring one.
+        /// the grille, lights, plates and exhausts are a fixed cost per car rather than a per-ring one.
         /// </summary>
         private static Mesh BuildShell(
             in CarProfile profile,
             List<Station> stations,
             int ringSubdivisions,
-            bool details,
-            string meshName,
-            bool mergeGlass = false,
-            List<int> usedSubmeshes = null,
-            float verticalOffset = 0f)
+            string meshName)
         {
             RingPlan plan = PlanFor(ringSubdivisions);
             int ringVertexCount = plan.Count;
@@ -2361,85 +2278,35 @@ namespace Horizon.EditorTools
             AddCap(vertices, submeshTriangles[BodySubmesh],
                 BuildRing(profile, stations[stations.Count - 1], plan), plan, facingForward: true);
 
-            // Before the detail pass, not inside it: the reduced traffic body skips details, and a
-            // pickup with the lid cut off and nothing put back is a car you can see straight through.
             AddBed(profile, vertices, submeshTriangles, ringSubdivisions);
 
-            if (details)
-            {
-                AddFrontDetails(profile, vertices, submeshTriangles);
-                AddRearDetails(profile, vertices, submeshTriangles);
-                AddRearWindow(profile, vertices, submeshTriangles);
-                AddWing(profile, vertices, submeshTriangles);
-                AddSpareWheel(profile, vertices, submeshTriangles);
-                AddIndicatorTurrets(profile, vertices, submeshTriangles);
-                AddPlates(profile, vertices, submeshTriangles);
-                AddMirrors(profile, vertices, submeshTriangles);
-                AddDoorHandles(profile, vertices, submeshTriangles);
+            AddFrontDetails(profile, vertices, submeshTriangles);
+            AddRearDetails(profile, vertices, submeshTriangles);
+            AddRearWindow(profile, vertices, submeshTriangles);
+            AddWing(profile, vertices, submeshTriangles);
+            AddSpareWheel(profile, vertices, submeshTriangles);
+            AddIndicatorTurrets(profile, vertices, submeshTriangles);
+            AddPlates(profile, vertices, submeshTriangles);
+            AddMirrors(profile, vertices, submeshTriangles);
+            AddDoorHandles(profile, vertices, submeshTriangles);
 
-                // Long enough to run back under the tail rather than poke out of it like a peg.
-                Vector3[] outlets = ExhaustOutletsFor(profile);
-                for (int i = 0; i < outlets.Length; i++)
-                {
-                    AddTube(vertices, submeshTriangles[ChromeSubmesh], outlets[i],
-                        profile.ExhaustRadius, profile.ExhaustLength, 12);
-                }
-            }
-            else
+            // Long enough to run back under the tail rather than poke out of it like a peg.
+            Vector3[] outlets = ExhaustOutletsFor(profile);
+            for (int i = 0; i < outlets.Length; i++)
             {
-                // The lamps alone, as flat panels. Without them a traffic car has no headlight or
-                // taillight submesh at all, and the day-and-night material swap that lights the town has
-                // nothing on it to swap — which after dark is a car with no lights on.
-                AddTrafficLamps(profile, vertices, submeshTriangles);
-            }
-
-            if (mergeGlass)
-            {
-                submeshTriangles[BodySubmesh].AddRange(submeshTriangles[GlassSubmesh]);
-                submeshTriangles[GlassSubmesh].Clear();
-            }
-
-            if (Mathf.Abs(verticalOffset) > 0.0001f)
-            {
-                for (int i = 0; i < vertices.Count; i++)
-                {
-                    Vector3 vertex = vertices[i];
-                    vertex.y += verticalOffset;
-                    vertices[i] = vertex;
-                }
+                AddTube(vertices, submeshTriangles[ChromeSubmesh], outlets[i],
+                    profile.ExhaustRadius, profile.ExhaustLength, 12);
             }
 
             var mesh = new Mesh { name = meshName };
             mesh.indexFormat = vertices.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16;
             mesh.SetVertices(vertices);
 
-            if (usedSubmeshes == null)
+            // Never compacted: everything that dresses a car reads the submesh constants directly.
+            mesh.subMeshCount = BodySubmeshCount;
+            for (int i = 0; i < BodySubmeshCount; i++)
             {
-                // Uncompacted, which is what the player's car wants: its submesh constants are read
-                // directly by everything that dresses it, and an empty slot costs one draw call on one
-                // object.
-                mesh.subMeshCount = BodySubmeshCount;
-                for (int i = 0; i < BodySubmeshCount; i++)
-                {
-                    mesh.SetTriangles(submeshTriangles[i], i);
-                }
-            }
-            else
-            {
-                usedSubmeshes.Clear();
-                for (int i = 0; i < BodySubmeshCount; i++)
-                {
-                    if (submeshTriangles[i].Count > 0)
-                    {
-                        usedSubmeshes.Add(i);
-                    }
-                }
-
-                mesh.subMeshCount = usedSubmeshes.Count;
-                for (int slot = 0; slot < usedSubmeshes.Count; slot++)
-                {
-                    mesh.SetTriangles(submeshTriangles[usedSubmeshes[slot]], slot);
-                }
+                mesh.SetTriangles(submeshTriangles[i], i);
             }
 
             mesh.RecalculateNormals();
@@ -2561,67 +2428,6 @@ namespace Horizon.EditorTools
         /// still a curve, and <c>RecalculateNormals</c> averaged across it regardless. The beltline is
         /// a corner now.</para>
         /// </summary>
-        /// <summary>
-        /// Four flat lamp panels and four wheels, for the reduced-detail body.
-        ///
-        /// <para>Panels rather than the recessed units the player's car gets: at the distance this is
-        /// seen the lamps are two bright marks in the dark and their job is to exist at all.</para>
-        ///
-        /// <para><b>The Z values are on the caps, not near them.</b> The first version put the headlights
-        /// at 2.42 and the tail lamps at -2.30, which are both a comfortable margin <i>inside</i> a shell
-        /// that ends at 2.52 and -2.36 — so every lamp on every car was sealed in the bodywork, and at
-        /// night the pool drove around with no lights at all. Nothing about that is visible by day, which
-        /// is why it survived until there was a night render to look at.</para>
-        ///
-        /// <para>The wheels go in the chrome submesh, which the reduced body otherwise leaves empty
-        /// because the exhausts are part of the detail pass. That is worth doing deliberately: it means
-        /// four wheels cost no extra draw call, only a different material in a slot that was being
-        /// submitted anyway.</para>
-        /// </summary>
-        private static void AddTrafficLamps(
-            in CarProfile profile, List<Vector3> vertices, List<int>[] submeshTriangles)
-        {
-            float noseZ = profile.NoseZ;
-            float tailZ = profile.TailZ;
-
-            // Seated against each profile's own beltline rather than at a fixed height: a van's face is a
-            // metre taller than a fastback's, and lamps at the fastback's 0.02 would sit at its knees.
-            float noseY = LampHeight(profile, noseZ);
-            float tailY = LampHeight(profile, tailZ);
-
-            // The tail panel keeps the cluster its detailed twin wears, reduced to one bright mark per
-            // side: a G-Klasse's lamps sit high in the corners and a van's sit low, and at this distance
-            // that difference survives where the lamp's shape does not.
-            float tailX = (profile.TailLampInner + profile.TailLampOuter) * 0.5f
-                          * HalfWidthAt(profile, tailZ);
-
-            AddLampPanel(vertices, submeshTriangles[HeadlightSubmesh], 0.30f, noseY, noseZ, 0.18f, 0.08f);
-            AddLampPanel(vertices, submeshTriangles[HeadlightSubmesh], -0.30f, noseY, noseZ, 0.18f, 0.08f);
-            AddLampPanel(vertices, submeshTriangles[TaillightSubmesh],
-                tailX, tailY - profile.TailLampDrop, tailZ, 0.22f, 0.09f);
-            AddLampPanel(vertices, submeshTriangles[TaillightSubmesh],
-                -tailX, tailY - profile.TailLampDrop, tailZ, 0.22f, 0.09f);
-
-            // Seated so the tyre touches the road once the mesh has taken its ride-height offset: the
-            // ground is at -RideHeight in this frame, whatever the director's single lift is.
-            float radius = profile.WheelRadius;
-            float centreY = -profile.RideHeight + radius;
-
-            // At the profile's own track, not inboard of it. That track is set so a tyre stands proud of the
-            // widebody flare — put the wheel a hand's width further in, as this first did, and the
-            // bodywork swallows it and the car has no wheels at all.
-            for (int i = 0; i < 4; i++)
-            {
-                // (i & 2) == 0 is the rear axle in this loop; the controller's order is not this one.
-                bool frontAxle = (i & 2) != 0;
-                float x = (i & 1) == 0 ? -profile.TrackHalf(frontAxle) : profile.TrackHalf(frontAxle);
-                float z = profile.AxleZ(frontAxle);
-
-                AddTrafficWheel(vertices, submeshTriangles[ChromeSubmesh],
-                    new Vector3(x, centreY, z), radius, profile.TyreWidth * 0.38f, 8);
-            }
-        }
-
         /// <summary>
         /// Where a lamp panel sits vertically: a hand below the beltline at that end of the car.
         ///
@@ -2751,108 +2557,6 @@ namespace Horizon.EditorTools
             }
 
             return stations[stations.Length - 1].HalfWidth;
-        }
-
-        /// <summary>
-        /// One wheel as a closed n-gon prism about the X axis.
-        ///
-        /// Eight sides, which is two more than a boulder gets and enough that the silhouette reads as
-        /// round at the distance a car in the next street is seen from. No rim, no tread, no hub: the
-        /// whole point of putting these in the chrome slot is that they are one flat dark colour.
-        /// </summary>
-        private static void AddTrafficWheel(
-            List<Vector3> vertices, List<int> triangles, Vector3 centre, float radius, float halfWidth,
-            int sides)
-        {
-            int start = vertices.Count;
-
-            for (int i = 0; i < sides; i++)
-            {
-                float angle = i * (Mathf.PI * 2f / sides);
-                float y = centre.y + Mathf.Sin(angle) * radius;
-                float z = centre.z + Mathf.Cos(angle) * radius;
-
-                vertices.Add(new Vector3(centre.x - halfWidth, y, z));
-                vertices.Add(new Vector3(centre.x + halfWidth, y, z));
-            }
-
-            for (int i = 0; i < sides; i++)
-            {
-                int a = start + i * 2;
-                int b = start + i * 2 + 1;
-                int c = start + ((i + 1) % sides) * 2;
-                int d = start + ((i + 1) % sides) * 2 + 1;
-
-                triangles.Add(a);
-                triangles.Add(c);
-                triangles.Add(b);
-
-                triangles.Add(b);
-                triangles.Add(c);
-                triangles.Add(d);
-            }
-
-            // Both discs, so a wheel seen from in front of the car is not a hollow tube.
-            int inner = vertices.Count;
-            vertices.Add(new Vector3(centre.x - halfWidth, centre.y, centre.z));
-            vertices.Add(new Vector3(centre.x + halfWidth, centre.y, centre.z));
-
-            for (int i = 0; i < sides; i++)
-            {
-                int a = start + i * 2;
-                int c = start + ((i + 1) % sides) * 2;
-
-                triangles.Add(inner);
-                triangles.Add(a);
-                triangles.Add(c);
-
-                triangles.Add(inner + 1);
-                triangles.Add(c + 1);
-                triangles.Add(a + 1);
-            }
-        }
-
-        /// <summary>One lamp: a quad facing along the car's own axis, at the Z it is given.</summary>
-        private static void AddLampPanel(
-            List<Vector3> vertices,
-            List<int> triangles,
-            float x,
-            float y,
-            float z,
-            float halfWidth,
-            float halfHeight)
-        {
-            int start = vertices.Count;
-            bool front = z > 0f;
-
-            vertices.Add(new Vector3(x - halfWidth, y - halfHeight, z));
-            vertices.Add(new Vector3(x + halfWidth, y - halfHeight, z));
-            vertices.Add(new Vector3(x + halfWidth, y + halfHeight, z));
-            vertices.Add(new Vector3(x - halfWidth, y + halfHeight, z));
-
-            // Wound so the panel looks the way the end of the car it is on does. The corners run
-            // anticlockwise in the XY plane, which gives a +Z normal — so that order is the *nose*, and
-            // the tail is its reverse. Both were the other way round to begin with, which put every lamp
-            // on every car facing into the bodywork: invisible from outside, and by day indistinguishable
-            // from a lamp that is simply switched off.
-            if (front)
-            {
-                triangles.Add(start);
-                triangles.Add(start + 1);
-                triangles.Add(start + 2);
-                triangles.Add(start);
-                triangles.Add(start + 2);
-                triangles.Add(start + 3);
-            }
-            else
-            {
-                triangles.Add(start);
-                triangles.Add(start + 3);
-                triangles.Add(start + 2);
-                triangles.Add(start);
-                triangles.Add(start + 2);
-                triangles.Add(start + 1);
-            }
         }
 
         private static Vector3[] BuildRing(in CarProfile profile, in Station station, in RingPlan plan)
@@ -3003,8 +2707,8 @@ namespace Horizon.EditorTools
         /// <para><b>Every number here is a fraction of the profile's own face</b>, because they used to
         /// be the fastback's measurements written out. z 2.28 is two centimetres past a fastback's nose
         /// and two centimetres <i>inside</i> a van's, which seals the grille and both headlights into
-        /// the bodywork — the same failure <see cref="AddTrafficLamps"/> records having had once, and
-        /// one that is invisible until somebody renders the thing at night. Expressed against
+        /// the bodywork, which is
+        /// invisible until somebody renders the thing at night. Expressed against
         /// <see cref="CarProfile.NoseZ"/>, <see cref="LampHeight"/> and the local half-width, the front
         /// end follows whatever shape it is put on. For the fastback
         /// <see cref="HeadLampStyle.GrilleBar"/> reproduces the old literals exactly: z 2.28, grille

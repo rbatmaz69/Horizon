@@ -1324,13 +1324,22 @@ in every build. `AddFramedWindow` stands the pane on the wall.
 
 `Tools/Blender/cars/` builds all ten player cars from scripts and the dimensions `Export Car Dimensions`
 writes out of `CarProfile`, so wheelbase, track and hull cannot drift from the physics. `CarModels` uses
-the FBX where one exists and `CarMeshBuilder` where none does; traffic is still the loft. Submesh order is
+the FBX where one exists and `CarMeshBuilder` where none does; traffic has models of its own, below. Submesh order is
 `CarMeshBuilder`'s, with the interior and the black trim appended after it. Paint is `Horizon/CarPaint`,
 which reflects the sky's own globals.
 
 `fastback.py` came first and stands alone. The other nine are `kit.py` plus what makes each one itself.
 Faces and tails are built flat and bent round in plan by `Kit.finish`, last of all, because a lamp is easy
 to place on a plane.
+
+**Ambient traffic is `traffic.py`: thirteen shapes, one mesh, one material, one draw call each.** It runs
+each player car's own `build` through a kit that throws most of it away, and adds a delivery van, a lorry and
+a bus. `CarModels.TrafficBody` flattens the slots into vertices: colour and baked shade in the rgb, what the
+part *is* in the alpha, the axle it turns about in the UV. `Horizon/Traffic` reads them, and reads what the car
+is *doing* from `MeshRenderer.SetShaderUserValue`: wheel angle, brake, left, right. That is per-object data
+the SRP batcher already sends, where a `MaterialPropertyBlock` would have dropped all ninety-six out of it. It
+took 288 slots off the budget report. The part list is in two files, `CarModels.TrafficPart` and the shader.
+`CarPreview_Traffic_<name>_Front.png` and `_Rear.png` show the lamps lit; nothing else outside Play mode does.
 
 **Blender draws both sides of a face and the game draws one.** Every tyre and every round headlamp was
 wound inside out, on the approved Fastback too, and no Blender render said so: the wheels came out as rims
@@ -2412,6 +2421,10 @@ showed it with nothing at all. The tail lamps were a single binary day/night mat
 `TownLights` group, so a car stopping dead at a signal looked exactly like one cruising past it, at
 every hour.
 
+**The lamps are a number on the renderer now, not materials.** See *The modelled cars*. Night is the global
+`_HorizonHeadlights`, which `TownLights` writes for its `Headlights` group. What follows about when they are
+lit still holds; what follows about slots and material arrays is how it was.
+
 **The lamps left the group, because that mechanism cannot answer this question.** A `LitGroup` swaps a
 whole set at once between a day material and a night one, which is right for a window and wrong for a
 lamp that also has to know about a brake pedal — and two writers on one material slot is the failure
@@ -2468,7 +2481,23 @@ takes `CarPreview_Tail_<body>_Reverse.png` with the two lamp slots swapped to `M
 behind, because the subject is a lens a few centimetres across. A lamp that can only be judged unlit is
 judged wrong.
 
-Indicators are still nowhere.
+**Traffic indicates; the player's car does not yet.** The turn is chosen forty-five metres out, or three
+seconds, and read from the road left to the road joined. Never from the connector's own ends: a turn is cut
+across the junction, so its curve starts and stops at angles of its own.
+
+**A Play-mode run that measures found four faults no build check could**, all of them older than the models:
+
+- *Cars inside one another.* A new place was tested against the rearmost car of its lane only.
+  `TrafficDirector.Clear` asks the whole pool, once, for a spot about to be taken.
+- *Cars through the tail of a queue.* The look-ahead was 22 m and stopping from motorway speed takes a hundred.
+  `SafeSpeed` is what a car can still brake from, given how fast the one in front is going.
+- *Cars on grass.* The motorway's lanes ran on at the carriageway's offset where `MotorwayTerminusBuilder` has
+  brought the carriageways together, and the on-ramp's lane eased across the verge beside its wedge, seventy
+  centimetres too low. Each surface's own builder says where a lane on it is now: `LanePoint`, `LaneAcross`.
+- *Three in four turned round at the city gate*, because only the sibling lane counted as the way back.
+
+A connector bends about where its two lanes would meet, not about the node. The node is on the centreline and
+the lanes are not, so a car carrying straight on used to swerve towards the oncoming side and back.
 
 ## Traffic that can choose
 

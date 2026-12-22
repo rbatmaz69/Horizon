@@ -80,8 +80,8 @@ namespace Horizon.EditorTools
 
                 Debug.Log($"[Horizon] Car preview written to {directory}/CarPreview_Front.png, _Rear.png, "
                           + "_Side.png, a _Side_<body>.png, _Front_<body>.png, _Rear_<body>.png and "
-                          + "_Tail_<body>_Reverse.png per player body, and a _Traffic_<body>.png per "
-                          + "ambient body.");
+                          + "_Tail_<body>_Reverse.png per player body, and a _Traffic_<body>_Front.png and _Rear.png per "
+                          + "ambient one.");
             }
             finally
             {
@@ -96,8 +96,7 @@ namespace Horizon.EditorTools
         /// wheels.
         ///
         /// <para><b>This frame did not exist.</b> The ten files named for it were
-        /// <see cref="RenderTrafficProfiles"/>'s reduced ambient bodies — a fifth of the ring density,
-        /// no grille, no recessed lamps, no exhausts, and four eight-sided prisms where the wheels go.
+        /// <see cref="RenderTrafficProfiles"/>'s reduced ambient bodies.
         /// So the one view proportion lives in had never once been taken of the car that sits in the
         /// chase camera, which is most of why a smooth flank with no shoulder line on it went
         /// unremarked for the life of the project.</para>
@@ -187,61 +186,48 @@ namespace Horizon.EditorTools
         }
 
         /// <summary>
-        /// A side elevation of every <i>ambient</i> body, at the reduced detail the traffic pool
-        /// actually ships — one ring point per key segment, no grille, no recessed lamps, no exhausts.
+        /// Every ambient body twice: from in front after dark and indicating left, and from behind by day,
+        /// braking and indicating right.
         ///
-        /// <para><b>These used to be written as <c>CarPreview_Side_&lt;body&gt;.png</c>, and that name
-        /// was the whole fault.</b> A side elevation is the view proportion lives in — a roofline, an
-        /// overhang, where the cabin sits over the wheelbase — so it is the frame anybody reaches for to
-        /// ask what a car's shape is. For the life of the project the ten files answering that question
-        /// were photographs of a car nobody drives, at a fifth of its ring density, and the car in the
-        /// chase camera had no side elevation anywhere. <see cref="RenderSideProfiles"/> is that frame
-        /// now; this one keeps its subject and is named for it.</para>
-        ///
-        /// <para>It is still worth taking. Ninety-six of these are on the road at once and the reduction
-        /// is where a silhouette can quietly stop reading — a van that survives <c>BuildTrafficBody</c>
-        /// as a van is not something the triangle count can tell you.</para>
-        ///
-        /// <para>Built from the mesh straight out of <see cref="CarMeshBuilder"/> rather than from the
-        /// saved assets, so this works before a rebuild has ever run and cannot show a stale shape.</para>
+        /// <para>The lamps are the point. They are lit by a number on the renderer and a global, neither of
+        /// which exists outside a running game, so every other picture this project takes shows them out.
+        /// Taken through <c>CarModels</c> rather than from the saved assets, so a model that was just rebuilt
+        /// can be looked at without rebuilding the world.</para>
         /// </summary>
         private static void RenderTrafficProfiles(Camera camera, GameObject car, string directory)
         {
-            Material[] shared = TrafficMaterials();
-
-            // The player's car is standing on the same spot. Switched off rather than moved, so the
-            // camera framing is identical between its side view and these and the ten can be compared
-            // by flicking between the files.
+            var paint = new Material(CarModels.TrafficShader);
+            paint.SetColor("_BaseColor", new Color(0.22f, 0.27f, 0.36f));
+            int headlights = Shader.PropertyToID("_HorizonHeadlights");
+            float before = Shader.GetGlobalFloat(headlights);
             car.SetActive(false);
 
             try
             {
-                foreach (CarMeshBuilder.CarProfile profile in CarMeshBuilder.TrafficProfiles)
+                foreach (CarModels.TrafficShape shape in CarModels.Traffic)
                 {
-                    Mesh mesh = CarMeshBuilder.BuildTrafficBody(profile, new System.Collections.Generic.List<int>());
-                    var stand = new GameObject($"Preview_{profile.Name}");
+                    Mesh mesh = CarModels.TrafficBody(shape, out float _);
+                    var stand = new GameObject($"Preview_{shape.Name}");
 
                     try
                     {
-                        // Lifted so the wheels stand where the road would be. Without it each body is
-                        // framed on a different part of itself and the shots cannot be compared, which
-                        // is the entire point of rendering them.
-                        // Lifted by the pool's own constant rather than by the profile's ride height:
-                        // a traffic mesh already carries the difference between the two baked into its
-                        // vertices, so this is exactly what TrafficDirector does to it in the world.
-                        stand.transform.position =
-                            StagePosition + Vector3.up * CarMeshBuilder.TrafficRideHeight;
-
+                        stand.transform.position = StagePosition;
                         stand.AddComponent<MeshFilter>().sharedMesh = mesh;
+                        MeshRenderer renderer = stand.AddComponent<MeshRenderer>();
+                        renderer.sharedMaterial = paint;
 
-                        MeshRenderer standRenderer = stand.AddComponent<MeshRenderer>();
-                        if (shared != null)
-                        {
-                            standRenderer.sharedMaterials = shared;
-                        }
+                        // Far enough back for its own length: a bus is twice a hatchback.
+                        float away = mesh.bounds.size.z * 1.05f + 2.6f;
 
-                        RenderFrom(camera, stand.transform, new Vector3(11f, 0.5f, 0f),
-                            Path.Combine(directory, $"CarPreview_Traffic_{profile.Name}.png"));
+                        Shader.SetGlobalFloat(headlights, 1f);
+                        renderer.SetShaderUserValue((1u << 13) | 300u);
+                        RenderFrom(camera, stand.transform, new Vector3(0.62f, 0.26f, 0.80f) * away,
+                            Path.Combine(directory, $"CarPreview_Traffic_{shape.Name}_Front.png"));
+
+                        Shader.SetGlobalFloat(headlights, 0f);
+                        renderer.SetShaderUserValue((1u << 12) | (1u << 14));
+                        RenderFrom(camera, stand.transform, new Vector3(-0.60f, 0.28f, -0.80f) * away,
+                            Path.Combine(directory, $"CarPreview_Traffic_{shape.Name}_Rear.png"));
                     }
                     finally
                     {
@@ -252,6 +238,8 @@ namespace Horizon.EditorTools
             }
             finally
             {
+                Shader.SetGlobalFloat(headlights, before);
+                Object.DestroyImmediate(paint);
                 car.SetActive(true);
             }
         }
@@ -260,8 +248,8 @@ namespace Horizon.EditorTools
         /// Three-quarter front and rear views of every body at <i>full</i> detail, which is where the
         /// lamps, the grille, the tailpipes and the tailgate glass live.
         ///
-        /// <para>The reduced traffic body has none of those — <c>BuildTrafficBody</c> skips the whole
-        /// detail pass — so these are built with <c>BuildBody</c> and wear the player's materials, and
+        /// <para>The reduced traffic body has none of those — it is a model a tenth the
+        /// size — so these are built with <c>BuildBody</c> and wear the player's materials, and
         /// they are the only render in the project that shows what either end of a car actually looks
         /// like. <see cref="RenderSideProfiles"/>'s elevations own proportion; these own the furniture,
         /// and the two questions genuinely need different pictures.</para>
@@ -368,43 +356,6 @@ namespace Horizon.EditorTools
             {
                 renderer.sharedMaterials = shared;
             }
-        }
-
-        /// <summary>
-        /// The five slots an ambient car is actually rendered with, in the order
-        /// <c>PrototypeSetup.BuildTraffic</c> assigns them.
-        ///
-        /// <para>Not the player car's set, which was the obvious shortcut and is wrong in the one slot
-        /// that matters: on the player's body the chrome slot is the wheel <i>rim</i>, while a reduced
-        /// body puts its whole wheel there and takes the tyre material. Borrowing the player's array
-        /// rendered every ambient car on bright chrome wheels — which looks like a styling choice rather
-        /// than like a preview lying to you, and is exactly the kind of thing a preview exists to not
-        /// do.</para>
-        ///
-        /// <para>Loaded by path rather than through <c>PrototypeMaterials</c>, which is private to the
-        /// setup tool. If a rebuild has never run these do not exist yet and the bodies render
-        /// untextured, which is still a usable silhouette.</para>
-        /// </summary>
-        private static Material[] TrafficMaterials()
-        {
-            const string folder = "Assets/_Project/Art/Materials";
-
-            Material body = AssetDatabase.LoadAssetAtPath<Material>($"{folder}/M_TrafficSlate.mat");
-            Material glass = AssetDatabase.LoadAssetAtPath<Material>($"{folder}/M_CarGlass.mat");
-            Material lamp = AssetDatabase.LoadAssetAtPath<Material>($"{folder}/M_WindowDay.mat");
-            Material tyre = AssetDatabase.LoadAssetAtPath<Material>($"{folder}/M_Tyre.mat");
-
-            if (body == null || glass == null || lamp == null || tyre == null)
-            {
-                Debug.LogWarning("[Horizon] Car preview: the traffic materials are missing, so the body "
-                                 + "types are rendered untextured. Run Rebuild Prototype Scene first.");
-                return null;
-            }
-
-            // Six, not five: the body mesh gained a reversing-lamp submesh inboard of the tail
-            // cluster. A materials array shorter than the mesh's submesh count draws the extra one with
-            // whatever Unity picks, which on a car thumbnail is a magenta square in the tail panel.
-            return new[] { body, glass, lamp, lamp, tyre, lamp };
         }
 
         /// <summary>
@@ -551,8 +502,7 @@ namespace Horizon.EditorTools
         /// <summary>
         /// The player car's seven slots, in <c>CarMeshBuilder</c>'s constant order. Loaded by path
         /// because <c>PrototypeMaterials</c> is private to the setup tool; missing assets give an
-        /// untextured but still readable silhouette. See <see cref="TrafficMaterials"/> for why the two
-        /// sets are not interchangeable.
+        /// untextured but still readable silhouette.
         /// </summary>
         private static Material[] PlayerMaterials()
         {

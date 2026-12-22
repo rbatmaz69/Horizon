@@ -95,6 +95,44 @@ namespace Horizon.World
         }
 
         /// <summary>
+        /// Where a car in one of the motorway's lanes is while the road narrows under it: from its own lane
+        /// to the middle of the onward road's one lane in that direction.
+        ///
+        /// <para>Here and not in the traffic's own builder because it is this surface it has to lie on. The
+        /// lanes used to run straight on to the end of the course at the carriageway's own offset, which
+        /// has been grass since the carriageways were brought together.</para>
+        /// </summary>
+        /// <param name="back">Metres back from the end of the motorway.</param>
+        /// <param name="at">The same place as a distance along the median.</param>
+        /// <param name="across">The lane, metres from the median. Signed.</param>
+        public static Vector3 LanePoint(
+            IRoadPath median,
+            in RoadShape motorwayShape,
+            float carriagewayOffset,
+            in RoadShape onwardShape,
+            float back,
+            float at,
+            float across)
+        {
+            Vector3 right = median.GetBankedRightAtDistance(
+                at, motorwayShape.MaxBankDegrees, motorwayShape.FullBankRadius);
+
+            Vector3 up = Vector3.Cross(median.GetDirectionAtDistance(at), right).normalized;
+            if (up.y < 0f)
+            {
+                up = -up;
+            }
+
+            float fraction = Fraction(back);
+            float half = Mathf.Lerp(onwardShape.HalfWidth, carriagewayOffset + motorwayShape.HalfWidth, fraction);
+            float lane = Mathf.Lerp(Mathf.Sign(across) * onwardShape.HalfWidth * 0.5f, across, fraction);
+            float lift = Mathf.Lerp(onwardShape.SurfaceLift, motorwayShape.SurfaceLift, fraction);
+
+            return median.GetPositionAtDistance(at) + right * lane + up * (lift + CrownAt(
+                lane, half, carriagewayOffset, motorwayShape, onwardShape, fraction));
+        }
+
+        /// <summary>
         /// Appends the terminus.
         /// </summary>
         /// <param name="median">The line the carriageways are offset from.</param>

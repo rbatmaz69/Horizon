@@ -11,10 +11,13 @@ namespace Horizon.World
         /// <summary>Lantern heads.</summary>
         Lamps = 1,
 
-        /// <summary>Ambient traffic's headlights. Never <c>Light</c> components — see TrafficDirector.</summary>
+        /// <summary>
+        /// Ambient traffic's lamps, front and back. No renderer is registered under it: the whole pool
+        /// shares one shader, which reads the answer from the <c>_HorizonHeadlights</c> global.
+        /// </summary>
         Headlights = 2,
 
-        /// <summary>And their tail lamps, which are the pair the player actually drives behind.</summary>
+        /// <summary>Unused since the traffic became one draw call a car. Kept for the numbers after it.</summary>
         Taillights = 3,
 
         /// <summary>
@@ -84,14 +87,16 @@ namespace Horizon.World
         [Tooltip("Night material per group, indexed by LitGroup.")]
         [SerializeField] private Material[] nightMaterials;
 
-        [Tooltip("Sun intensity below which each group lights up, indexed by LitGroup. Lamps and "
-               + "headlights come on earlier than windows: street lighting and dipped beams are both on "
-               + "while there is still light in the sky.")]
-        [SerializeField] private float[] nightSunIntensity = { 0.38f, 0.55f, 0.60f, 0.60f, 0.55f };
+        [Tooltip("Sun intensity below which each group lights up, indexed by LitGroup. Lamps come "
+               + "on earlier than windows. Headlights carry VehicleLights' own pair of thresholds, so the "
+               + "traffic and the player's car light up together.")]
+        [SerializeField] private float[] nightSunIntensity = { 0.38f, 0.55f, 0.35f, 0.60f, 0.55f };
 
         [Tooltip("Sun intensity each group stays lit until. The gap is hysteresis — a single threshold "
                + "sits in the middle of dusk, where the sun barely moves, and the whole town flickers.")]
-        [SerializeField] private float[] dawnSunIntensity = { 0.50f, 0.68f, 0.72f, 0.72f, 0.68f };
+        [SerializeField] private float[] dawnSunIntensity = { 0.50f, 0.68f, 0.45f, 0.72f, 0.68f };
+
+        private static readonly int HeadlightsId = Shader.PropertyToID("_HorizonHeadlights");
 
         private bool[] lit;
         private bool applied;
@@ -162,6 +167,8 @@ namespace Horizon.World
 
         private void Apply()
         {
+            Shader.SetGlobalFloat(HeadlightsId, IsGroupLit(LitGroup.Headlights) ? 1f : 0f);
+
             if (renderers == null || slots == null || slotStart == null || slotGroup == null)
             {
                 return;
