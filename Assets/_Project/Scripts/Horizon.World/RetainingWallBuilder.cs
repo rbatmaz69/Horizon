@@ -63,6 +63,7 @@ namespace Horizon.World
             in RoadShape roadShape,
             MountainField field,
             RoadCourse course,
+            float ceiling,
             out float metres)
         {
             metres = 0f;
@@ -92,6 +93,11 @@ namespace Horizon.World
                                         - up * roadShape.ShoulderDrop;
                     outs[step] = Vector3.ProjectOnPlane(right * side, Vector3.up).normalized;
                     heights[step] = 0f;
+
+                    if (centre.y > ceiling)
+                    {
+                        continue;
+                    }
 
                     if (course != null
                         && (course.IsCoveredOrNear(distance, PortalClearance)

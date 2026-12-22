@@ -124,6 +124,7 @@ namespace Horizon.EditorTools
 
             RenderTexture previous = RenderTexture.active;
             bool fogWasOn = RenderSettings.fog;
+            Horizon.Game.RegionMood.ApplyFor(camera);
             RenderSettings.fog = fog && fogWasOn;
 
             // <b>The distant ridges are placed here or they are in no picture this project takes.</b>

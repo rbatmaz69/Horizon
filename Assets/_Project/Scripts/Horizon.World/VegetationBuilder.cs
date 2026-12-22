@@ -349,8 +349,10 @@ namespace Horizon.World
             IRoadPath avenueRoad = null,
             IReadOnlyList<Vector3> forecourts = null,
             IReadOnlyList<IRoadPath> poleRoads = null,
-            IReadOnlyList<IRoadPath> waysideRoads = null)
+            IReadOnlyList<IRoadPath> waysideRoads = null,
+            IReadOnlyList<Vector3> clearings = null)
         {
+            AddClearings(clearings);
             blockerRadius = shape.TunnelExclusion;
             viewpointRadius = shape.ViewpointClearing;
             padRadius = shape.FuelStationClearing;
@@ -484,6 +486,54 @@ namespace Horizon.World
             Encapsulate(blockers, blockerRadius);
             Encapsulate(viewpoints, viewpointRadius);
             Encapsulate(pads, padRadius);
+        }
+
+        /// <summary>Ground something else stands on: x and z of a middle, its radius in y. By the cell.</summary>
+        private readonly Dictionary<long, List<Vector3>> clearingCells = new Dictionary<long, List<Vector3>>();
+
+        private const float ClearingCell = 32f;
+
+        private static long CellOf(int column, int row) => ((long)column << 32) ^ (uint)row;
+
+        private void AddClearings(IReadOnlyList<Vector3> clearings)
+        {
+            for (int i = 0; clearings != null && i < clearings.Count; i++)
+            {
+                Vector3 spot = clearings[i];
+                for (int c = Mathf.FloorToInt((spot.x - spot.y) / ClearingCell); c <= Mathf.FloorToInt((spot.x + spot.y) / ClearingCell); c++)
+                {
+                    for (int r = Mathf.FloorToInt((spot.z - spot.y) / ClearingCell); r <= Mathf.FloorToInt((spot.z + spot.y) / ClearingCell); r++)
+                    {
+                        if (!clearingCells.TryGetValue(CellOf(c, r), out List<Vector3> cell))
+                        {
+                            clearingCells[CellOf(c, r)] = cell = new List<Vector3>();
+                        }
+
+                        cell.Add(spot);
+                    }
+                }
+            }
+        }
+
+        private bool InClearing(float x, float z)
+        {
+            if (!clearingCells.TryGetValue(
+                    CellOf(Mathf.FloorToInt(x / ClearingCell), Mathf.FloorToInt(z / ClearingCell)), out List<Vector3> cell))
+            {
+                return false;
+            }
+
+            for (int i = 0; i < cell.Count; i++)
+            {
+                float dx = cell[i].x - x;
+                float dz = cell[i].z - z;
+                if (dx * dx + dz * dz < cell[i].y * cell[i].y)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         /// <summary>
@@ -994,6 +1044,11 @@ namespace Horizon.World
                 {
                     return true;
                 }
+            }
+
+            if (InClearing(x, z))
+            {
+                return true;
             }
 
             if (!hasBlockers || x < minX || x > maxX || z < minZ || z > maxZ)

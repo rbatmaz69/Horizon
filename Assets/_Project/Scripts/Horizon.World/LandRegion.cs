@@ -648,6 +648,24 @@ namespace Horizon.World
                 treeMaxSlopeDegrees: 44f);
         }
 
+        /// <summary>
+        /// The Kalkgrat past its wood, and the coast under it: bleached grass over white stone.
+        ///
+        /// <para>What it is told by is the rock, which is the palest in the world and only shows on the
+        /// steep faces, and this is the steepest road there is.</para>
+        /// </summary>
+        public static LandRegion Kalk(IRoadPath path, float startAlong, float endAlong)
+        {
+            return new LandRegion(
+                "Kalk",
+                new RoadProximity(path),
+                new GroundPalette(new Color(0.47f, 0.51f, 0.31f), new Color(0.74f, 0.69f, 0.58f), null),
+                wildTreeChance: 0.6f,
+                startAlong: startAlong,
+                endAlong: endAlong,
+                flowerChance: 0.05f);
+        }
+
         /// <summary>Name of the circuit's region. Its own constant so the course and this agree.</summary>
         private const string CircuitName = "Weissjochring";
 

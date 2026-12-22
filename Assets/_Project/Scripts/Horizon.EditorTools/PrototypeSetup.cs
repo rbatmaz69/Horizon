@@ -26,7 +26,7 @@ namespace Horizon.EditorTools
     /// Configs and materials are created only if missing, so hand-tuning survives a rebuild.
     /// Meshes, prefabs and scenes are derived output and are always regenerated.
     /// </summary>
-    public static class PrototypeSetup
+    public static partial class PrototypeSetup
     {
         private const string ProjectRoot = "Assets/_Project";
         private const string ScenesFolder = ProjectRoot + "/Scenes";
@@ -2404,6 +2404,9 @@ namespace Horizon.EditorTools
             // anchorage. It has to be a distance along the road rather than a road of its own, because
             // what separates the two countries here is 1250 m of bridge and not a different piece of
             // tarmac — see LandRegion.StartAlong.
+            LandRegion kalkCliffs = LandRegion.Kalk(kalkgratPath, KalkgratCourse.ForestEnd, float.PositiveInfinity);
+            LandRegion kalkCoast = LandRegion.Kalk(meerengePath, 0f, MeerengeCourse.CrossingStart - 60f);
+
             LandRegion anadolu = LandRegion.Anadolu(
                 meerengePath, MeerengeCourse.CrossingStart + MeerengeCourse.StructureLength);
 
@@ -3149,6 +3152,20 @@ namespace Horizon.EditorTools
                 yalikoyFront + yalikoySeaward * 420f,
                 new Vector3(1800f, 200f, 1800f));
 
+            // What each region is known by. Placed now, so the wood leaves room for it, and built after the
+            // ground it stands on.
+            var ground = new GroundProbe(field);
+            PropPlan props = PlanRegionProps(
+                RegionWishes(materials, roadShape, motorwayShape, circuitShape,
+                    path, course, ebentalPath, ebentalCourse, stadtfeldPath, stadtfeldCourse,
+                    kalkgratPath, kalkgratCourse, meerengePath, meerengeCourse,
+                    yalikoyPath, yalikoyCourse, weissjochPath, weissjochCourse, ringPath, ringCourse,
+                    bahcePath, bahceCourse),
+                ground, towns);
+            PlanLift(weissjochPath, roadShape, weissjochCourse, ground,
+                weissjochPath.Length * 0.62f, weissjochPath.Length - 200f, props, out Vector3[] liftLine);
+            Phase(clock, "finding places for the region props");
+
             BuildTerrainTiles(worldRoot.transform, path, roadShape, course, field, terrainShape,
                 towns, materials, litRenderers, litSlotStart, litSlots, litSlotGroups,
                 new[] { seaBand, straitBand, bayBand },
@@ -3178,7 +3195,7 @@ namespace Horizon.EditorTools
                     // country would never be seen on any tile they share. Neither of these overlaps a
                     // region that exists today — the pass and the Kalkgrat had none — but they are
                     // written in the position a belt has to be in, because the next one will overlap.
-                    passWood, kalkgratWood,
+                    passWood, kalkgratWood, kalkCliffs, kalkCoast,
                     ebental, stadtfeld, weissjochring, weissjoch, anadolu, yalikoyRegion,
                     bahceRegion, bahceApproach,
                 },
@@ -3195,7 +3212,30 @@ namespace Horizon.EditorTools
 
                 // And the two roads with bends tight enough that somebody would have put a cross up at
                 // one. Both are mountain roads; a cross on a country road is a cross in a field.
-                new IRoadPath[] { path, weissjochPath });
+                new IRoadPath[] { path, weissjochPath },
+                props.Clearings);
+
+            var litLists = new LitLists
+            {
+                Renderers = litRenderers, Start = litSlotStart, Slots = litSlots, Groups = litSlotGroups,
+            };
+            Phase(clock, "terrain and vegetation tiles");
+            BuildRegionProps(worldRoot.transform, props, field, terrainShape, materials, litLists);
+            Transform propsRoot = worldRoot.transform.Find(RegionPropsRoot);
+            BuildLift(propsRoot, weissjochPath, liftLine, field, terrainShape, materials, litLists);
+            BuildSnowBanks(propsRoot, weissjochPath, roadShape, weissjochCourse, field, terrainShape, materials,
+                WeissjochCourse.SnowLineElevation);
+            BuildMotorwayFurniture(propsRoot, motorwayPath, motorwayShape, motorwayCourse, field, terrainShape,
+                materials, motorwayPath.Length - 1500f, motorwayPath.Length - 420f);
+            BuildCircuitDressing(propsRoot, "Weissjochring", ringPath, circuitShape, ringCourse, field,
+                terrainShape, materials, WeissjochringCourse.LineDistance, WeissjochringCourse.PaddockSide,
+                PropSketch.Red, PropSketch.Sky);
+            BuildCircuitDressing(propsRoot, "BahceRing", bahcePath, circuitShape, bahceCourse, field,
+                terrainShape, materials, BahceRingCourse.LineDistance, BahceRingCourse.PaddockSide,
+                PropSketch.Pink, PropSketch.Teal);
+            BuildBoats(propsRoot, materials, field, waters, frontMiddle, seaward, crossingMiddle, downTheChannel,
+                yalikoyFront, yalikoySeaward);
+            Phase(clock, "region props");
             ValidateLandmarks(field, course, path, talheim.Plan);
             MarkTownLandmarks(worldRoot.transform, talheim.Network, talheim.Plan);
             Phase(clock, "terrain, vegetation and buildings");
@@ -3665,19 +3705,19 @@ namespace Horizon.EditorTools
             RenderSettings.skybox = materials.Sky;
 
             // How high the mountains on the horizon stand from each road, and how far down their snow
-            // comes: x is the first, y the second. Everything between two roads is a blend of the two.
+            // comes: x is the first, y the second. Then the colour its evenings are. Everything between two roads is a blend of the two.
             BuildBackdrop(atmosphereObject.transform, materials,
-                (path, new Vector2(1.10f, 0.45f)),
-                (ebentalPath, new Vector2(0.78f, 0.15f)),
-                (stadtfeldPath, new Vector2(0.55f, 0f)),
-                (motorwayPath, new Vector2(0.62f, 0.10f)),
-                (coastPath, new Vector2(0.45f, 0f)),
-                (kalkgratPath, new Vector2(0.95f, 0.20f)),
-                (meerengePath, new Vector2(0.55f, 0f)),
-                (yalikoyPath, new Vector2(0.72f, 0f)),
-                (weissjochPath, new Vector2(1.25f, 1f)),
-                (ringPath, new Vector2(1.25f, 1f)),
-                (bahcePath, new Vector2(0.80f, 0.25f)));
+                (path, new Vector2(1.10f, 0.45f), new Color(1.06f, 0.90f, 1.00f)),
+                (ebentalPath, new Vector2(0.78f, 0.15f), new Color(1.16f, 1.04f, 0.62f)),
+                (stadtfeldPath, new Vector2(0.55f, 0f), new Color(1.06f, 1.02f, 0.86f)),
+                (motorwayPath, new Vector2(0.62f, 0.10f), new Color(0.98f, 0.94f, 1.12f)),
+                (coastPath, new Vector2(0.45f, 0f), new Color(1.12f, 0.84f, 0.90f)),
+                (kalkgratPath, new Vector2(0.95f, 0.20f), new Color(1.05f, 0.97f, 0.90f)),
+                (meerengePath, new Vector2(0.55f, 0f), new Color(1.02f, 0.78f, 1.14f)),
+                (yalikoyPath, new Vector2(0.72f, 0f), new Color(1.22f, 0.84f, 0.60f)),
+                (weissjochPath, new Vector2(1.25f, 1f), new Color(0.68f, 0.90f, 1.36f)),
+                (ringPath, new Vector2(1.25f, 1f), new Color(0.74f, 0.90f, 1.30f)),
+                (bahcePath, new Vector2(0.80f, 0.25f), new Color(1.14f, 0.82f, 1.04f)));
 
             // See BuildBootstrapScene for the argument. Written in both, because a scene that is loaded
             // and never made active still has to be correct — one of them being wrong is exactly the
@@ -3698,6 +3738,7 @@ namespace Horizon.EditorTools
             // The one wind. On the Atmosphere object because that is what it is, and because every other
             // thing that pushes a value at the whole world from here already lives there.
             atmosphereObject.AddComponent<WindDirector>();
+            atmosphereObject.AddComponent<RegionMood>();
 
             // The camera's answer to a crash. On the Atmosphere object rather than the camera, because
             // it is the world reacting to the car and not the camera having an opinion of its own —
@@ -3831,6 +3872,7 @@ namespace Horizon.EditorTools
             // and the simulation stays in world space so they fall straight down rather than being
             // dragged sideways with the rig.
             ParticleSystem rainParticles = BuildRain(cameraObject.transform, materials);
+            ParticleSystem snowParticles = BuildSnow(cameraObject.transform, materials);
 
             // The registry of everything that changes when it rains, swept off the finished world by the
             // materials the builders themselves assigned. Must run after every road, street, forecourt
@@ -3841,12 +3883,14 @@ namespace Horizon.EditorTools
             HorizonAssetUtility.Configure(weather, serialized =>
             {
                 serialized.FindProperty("rain").objectReferenceValue = rainParticles;
+                serialized.FindProperty("snow").objectReferenceValue = snowParticles;
                 serialized.FindProperty("surfaces").objectReferenceValue = wetSurfaces;
             });
 
             // The cover probe is deliberately left empty and found at run time, because it is on the
             // car — the same split BuildSpeedAtmosphere makes and for the same reason.
             HorizonAssetUtility.AssertReferenceAssigned(weather, "rain");
+            HorizonAssetUtility.AssertReferenceAssigned(weather, "snow");
             HorizonAssetUtility.AssertReferenceAssigned(weather, "surfaces");
 
             timeOfDay.Apply();
@@ -7576,7 +7620,7 @@ namespace Horizon.EditorTools
         /// would ask the lightmapper about geometry that is not in the world.</para>
         /// </summary>
         private static void BuildBackdrop(
-            Transform parent, PrototypeMaterials materials, params (RoadPath Road, Vector2 Range)[] ranges)
+            Transform parent, PrototypeMaterials materials, params (RoadPath Road, Vector2 Range, Color Mood)[] ranges)
         {
             if (materials.Backdrop == null)
             {
@@ -7606,12 +7650,14 @@ namespace Horizon.EditorTools
             renderer.motionVectorGenerationMode = MotionVectorGenerationMode.ForceNoMotion;
 
             var places = new List<Vector4>();
-            foreach ((RoadPath road, Vector2 range) in ranges)
+            var moods = new List<Color>();
+            foreach ((RoadPath road, Vector2 range, Color mood) in ranges)
             {
                 for (float along = 0f; along < road.Length; along += 1500f)
                 {
                     Vector3 at = road.GetPositionAtDistance(along);
                     places.Add(new Vector4(at.x, at.z, range.x, range.y));
+                    moods.Add(mood);
                 }
             }
 
@@ -7622,6 +7668,13 @@ namespace Horizon.EditorTools
                 for (int i = 0; i < places.Count; i++)
                 {
                     list.GetArrayElementAtIndex(i).vector4Value = places[i];
+                }
+
+                SerializedProperty colours = serialized.FindProperty("moods");
+                colours.arraySize = moods.Count;
+                for (int i = 0; i < moods.Count; i++)
+                {
+                    colours.GetArrayElementAtIndex(i).colorValue = moods[i];
                 }
             });
 
@@ -7741,6 +7794,57 @@ namespace Horizon.EditorTools
         /// length: a drop is a streak because it is moving, and a fixed length makes standing rain look
         /// like falling rain in a still frame — which is exactly the frame the preview tools take.</para>
         /// </summary>
+        private static ParticleSystem BuildSnow(Transform cameraTransform, PrototypeMaterials materials)
+        {
+            var snowObject = new GameObject("Snow");
+            snowObject.transform.SetParent(cameraTransform, false);
+
+            // Through the whole volume ahead rather than out of a lid over it. A flake falls a metre and a
+            // half a second: dropped from above, a moving car would have left before it came down.
+            snowObject.transform.localPosition = new Vector3(0f, 1.5f, 16f);
+
+            ParticleSystem particles = snowObject.AddComponent<ParticleSystem>();
+            ParticleSystem.MainModule main = particles.main;
+            main.duration = 1f;
+            main.loop = true;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.playOnAwake = true;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(2.4f, 3.6f);
+            main.startSpeed = 0f;
+            main.startSize = new ParticleSystem.MinMaxCurve(0.07f, 0.17f);
+            main.startColor = new Color(1f, 1f, 1f, 1f);
+            main.maxParticles = 3200;
+
+            ParticleSystem.EmissionModule emission = particles.emission;
+            emission.enabled = true;
+            emission.rateOverTime = 0f;
+
+            ParticleSystem.ShapeModule shape = particles.shape;
+            shape.enabled = true;
+            shape.shapeType = ParticleSystemShapeType.Box;
+            shape.scale = new Vector3(34f, 10f, 34f);
+
+            ParticleSystem.VelocityOverLifetimeModule velocity = particles.velocityOverLifetime;
+            velocity.enabled = true;
+            velocity.space = ParticleSystemSimulationSpace.World;
+            velocity.x = new ParticleSystem.MinMaxCurve(-0.2f, 1.3f);
+            velocity.y = new ParticleSystem.MinMaxCurve(-2.0f, -1.1f);
+            velocity.z = new ParticleSystem.MinMaxCurve(-0.4f, 0.8f);
+
+            // In and out by its size, so none of them appears.
+            ParticleSystem.SizeOverLifetimeModule size = particles.sizeOverLifetime;
+            size.enabled = true;
+            size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
+                new Keyframe(0f, 0f), new Keyframe(0.18f, 1f), new Keyframe(0.82f, 1f), new Keyframe(1f, 0f)));
+
+            var renderer = snowObject.GetComponent<ParticleSystemRenderer>();
+            renderer.renderMode = ParticleSystemRenderMode.Billboard;
+            renderer.sharedMaterial = materials.Rain;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            return particles;
+        }
+
         private static ParticleSystem BuildRain(Transform cameraTransform, PrototypeMaterials materials)
         {
             var rainObject = new GameObject("Rain");
@@ -8688,7 +8792,8 @@ namespace Horizon.EditorTools
             IRoadPath avenueRoad,
             IReadOnlyList<Vector3> forecourts,
             IReadOnlyList<IRoadPath> poleRoads,
-            IReadOnlyList<IRoadPath> waysideRoads)
+            IReadOnlyList<IRoadPath> waysideRoads,
+            IReadOnlyList<Vector3> clearings)
         {
             // One region per settlement rather than one big box round the lot: the corridor is widened
             // where a town is, and a rectangle spanning both would drag in every tile of open country
@@ -8731,7 +8836,7 @@ namespace Horizon.EditorTools
             // clear of trees or they are lay-bys with a hedge in front of them.
             var vegetationContext = new VegetationContext(
                 path, course, vegetationShape, settlements, otherRoads,
-                avenueRegion != null ? avenueRoad : null, forecourts, poleRoads, waysideRoads);
+                avenueRegion != null ? avenueRoad : null, forecourts, poleRoads, waysideRoads, clearings);
             var vegetationTotal = new VegetationStats();
             int heaviestTile = 0;
             string heaviestTileName = "none";
@@ -12334,7 +12439,9 @@ namespace Horizon.EditorTools
             PrototypeMaterials materials,
             string label)
         {
-            Mesh mesh = RetainingWallBuilder.Build(path, roadShape, field, course, out float metres);
+            // Above the snow line the bank is snow, and one wall is enough. See BuildSnowBanks.
+            float ceiling = label == "WeissjochRoad" ? WeissjochCourse.SnowLineElevation : float.PositiveInfinity;
+            Mesh mesh = RetainingWallBuilder.Build(path, roadShape, field, course, ceiling, out float metres);
             if (mesh == null)
             {
                 return;
