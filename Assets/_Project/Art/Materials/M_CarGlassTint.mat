@@ -35,5 +35,6 @@ Material:
     - _ZWrite: 0
     m_Colors:
     - _BaseColor: {r: 0.05, g: 0.07, b: 0.08, a: 0.52}
+    - _RoofColor: {r: 1, g: 1, b: 1, a: 0}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
