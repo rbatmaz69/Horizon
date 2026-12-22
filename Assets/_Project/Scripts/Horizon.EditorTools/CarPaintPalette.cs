@@ -30,11 +30,14 @@ namespace Horizon.EditorTools
     /// reference in the vehicle prefab, and eight assets for
     /// <c>HorizonAssetUtility.ReportOrphanedAssets</c> to name.</para>
     ///
-    /// <para>Eight, in two rows of four. Enough that the choice feels like a choice, few enough that
+    /// <para>Twelve in one colour and eight with a roof in another, in rows of four. Few enough that
     /// every one could be given a smoothness and a metallic of its own — which is the entire reason
     /// these are materials and not a hue slider. Deliberately warmer and more saturated than the six
     /// ambient traffic colours in <c>PrototypeSetup.PrototypeMaterials</c>: those are muted on purpose so
     /// traffic does not pull the eye, and the player's car is the one thing on screen that should.</para>
+    ///
+    /// <para><b>Append, never insert.</b> A paint is saved, and sent to other players, as its place in this
+    /// table.</para>
     /// </summary>
     internal static class CarPaintPalette
     {
@@ -53,8 +56,15 @@ namespace Horizon.EditorTools
 
             public readonly float Metallic;
 
-            public Paint(string name, string assetPath, Color colour, float smoothness, float metallic)
+            /// <summary>The roof's colour, with an alpha of nought on a car painted in one.</summary>
+            public readonly Color Roof;
+
+            public bool TwoTone => Roof.a > 0f;
+
+            public Paint(string name, string assetPath, Color colour, float smoothness, float metallic,
+                Color roof = default)
             {
+                Roof = roof;
                 Name = name;
                 AssetPath = assetPath;
                 Colour = colour;
@@ -64,7 +74,7 @@ namespace Horizon.EditorTools
         }
 
         /// <summary>
-        /// The eight paints. <b>The colours are exactly what they were; every smoothness and every
+        /// The paints. <b>The first eight colours are exactly what they were; every smoothness and every
         /// metallic came down, and the relative order between them is kept.</b>
         ///
         /// <para><b>There are no reflection probes in this project</b>, by budget, so
@@ -125,29 +135,47 @@ namespace Horizon.EditorTools
             // an actual mirror. It still reads as a silhouette at distance, which is the point of it.
             new Paint("Graphite", MaterialsFolder + "/M_CarPaint_Graphite.mat",
                 new Color(0.20f, 0.21f, 0.23f), 0.34f, 0.12f),
+
+            // Four for the gaps the first eight leave: a blue that is a colour rather than a night, a
+            // pastel, a purple and a pale metallic.
+            new Paint("Cobalt", MaterialsFolder + "/M_CarPaint_Cobalt.mat",
+                new Color(0.12f, 0.33f, 0.68f), 0.30f, 0.06f),
+
+            new Paint("Sage", MaterialsFolder + "/M_CarPaint_Sage.mat",
+                new Color(0.55f, 0.66f, 0.52f), 0.24f, 0.02f),
+
+            new Paint("Plum", MaterialsFolder + "/M_CarPaint_Plum.mat",
+                new Color(0.36f, 0.13f, 0.27f), 0.32f, 0.10f),
+
+            new Paint("Champagne", MaterialsFolder + "/M_CarPaint_Champagne.mat",
+                new Color(0.76f, 0.66f, 0.50f), 0.31f, 0.12f),
+
+            TwoTone("Ember & Chalk", "EmberChalk", new Color(0.86f, 0.36f, 0.17f), Chalk),
+            TwoTone("Ice & Chalk", "IceChalk", new Color(0.52f, 0.70f, 0.80f), Chalk),
+            TwoTone("Sage & Chalk", "SageChalk", new Color(0.55f, 0.66f, 0.52f), Chalk),
+            TwoTone("Cobalt & Chalk", "CobaltChalk", new Color(0.12f, 0.33f, 0.68f), Chalk),
+            TwoTone("Sunflower & Black", "SunflowerBlack", new Color(0.92f, 0.72f, 0.16f), Black),
+            TwoTone("Red & Black", "RedBlack", new Color(0.68f, 0.10f, 0.09f), Black),
+            TwoTone("Green & Sand", "GreenSand", new Color(0.09f, 0.24f, 0.16f), new Color(0.76f, 0.66f, 0.50f)),
+            TwoTone("Plum & Sand", "PlumSand", new Color(0.36f, 0.13f, 0.27f), new Color(0.76f, 0.66f, 0.50f)),
         };
 
-        /// <summary>Just the colours, in order, for building the swatch row.</summary>
-        internal static Color[] Colours
-        {
-            get
-            {
-                var colours = new Color[All.Length];
-                for (int i = 0; i < All.Length; i++)
-                {
-                    colours[i] = All[i].Colour;
-                }
+        private static Color Chalk => new Color(0.88f, 0.87f, 0.83f);
 
-                return colours;
-            }
-        }
+        private static Color Black => new Color(0.09f, 0.09f, 0.10f);
+
+        private static Paint TwoTone(string name, string asset, Color body, Color roof) =>
+            new Paint(name, $"{MaterialsFolder}/M_CarPaint_{asset}.mat", body, 0.28f, 0.04f, roof);
+
+        /// <summary>The names in order, for the menu, which is not editor-only and cannot read this table.</summary>
+        internal static string[] Names => System.Array.ConvertAll(All, paint => paint.Name);
 
         /// <summary>
-        /// Creates any paint asset that is missing, writes the table onto all eight, and returns them in
+        /// Creates any paint asset that is missing, writes the table onto all of them, and returns them in
         /// table order.
         ///
         /// <para>The write is the point. See the class note: without it this table is a set of numbers
-        /// that seeded eight assets once and have not been read since.</para>
+        /// that seeded some assets once and have not been read since.</para>
         /// </summary>
         internal static Material[] LoadOrCreate()
         {
@@ -183,7 +211,7 @@ namespace Horizon.EditorTools
             // Only the rows that moved, and a count either way. A material edit that silently did
             // nothing is exactly the failure this method exists to fix, so the number has to be printed
             // every build — but this runs twice per rebuild, once per PrototypeMaterials, and a table of
-            // eight arrows pointing at themselves on the second pass is a log line that means nothing.
+            // arrows pointing at themselves on the second pass is a log line that means nothing.
             UnityEngine.Debug.Log(moved == 0
                 ? $"[Horizon] {All.Length} car paints, all already at the table's values."
                 : $"[Horizon] {All.Length} car paints written, {moved} moved:{report}");
@@ -217,6 +245,7 @@ namespace Horizon.EditorTools
 
             material.SetFloat("_Coat", 0.45f + 1.4f * paint.Smoothness);
             material.SetColor(BaseColorId, paint.Colour);
+            material.SetColor("_RoofColor", paint.Roof);
             material.SetFloat(SmoothnessId, paint.Smoothness);
             material.SetFloat(MetallicId, paint.Metallic);
 

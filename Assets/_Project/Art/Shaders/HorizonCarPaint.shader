@@ -9,6 +9,8 @@ Shader "Horizon/CarPaint"
     Properties
     {
         _BaseColor("Base Colour", Color) = (1,1,1,1)
+        // Alpha is whether there is one. Which triangles are roof is in the mesh: CarModels.MarkRoof.
+        _RoofColor("Roof (alpha: two-tone)", Color) = (1,1,1,0)
         _Smoothness("Smoothness", Range(0,1)) = 0.3
         _Metallic("Metallic", Range(0,1)) = 0
         _Coat("Clear Coat", Range(0,1)) = 0.8
@@ -51,6 +53,7 @@ Shader "Horizon/CarPaint"
             {
                 float4 positionOS : POSITION;
                 float3 normalOS   : NORMAL;
+                float2 roof       : TEXCOORD0;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -61,6 +64,7 @@ Shader "Horizon/CarPaint"
                 float3 normalWS   : TEXCOORD1;
                 half3  ambient    : TEXCOORD2;
                 float  fogFactor  : TEXCOORD3;
+                half   roof       : TEXCOORD4;
                 UNITY_VERTEX_OUTPUT_STEREO
             };
 
@@ -74,13 +78,14 @@ Shader "Horizon/CarPaint"
                 output.normalWS = TransformObjectToWorldNormal(input.normalOS);
                 output.positionCS = TransformWorldToHClip(output.positionWS);
                 output.ambient = SampleSH(output.normalWS);
+                output.roof = input.roof.x * _RoofColor.a;
                 output.fogFactor = ComputeFogFactor(output.positionCS.z);
                 return output;
             }
 
             half4 Fragment(Varyings input) : SV_Target
             {
-                HorizonCarSurface surface = { _BaseColor.rgb, _Smoothness, _Metallic, _Coat };
+                HorizonCarSurface surface = { lerp(_BaseColor.rgb, _RoofColor.rgb, input.roof), _Smoothness, _Metallic, _Coat };
                 half4 lit = HorizonCarLit(surface, input.positionWS, normalize(input.normalWS), input.ambient);
 
                 // What glass reflects it does not let through, so a glancing windscreen closes up.

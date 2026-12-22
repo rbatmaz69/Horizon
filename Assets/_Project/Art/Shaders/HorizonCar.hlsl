@@ -5,6 +5,7 @@
 
 CBUFFER_START(UnityPerMaterial)
     float4 _BaseColor;
+    float4 _RoofColor;
     float _Smoothness;
     float _Metallic;
     float _Coat;

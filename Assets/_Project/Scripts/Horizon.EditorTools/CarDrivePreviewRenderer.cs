@@ -53,6 +53,82 @@ namespace Horizon.EditorTools
 
         private const int Height = 1080;
 
+        /// <summary>
+        /// Every paint on one of the cars, then every car in the first two-tone, out in the world. Paint
+        /// here is mostly what it reflects, so the studio, which has no sky, cannot be asked.
+        /// </summary>
+        [MenuItem("Tools/Horizon/Render Paint Preview", priority = 42)]
+        public static void RenderPaints()
+        {
+            Scene scene = SceneManager.GetSceneByPath(WorldScenePath);
+            bool openedHere = !scene.isLoaded;
+            if (openedHere)
+            {
+                scene = EditorSceneManager.OpenScene(WorldScenePath, OpenSceneMode.Additive);
+            }
+
+            var vehicle = Object.FindFirstObjectByType<VehicleController>(FindObjectsInactive.Include);
+            VehicleBodySet bodies = vehicle.GetComponentInChildren<VehicleBodySet>(true);
+            string directory = Directory.GetParent(Application.dataPath).FullName;
+            var cameraObject = new GameObject("PaintPreviewCamera");
+            int bodyWas = bodies.ActiveBody;
+            int paintWas = bodies.ActivePaint;
+
+            // Early afternoon: the scene is saved at dusk, when a blue car is a purple one.
+            var clock = Object.FindFirstObjectByType<Horizon.Atmosphere.TimeOfDayController>();
+            float hoursWere = clock.TimeOfDayHours;
+            clock.TimeOfDayHours = 14f;
+            clock.Apply();
+
+            try
+            {
+                Camera camera = cameraObject.AddComponent<Camera>();
+                camera.enabled = false;
+                camera.fieldOfView = 34f;
+                camera.nearClipPlane = 0.3f;
+                camera.farClipPlane = Mathf.Max(900f, Horizon.World.BackdropBuilder.MinimumFarPlane);
+
+                void Shoot(int body, int paint, Vector3 from, string name)
+                {
+                    bodies.SelectAppearance(body, paint);
+                    Transform car = vehicle.transform;
+                    Vector3 middle = car.TransformPoint(bodies.ActiveHull.center);
+                    camera.transform.position =
+                        middle + car.rotation * from.normalized * (bodies.ActiveHull.size.magnitude * 1.75f);
+                    camera.transform.LookAt(middle);
+                    PreviewCapture.Shoot(camera, 960, 540, Path.Combine(directory, $"CarPreview_{name}.png"));
+                }
+
+                CarPaintPalette.Paint[] paints = CarPaintPalette.All;
+                int two = System.Array.FindIndex(paints, paint => paint.TwoTone);
+
+                for (int i = 0; i < paints.Length; i++)
+                {
+                    string file = Path.GetFileNameWithoutExtension(paints[i].AssetPath).Replace("M_CarPaint_", "");
+                    Shoot(i % bodies.BodyCount, i, new Vector3(0.62f, 0.24f, 0.8f), $"Paint_{i:00}_{file}");
+                }
+
+                for (int i = 0; i < bodies.BodyCount; i++)
+                {
+                    Shoot(i, two, new Vector3(-0.66f, 0.34f, -0.76f), $"TwoTone_{bodies.NameOf(i)}");
+                }
+
+                Debug.Log($"[Horizon] {paints.Length} paints and {bodies.BodyCount} two-tone cars written to "
+                          + $"{directory}/CarPreview_Paint_*.png and CarPreview_TwoTone_*.png.");
+            }
+            finally
+            {
+                bodies.SelectAppearance(Mathf.Max(bodyWas, 0), Mathf.Max(paintWas, 0));
+                clock.TimeOfDayHours = hoursWere;
+                clock.Apply();
+                Object.DestroyImmediate(cameraObject);
+                if (openedHere)
+                {
+                    EditorSceneManager.CloseScene(scene, true);
+                }
+            }
+        }
+
         [MenuItem("Tools/Horizon/Render Car Drive Preview", priority = 41)]
         public static void Render()
         {

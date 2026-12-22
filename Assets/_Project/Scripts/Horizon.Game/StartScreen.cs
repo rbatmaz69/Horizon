@@ -53,6 +53,10 @@ namespace Horizon.Game
         [Tooltip("Swatches on the paint page.")]
         [SerializeField] private Image[] paintSwatches = new Image[0];
 
+        [Tooltip("What each paint is called. Written by the setup tool from CarPaintPalette, which is "
+               + "editor-only and so cannot be asked.")]
+        [SerializeField] private string[] paintNames = new string[0];
+
         [Tooltip("Row backgrounds on the place page.")]
         [SerializeField] private Image[] placeRows = new Image[0];
 
@@ -344,7 +348,7 @@ namespace Horizon.Game
             }
 
             SetText(carLabel, bodySet != null ? bodySet.NameOf(PlayerChoices.CarIn(cars)) : "—");
-            SetText(paintLabel, chosenPaint < CarPaintNames.Length ? CarPaintNames[chosenPaint] : "—");
+            SetText(paintLabel, chosenPaint < paintNames.Length ? paintNames[chosenPaint] : "—");
             SetText(placeLabel, NameOfPlace(PlayerChoices.SpawnIn(places)));
             SetText(weatherLabel, PlayerChoices.WeatherNames[(int)PlayerChoices.Weather]);
             SetText(qualityLabel, PlayerChoices.QualityNames[(int)PlayerChoices.Quality]);
@@ -387,20 +391,6 @@ namespace Horizon.Game
             float span = Mathf.Max(1f, placeRows.Length - 1f);
             placeList.verticalNormalizedPosition = 1f - Mathf.Clamp01(chosen / span);
         }
-
-        /// <summary>
-        /// The paint names, for the summary line on the front page.
-        ///
-        /// <para>Duplicated from <c>CarPaintPalette</c> rather than referenced: that class is
-        /// editor-only, because it also creates the material assets. Names, not colours — the colours
-        /// are on the swatches, which the build tool fills in from the palette itself, so there is no
-        /// second copy of anything that could be visibly wrong.</para>
-        /// </summary>
-        private static readonly string[] CarPaintNames =
-        {
-            "Ember", "Midnight", "Racing Green", "Chalk",
-            "Sunflower", "Signal Red", "Ice Blue", "Graphite",
-        };
 
         private string NameOfPlace(int index)
         {

@@ -1328,6 +1328,13 @@ the FBX where one exists and `CarMeshBuilder` where none does; traffic has model
 `CarMeshBuilder`'s, with the interior and the black trim appended after it. Paint is `Horizon/CarPaint`,
 which reflects the sky's own globals.
 
+**A two-tone paint is one material and one draw call.** `CarModels.MarkRoof` writes into the first texture
+coordinate which vertices are roof, and `_RoofColor` paints them. The roof is found by what it is joined to:
+it is the one piece of sheet metal with windows cut into it. A height would have caught a raised bonnet. The
+paints are twelve plain and eight two-tone in `CarPaintPalette`, **appended and never inserted**, because a
+save and a snapshot both hold the index. `Render Paint Preview` shows all of them by daylight; the saved
+scene is at dusk, where a blue car is purple.
+
 `fastback.py` came first and stands alone. The other nine are `kit.py` plus what makes each one itself.
 Faces and tails are built flat and bent round in plan by `Kit.finish`, last of all, because a lamp is easy
 to place on a plane.

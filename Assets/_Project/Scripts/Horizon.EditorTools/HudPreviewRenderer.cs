@@ -165,6 +165,13 @@ namespace Horizon.EditorTools
 
                 Restore();
 
+                ShowMenuPage(canvas, "PaintPanel");
+
+                Canvas.ForceUpdateCanvases();
+                MapPreviewRenderer.Shoot(camera, Width, Height, Path.Combine(directory, PaintShot), Msaa);
+
+                Restore();
+
                 CaptureAudio(canvas, camera, directory);
 
                 CaptureJourney(canvas, camera, directory);
@@ -172,7 +179,7 @@ namespace Horizon.EditorTools
                 CaptureStart(canvas, camera, directory);
 
                 Debug.Log($"[Horizon] HUD preview written to {directory}: {DrivingShot}, {MapShot}, "
-                          + $"{FadeShot}, {MultiplayerShot}, {RoomShot}, {PhotoShot}, {GarageShot}, "
+                          + $"{FadeShot}, {MultiplayerShot}, {RoomShot}, {PhotoShot}, {GarageShot}, {PaintShot}, "
                           + $"{AudioShot}, "
                           + $"{JourneyShot} and {StartShot}");
             }
@@ -239,6 +246,9 @@ namespace Horizon.EditorTools
         /// the wrong row height shows two and a half cars, which is a fault no count can report.</para>
         /// </summary>
         private const string GarageShot = "HudPreview_Garage.png";
+
+        /// <summary>The paint page: whether a two-tone swatch says which of its colours is the roof.</summary>
+        private const string PaintShot = "HudPreview_Paint.png";
 
         /// <summary>
         /// The sound page.

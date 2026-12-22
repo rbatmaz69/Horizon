@@ -171,6 +171,15 @@ namespace Horizon.EditorTools
                 // simply refuses the type and writes null, so every swatch loses its selection tick and
                 // nothing anywhere says so. The other four arrays below are Image[] for the same reason.
                 HorizonAssetUtility.SetObjectArray(serialized, "paintSwatches", paint.Backgrounds);
+
+                string[] paintNames = CarPaintPalette.Names;
+                SerializedProperty names = serialized.FindProperty("paintNames");
+                names.arraySize = paintNames.Length;
+                for (int i = 0; i < paintNames.Length; i++)
+                {
+                    names.GetArrayElementAtIndex(i).stringValue = paintNames[i];
+                }
+
                 HorizonAssetUtility.SetObjectArray(serialized, "placeRows", place.Backgrounds);
                 serialized.FindProperty("placeList").objectReferenceValue = place.List;
                 HorizonAssetUtility.SetObjectArray(serialized, "weatherRows", conditions.WeatherBackgrounds);
@@ -1478,7 +1487,7 @@ namespace Horizon.EditorTools
         }
 
         /// <summary>
-        /// Eight colours in two rows of four.
+        /// The colours in rows of four, the two-tone ones last.
         ///
         /// <para>The colours come from <see cref="CarPaintPalette"/> — the same table the material assets
         /// are created from, so a swatch cannot show a colour the car will not be.</para>
@@ -1490,7 +1499,7 @@ namespace Horizon.EditorTools
 
             TouchUiSetup.MenuLabel(page.Panel, "PAINT", 44, 60f);
 
-            Color[] colours = CarPaintPalette.Colours;
+            CarPaintPalette.Paint[] colours = CarPaintPalette.All;
             page.Swatches = new Button[colours.Length];
             page.Backgrounds = new Image[colours.Length];
 
@@ -2254,10 +2263,10 @@ namespace Horizon.EditorTools
         /// <para>Each swatch carries its own colour, so it cannot be tinted to show that it is selected —
         /// that would repaint it. It gets an outline child instead, inactive until chosen, which
         /// <c>StartScreen.RefreshAll</c> switches. That child being at index 0 is the contract between
-        /// the two, and the reason nothing else is parented here.</para>
+        /// the two, so a two-tone paint's roof is parented after it.</para>
         /// </summary>
         private static Button[] SwatchRow(
-            RectTransform parent, Sprite box, Color[] colours, int start, int count)
+            RectTransform parent, Sprite box, CarPaintPalette.Paint[] colours, int start, int count)
         {
             const float height = 110f;
 
@@ -2279,20 +2288,29 @@ namespace Horizon.EditorTools
 
             for (int i = 0; i < count; i++)
             {
-                Color colour = colours[start + i];
+                CarPaintPalette.Paint paint = colours[start + i];
+                Color colour = paint.Colour;
 
                 RectTransform swatch = TouchUiSetup.Panel(row, $"Paint{start + i}", box,
                     new Color(colour.r, colour.g, colour.b, 1f),
                     new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
                     new Vector2(150f, height), Vector2.zero);
 
-                // Child 0, and nothing else may be parented here — see the note above.
+                // Child 0, whatever else is parented here — see the note above.
                 RectTransform tick = TouchUiSetup.Panel(swatch, "Selected", box, TouchUiSetup.GlyphTint,
                     new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
                     new Vector2(70f, 8f), new Vector2(0f, 14f));
 
                 tick.GetComponent<Image>().raycastTarget = false;
                 tick.gameObject.SetActive(false);
+
+                if (paint.TwoTone)
+                {
+                    RectTransform roof = TouchUiSetup.Panel(swatch, "Roof", box, paint.Roof,
+                        new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                        new Vector2(130f, 40f), new Vector2(0f, -32f));
+                    roof.GetComponent<Image>().raycastTarget = false;
+                }
 
                 buttons[i] = swatch.gameObject.AddComponent<Button>();
                 buttons[i].targetGraphic = swatch.GetComponent<Image>();

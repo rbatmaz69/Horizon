@@ -48,7 +48,132 @@ namespace Horizon.EditorTools
 
             Mesh mesh = Convert(PathOf(profile), "Body", meshName, ModelSubmeshCount);
             CheckFit(profile, mesh);
+            MarkRoof(profile, mesh);
             return mesh;
+        }
+
+        /// <summary>
+        /// Says which vertices are roof, in the first texture coordinate, for a two-tone paint to read.
+        ///
+        /// <para>The roof is the one piece of sheet metal with windows cut into it: every script builds the
+        /// greenhouse as a shell of its own and stands it on the body. So it is found by what it is joined
+        /// to and never by a height, which a bonnet that rises above the window line would have failed.</para>
+        /// </summary>
+        private static void MarkRoof(in CarMeshBuilder.CarProfile profile, Mesh mesh)
+        {
+            Vector3[] vertices = mesh.vertices;
+            var parent = new int[vertices.Length];
+            var first = new Dictionary<Vector3Int, int>(vertices.Length);
+
+            int Root(int i)
+            {
+                while (parent[i] != i)
+                {
+                    i = parent[i] = parent[parent[i]];
+                }
+
+                return i;
+            }
+
+            // Hard edges split a vertex, so pieces are joined by where their corners are, to a tenth of a millimetre.
+            for (int i = 0; i < vertices.Length; i++)
+            {
+                parent[i] = i;
+                Vector3Int at = Vector3Int.RoundToInt(vertices[i] * 10000f);
+                if (first.TryGetValue(at, out int same))
+                {
+                    parent[i] = same;
+                }
+                else
+                {
+                    first[at] = i;
+                }
+            }
+
+            int[] all = mesh.triangles;
+            for (int i = 0; i < all.Length; i += 3)
+            {
+                parent[Root(all[i + 1])] = Root(all[i]);
+                parent[Root(all[i + 2])] = Root(all[i]);
+            }
+
+            var glazed = new HashSet<int>();
+            foreach (int i in mesh.GetTriangles(CarMeshBuilder.GlassSubmesh))
+            {
+                glazed.Add(Root(i));
+            }
+
+            var roof = new Vector2[vertices.Length];
+            float low = float.MaxValue, high = float.MinValue, area = 0f, whole = 0f;
+            int[] paint = mesh.GetTriangles(CarMeshBuilder.BodySubmesh);
+
+            // And what is built onto it: the post between two rear windows, the lip over a tailgate. Paint of
+            // its own that stands wholly inside the shell's own box. A mirror and a boot wing do not.
+            var pieces = new Dictionary<int, Bounds>();
+            foreach (int i in paint)
+            {
+                int root = Root(i);
+                Bounds box = pieces.TryGetValue(root, out Bounds so) ? so : new Bounds(vertices[i], Vector3.zero);
+                box.Encapsulate(vertices[i]);
+                pieces[root] = box;
+            }
+
+            var shells = new List<Bounds>();
+            foreach (KeyValuePair<int, Bounds> piece in pieces)
+            {
+                if (glazed.Contains(piece.Key))
+                {
+                    shells.Add(piece.Value);
+                }
+            }
+
+            foreach (KeyValuePair<int, Bounds> piece in pieces)
+            {
+                foreach (Bounds shell in shells)
+                {
+                    Vector3 from = shell.min + new Vector3(0f, 0.05f, -0.15f);
+                    Vector3 to = shell.max + new Vector3(0f, 0.03f, 0.15f);
+                    if (Vector3.Max(from, piece.Value.min) == piece.Value.min
+                        && Vector3.Min(to, piece.Value.max) == piece.Value.max)
+                    {
+                        glazed.Add(piece.Key);
+                    }
+                }
+            }
+
+            for (int i = 0; i < paint.Length; i += 3)
+            {
+                float triangle = Vector3.Cross(vertices[paint[i + 1]] - vertices[paint[i]],
+                    vertices[paint[i + 2]] - vertices[paint[i]]).magnitude * 0.5f;
+                whole += triangle;
+
+                if (!glazed.Contains(Root(paint[i])))
+                {
+                    continue;
+                }
+
+                for (int k = 0; k < 3; k++)
+                {
+                    roof[paint[i + k]] = Vector2.right;
+                    low = Mathf.Min(low, vertices[paint[i + k]].y);
+                    high = Mathf.Max(high, vertices[paint[i + k]].y);
+                }
+
+                area += triangle;
+            }
+
+            mesh.uv = roof;
+
+            // Too much is the whole car taken for a roof, none is a two-tone paint that is one tone.
+            string line = $"[Horizon] {profile.Name}'s roof: {area:0.0} of {whole:0.0} m² of paint, from {low:0.00} to {high:0.00} m.";
+            if (area > 0.1f * whole && area < 0.6f * whole && low > profile.Stations[0].SillY + 0.25f && high > mesh.bounds.max.y - 0.35f)
+            {
+                Debug.Log(line);
+            }
+            else
+            {
+                Debug.LogError(line + " That is not a roof, so its two-tone paints will look wrong.");
+            }
         }
 
         internal static Mesh Wheel(in CarMeshBuilder.CarProfile profile, string meshName)

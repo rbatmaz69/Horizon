@@ -14,6 +14,7 @@ Shader "Horizon/Traffic"
         _Coat("Clear Coat", Range(0,1)) = 0.7
 
         // Unused here, and declared because the material block is shared with Horizon/CarPaint.
+        [HideInInspector] _RoofColor("Roof", Color) = (1,1,1,0)
         [HideInInspector] _SrcBlend("Source Blend", Float) = 1
         [HideInInspector] _DstBlend("Destination Blend", Float) = 0
         [HideInInspector] _ZWrite("Depth Write", Float) = 1

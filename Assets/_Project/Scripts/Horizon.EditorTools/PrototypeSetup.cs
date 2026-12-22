@@ -310,7 +310,7 @@ namespace Horizon.EditorTools
             public readonly Material Water;
 
             /// <summary>
-            /// The eight paints the player picks between, in <see cref="CarPaintPalette"/> order. Slot 0
+            /// The paints the player picks between, in <see cref="CarPaintPalette"/> order. Slot 0
             /// is <see cref="CarBody"/> — the same asset, not a copy, so the default car is unchanged.
             /// </summary>
             public readonly Material[] CarPaints;
