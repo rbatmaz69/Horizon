@@ -56,6 +56,26 @@ float4 HorizonNearSwap(float4 positionCS, float3 positionWS, float2 toTrunk, flo
     return inside ? float4(2.0, 2.0, 2.0, 1.0) : positionCS;
 }
 
+// --- Morning mist.
+//
+// rgb = its colour, a = how thick, nought for most of the day. It lies on whatever is lower than the eye,
+// thicker the further off, so fields fill and treetops and hillsides stand out of it. Measured from the eye
+// and not from a height, because the valleys of this world are at eight hundred metres and at none.
+float4 _HorizonMist;
+
+half3 HorizonMist(half3 colour, float3 positionWS)
+{
+    if (_HorizonMist.a <= 0.0)
+    {
+        return colour;
+    }
+
+    float3 away = positionWS - _WorldSpaceCameraPos;
+    float low = saturate((3.0 - away.y) / 7.5);
+    float amount = low * (1.0 - exp(-length(away.xz) * _HorizonMist.a));
+    return lerp(colour, _HorizonMist.rgb, min(amount, 0.86));
+}
+
 // --- The sky, as something to reflect.
 //
 // There are no reflection probes in this world, and the one environment cubemap is rebuilt on a throttle.

@@ -44,6 +44,32 @@ namespace Horizon.World
         [SerializeField, Tooltip("x and z of a place, how high the ranges stand there, how low their snow comes.")]
         private Vector4[] places = new Vector4[0];
 
+        [SerializeField, Tooltip("What a low sun's light is multiplied by at each of those places.")]
+        private Color[] moods = new Color[0];
+
+        /// <summary>The colour of the evening at a point, blended over the places as the ranges are.</summary>
+        public Color MoodAt(Vector3 viewer)
+        {
+            Color sum = Color.clear;
+            float total = 0f;
+            for (int i = 0; i < places.Length && i < moods.Length; i++)
+            {
+                float near = Nearness(places[i], viewer);
+                sum += moods[i] * near;
+                total += near;
+            }
+
+            return total > 0f ? sum / total : Color.white;
+        }
+
+        private static float Nearness(Vector4 place, Vector3 viewer)
+        {
+            float dx = place.x - viewer.x;
+            float dz = place.y - viewer.z;
+            float near = 1f / (dx * dx + dz * dz + PlaceReach * PlaceReach);
+            return near * near * near * 1e18f;
+        }
+
         private static readonly int RangeId = Shader.PropertyToID("_HorizonBackdropRange");
 
         /// <summary>Metres within which one place speaks for the horizon on its own.</summary>
@@ -60,10 +86,7 @@ namespace Horizon.World
 
             for (int i = 0; i < places.Length; i++)
             {
-                float dx = places[i].x - viewer.x;
-                float dz = places[i].y - viewer.z;
-                float near = 1f / (dx * dx + dz * dz + PlaceReach * PlaceReach);
-                near *= near * near;
+                float near = Nearness(places[i], viewer);
                 sum.x += places[i].z * near;
                 sum.y += places[i].w * near;
                 total += near;

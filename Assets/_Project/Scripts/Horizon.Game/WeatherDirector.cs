@@ -47,6 +47,15 @@ namespace Horizon.Game
                + "by the setup tool and parented to the camera.")]
         [SerializeField] private ParticleSystem rain;
 
+        [Tooltip("The falling snow. Takes over from the rain on high ground.")]
+        [SerializeField] private ParticleSystem snow;
+
+        [Tooltip("Flakes per second at the heaviest snow.")]
+        [SerializeField] private float maxFlakesPerSecond = 1000f;
+
+        [Tooltip("Between these heights rain turns into snow, metres.")]
+        [SerializeField] private Vector2 snowLine = new Vector2(530f, 620f);
+
         [Tooltip("The road materials. Found at run time if left empty.")]
         [SerializeField] private WetSurfaces surfaces;
 
@@ -101,6 +110,23 @@ namespace Horizon.Game
         /// </summary>
         public float MaxDropsPerSecond => maxDropsPerSecond;
 
+        /// <summary>See <see cref="MaxDropsPerSecond"/>.</summary>
+        public float MaxFlakesPerSecond => maxFlakesPerSecond;
+
+        /// <summary>How much of what falls at a height is snow. Public for the same caller.</summary>
+        public float SnowShare(float height) =>
+            Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(snowLine.x, snowLine.y, height));
+
+        private static readonly int RainbowId = Shader.PropertyToID("_HorizonRainbow");
+
+        /// <summary>How long a rainbow stands after the rain, and how much of that it takes to go, seconds.</summary>
+        private const float RainbowLife = 110f;
+        private const float RainbowFade = 45f;
+
+        private float snowing;
+        private float rainbowLeft;
+        private bool soaked;
+
         /// <summary>
         /// Scales the drop count. Written by <see cref="QualityDirector"/>; 0 turns the visible rain off
         /// and leaves the sky, the sound and the grip exactly as they were.
@@ -132,6 +158,14 @@ namespace Horizon.Game
             // rain, and watching it fade up from nothing over the opening seconds would read as the
             // weather having been switched on by the menu closing.
             Rain01 = TargetRain();
+            snowing = PlayerChoices.SnowFor(PlayerChoices.Weather);
+            if (snow != null)
+            {
+                ParticleSystem.EmissionModule flakes = snow.emission;
+                flakes.rateOverTime = 0f;
+            }
+
+            Shader.SetGlobalFloat(RainbowId, 0f);
             Push();
         }
 
@@ -140,13 +174,35 @@ namespace Horizon.Game
             FindTheCar();
 
             Rain01 = Mathf.MoveTowards(Rain01, TargetRain(), RainResponse * Time.deltaTime);
+            snowing = Mathf.MoveTowards(snowing, PlayerChoices.SnowFor(PlayerChoices.Weather), Time.deltaTime);
+            UpdateRainbow();
             Push();
+        }
+
+        private void UpdateRainbow()
+        {
+            if (Rain01 > 0.9f)
+            {
+                soaked = true;
+                rainbowLeft = 0f;
+            }
+            else if (soaked && Rain01 < 0.3f)
+            {
+                soaked = false;
+                rainbowLeft = RainbowLife;
+            }
+
+            rainbowLeft = Mathf.Max(0f, rainbowLeft - Time.deltaTime);
+            float arriving = Mathf.Clamp01((RainbowLife - rainbowLeft) / 4f);
+            Shader.SetGlobalFloat(RainbowId, arriving * Mathf.Clamp01(rainbowLeft / RainbowFade));
         }
 
         private static float TargetRain() => PlayerChoices.RainFor(PlayerChoices.Weather);
 
         private void Push()
         {
+            float cold = rain != null ? SnowShare(rain.transform.position.y) : 0f;
+
             if (hasEmission)
             {
                 // <b>Under a roof it stops raining, and this is a bug that had to be reasoned about
@@ -161,7 +217,13 @@ namespace Horizon.Game
                 float open = cover != null ? 1f - cover.CoverAmount : 1f;
 
                 emission.rateOverTime =
-                    maxDropsPerSecond * Rain01 * Mathf.Clamp01(DropScale) * open;
+                    maxDropsPerSecond * Rain01 * Mathf.Clamp01(DropScale) * open * (1f - cold);
+
+                if (snow != null)
+                {
+                    ParticleSystem.EmissionModule flakes = snow.emission;
+                    flakes.rateOverTime = maxFlakesPerSecond * snowing * cold * Mathf.Clamp01(DropScale) * open;
+                }
             }
 
             if (surfaces != null)
@@ -176,7 +238,8 @@ namespace Horizon.Game
 
             if (rainAudio != null)
             {
-                rainAudio.Level = Rain01;
+                // Snow is quiet.
+                rainAudio.Level = Rain01 * (1f - 0.9f * cold);
             }
 
             // The sky is deliberately *not* pushed from here. StartScreen.ApplyConditions and

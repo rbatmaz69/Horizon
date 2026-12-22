@@ -60,6 +60,12 @@ namespace Horizon.Atmosphere
                + "is warm and inviting, and this is the one place allowed to argue with it.")]
         [Range(0f, 0.5f)] public float SpeedFogDarkening = 0.1f;
 
+        /// <summary>
+        /// What the light of a low sun is multiplied by where the viewer is: gold over the Ebental, rose over
+        /// the strait, blue on the Weissjoch. White by day whatever is in it. Written by RegionMood.
+        /// </summary>
+        public Color Mood { get; set; } = Color.white;
+
         [Header("Quality")]
         [Tooltip("Let the sun cast shadows at all.\n\n"
                + "The single biggest GPU saving available without touching the render pipeline asset, "
@@ -215,7 +221,19 @@ namespace Horizon.Atmosphere
                 sun.enabled = sun.intensity > 0.001f;
             }
 
-            Color ambient = profile.AmbientColor.Evaluate(t) * sunDim;
+            // The colour of the hour belongs to the place only while the sun is low.
+            // SunElevation runs on past ninety over the top of the day, so a sunset is at a hundred and eighty.
+            float elevation = 90f - Mathf.Abs(TimeOfDayProfile.SunElevation(TimeOfDayHours) - 90f);
+            float lowSun = Mathf.Clamp01(1f - Mathf.Abs(elevation - 3f) / 17f) * (1f - Overcast);
+            Color mood = Color.Lerp(Color.white, Mood, Mathf.SmoothStep(0f, 0.7f, lowSun));
+            if (sun != null)
+            {
+                sun.color *= mood;
+            }
+
+            // Cloud takes the sun away and gives most of it back as light from everywhere. Dimmed as far as the
+            // sun, every side turned from it was black on an overcast afternoon.
+            Color ambient = profile.AmbientColor.Evaluate(t) * Mathf.Lerp(1f, sunDim, 0.35f);
             ambient = Color.Lerp(ambient, profile.NightAmbientFloor, Mathf.Max(0f, 1f - ambient.grayscale * 4f));
 
             // The ambient is pushed at the end of this method rather than here, because the sky band
@@ -231,7 +249,7 @@ namespace Horizon.Atmosphere
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
 
-            Color fogColor = profile.FogColor.Evaluate(t);
+            Color fogColor = profile.FogColor.Evaluate(t) * mood;
 
             // Bad weather takes the colour out of the air as well as the light out of the sun, which is
             // what this class's own remarks have always promised and what it had never actually done.
@@ -257,7 +275,8 @@ namespace Horizon.Atmosphere
             // world that dims a little every time the throttle goes down is a brightness change tied to
             // the accelerator.
             ApplyAmbient(ambient, fogColor);
-            PushSky(t, fogColor, ambient);
+            PushSky(t, fogColor, ambient, mood);
+            PushMist(fogColor);
             RefreshEnvironment();
         }
 
@@ -441,7 +460,7 @@ namespace Horizon.Atmosphere
         /// a scene load or a shader recompile all drop global vectors and none of them raises anything
         /// to hook. That is <c>WindDirector.Push</c>'s own written reason, unchanged.</para>
         /// </summary>
-        private void PushSky(float t, Color horizon, Color ambient)
+        private void PushSky(float t, Color horizon, Color ambient, Color mood)
         {
             // One guarded assignment, kept rather than dropped. RenderSettings belongs to the *active*
             // scene, and GameBootstrap loads the world additively without ever calling SetActiveScene —
@@ -458,7 +477,7 @@ namespace Horizon.Atmosphere
                 return;
             }
 
-            Color zenith = profile.SkyZenith.Evaluate(t);
+            Color zenith = profile.SkyZenith.Evaluate(t) * mood;
 
             // Weather flattens the dome towards its own horizon. At full overcast there is no gradient
             // left at all, which is what an overcast sky actually is — and what the grey texture this
@@ -517,6 +536,22 @@ namespace Horizon.Atmosphere
             Shader.SetGlobalFloat(OvercastId, Mathf.Clamp01(Overcast));
 
             PushBackdrop(horizon, zenith, lit);
+        }
+
+        private static readonly int MistId = Shader.PropertyToID("_HorizonMist");
+
+        /// <summary>
+        /// Mist on low ground from first light until the sun has burnt it off. The air's own colour and a
+        /// little brighter, so where it is thick it goes over into the fog behind it without an edge.
+        /// </summary>
+        private void PushMist(Color air)
+        {
+            float hour = Mathf.Repeat(TimeOfDayHours, 24f);
+            float thick = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(4.6f, 6.0f, hour))
+                          * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(7.8f, 9.8f, hour)));
+            Vector4 mist = (Vector4)air.linear * 1.12f;
+            mist.w = thick * 0.014f * (1f - 0.5f * Mathf.Clamp01(Overcast));
+            Shader.SetGlobalVector(MistId, mist);
         }
 
         /// <summary>

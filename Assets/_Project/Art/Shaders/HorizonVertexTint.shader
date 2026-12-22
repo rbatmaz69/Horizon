@@ -145,7 +145,7 @@ Shader "Horizon/VertexTintLit"
                     colour.rgb += surface.albedo * sun.color
                                 * (through * through * back * lerp(0.35h, 1.0h, sun.shadowAttenuation) * 0.55h * leaf);
                 }
-                colour.rgb = MixFog(colour.rgb, input.fogFactor);
+                colour.rgb = MixFog(HorizonMist(colour.rgb, input.positionWS), input.fogFactor);
 
                 return colour;
             }

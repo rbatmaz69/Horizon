@@ -463,6 +463,21 @@ namespace Horizon.Game
         /// </summary>
         public static float RainFor(WeatherPreset preset) => preset == WeatherPreset.Rain ? 1f : 0f;
 
+        /// <summary>
+        /// How hard it snows where it is cold enough to. A few flakes even under a clear sky: that is what
+        /// says, on the mountain, that this is the winter part of the world.
+        /// </summary>
+        public static float SnowFor(WeatherPreset preset)
+        {
+            switch (preset)
+            {
+                case WeatherPreset.Rain: return 1f;
+                case WeatherPreset.Overcast: return 0.6f;
+                case WeatherPreset.Hazy: return 0.32f;
+                default: return 0.14f;
+            }
+        }
+
         /// <summary>What the weather buttons say. Index matches <see cref="WeatherPreset"/>.</summary>
         public static readonly string[] WeatherNames = { "Clear", "Hazy", "Overcast", "Rain" };
 

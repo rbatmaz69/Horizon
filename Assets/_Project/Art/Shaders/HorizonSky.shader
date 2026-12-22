@@ -86,6 +86,9 @@ Shader "Horizon/Sky"
             // thing in the frame the air is not in front of. That is the whole reason it matters.
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
+            // How much of a rainbow there is. Written by WeatherDirector.
+            float _HorizonRainbow;
+
             CBUFFER_START(UnityPerMaterial)
                 float4 _CloudTex_ST;
                 float _CloudScale;
@@ -266,6 +269,21 @@ Shader "Horizon/Sky"
                 // is left of the sky. Unlifted, a wet afternoon has holes of white in a black ceiling.
                 cloud = lerp(cloud, _HorizonSkyHorizon.rgb * lerp(0.66h, 0.92h, tone), _HorizonOvercast * 0.85h);
                 half3 colour = lerp(sky, cloud, alpha);
+
+                // --- A rainbow, for a while after rain. Forty-two degrees round the point opposite the
+                // sun, so it stands high in the evening and there is none at noon, and its colours the other
+                // way round in a fainter one outside it.
+                if (_HorizonRainbow > 0.001)
+                {
+                    float angle = degrees(acos(clamp(dot(direction, -_HorizonSun.xyz), -1.0, 1.0)));
+                    float inner = (42.6 - angle) / 2.6;
+                    float outer = (angle - 50.2) / 3.4;
+                    float3 bow = exp(-pow((inner - float3(0.18, 0.48, 0.80)) / 0.21, 2.0))
+                               + exp(-pow((outer - float3(0.18, 0.48, 0.80)) / 0.21, 2.0)) * 0.3;
+                    float within = smoothstep(42.0, 36.0, angle) * 0.05;
+                    colour += (bow * float3(0.26, 0.20, 0.24) + within) * _HorizonRainbow
+                            * smoothstep(-0.02, 0.06, _HorizonSun.y) * smoothstep(-0.01, 0.05, direction.y);
+                }
 
                 // --- The disc. The only additive term in this shader, and therefore the only thing in
                 // the sky that can reach the bloom threshold — which is the whole design: the sun

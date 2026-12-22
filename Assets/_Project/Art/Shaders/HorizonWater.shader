@@ -112,7 +112,7 @@ Shader "Horizon/Water"
                 foam = max(foam, smoothstep(0.22, 0.05, depth + (quick.r - 0.5h) * 0.3));
                 colour = lerp(colour, half3(0.86h, 0.89h, 0.88h) * lit, foam * _Foam);
 
-                return half4(MixFog(colour, input.depthFog.y), 1.0h);
+                return half4(MixFog(HorizonMist(colour, at), input.depthFog.y), 1.0h);
             }
             ENDHLSL
         }

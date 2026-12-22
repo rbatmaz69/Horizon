@@ -128,7 +128,7 @@ Shader "Horizon/Plant"
                     * (through * through * back * lerp(0.35h, 1.0h, sun.shadowAttenuation) * 0.55h
                        * input.albedo.a * step(0.5h, input.albedo.a));
 
-                colour.rgb = MixFog(colour.rgb, input.fogFactor);
+                colour.rgb = MixFog(HorizonMist(colour.rgb, input.positionWS), input.fogFactor);
                 return colour;
             }
             ENDHLSL

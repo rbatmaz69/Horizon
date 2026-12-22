@@ -256,7 +256,7 @@ Shader "Horizon/Ground"
                                / (roughness * roughness + 1.0h);
                 colour.rgb += reflected * (HorizonReflectedSky(reflect(-lighting.viewDirectionWS, normal))
                                          - _GlossyEnvironmentColor.rgb);
-                colour.rgb = MixFog(colour.rgb, input.fogFactor);
+                colour.rgb = MixFog(HorizonMist(colour.rgb, at), input.fogFactor);
                 return colour;
             }
             ENDHLSL
