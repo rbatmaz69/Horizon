@@ -56,6 +56,9 @@ namespace Horizon.Input
         /// <summary>Whether the handbrake button is held.</summary>
         public static bool Handbrake { get; set; }
 
+        /// <summary>Held to look behind. Read by the camera and by nothing in the car.</summary>
+        public static bool LookBack { get; set; }
+
         /// <summary>
         /// Clears everything.
         ///
@@ -73,6 +76,7 @@ namespace Horizon.Input
             Throttle = 0f;
             Brake = 0f;
             Handbrake = false;
+            LookBack = false;
         }
     }
 }

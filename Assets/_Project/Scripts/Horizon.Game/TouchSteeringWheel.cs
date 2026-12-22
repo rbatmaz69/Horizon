@@ -32,9 +32,13 @@ namespace Horizon.Game
         /// </summary>
         private const float TightestLock = 45f;
 
-        [Tooltip("Degrees per second the wheel returns to centre once released. A wheel that snaps "
-               + "back instantly is a switch; one that never returns leaves the car turning.")]
-        [SerializeField] private float returnRate = 420f;
+        [Tooltip("How fast the wheel comes home once released, in locks per second: a share that falls away "
+               + "as it nears the middle and a floor under it. In locks and not degrees, because the lock "
+               + "follows the sensitivity, and at a fixed 420 degrees a second a sharp setting snapped "
+               + "straight while a gentle one wandered back.")]
+        [SerializeField] private float returnShare = 7f;
+
+        [SerializeField] private float returnFloor = 1.1f;
 
         [SerializeField] private RectTransform wheel;
 
@@ -145,7 +149,8 @@ namespace Horizon.Game
 
             // Unscaled: the wheel has to keep centring while the pause menu holds the time scale at
             // zero, or it is still turned when the game resumes.
-            angle = Mathf.MoveTowards(angle, 0f, returnRate * Time.unscaledDeltaTime);
+            float home = returnShare * Mathf.Abs(angle) + returnFloor * LockDegrees;
+            angle = Mathf.MoveTowards(angle, 0f, home * Time.unscaledDeltaTime);
             Publish();
         }
 

@@ -143,7 +143,7 @@ namespace Horizon.Input
             Gamepad gamepad = Gamepad.current;
             if (gamepad != null)
             {
-                float stick = gamepad.leftStick.x.ReadValue();
+                float stick = SteerCurve.Stick(gamepad.leftStick.x.ReadValue());
                 if (Mathf.Abs(stick) > Mathf.Abs(ramped))
                 {
                     ramped = stick;
@@ -271,7 +271,7 @@ namespace Horizon.Input
         {
             if (wheel)
             {
-                Steer = Mathf.Clamp(TouchControlState.Steer, -1f, 1f);
+                Steer = SteerCurve.Wheel(TouchControlState.Steer);
                 return;
             }
 

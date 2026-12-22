@@ -111,7 +111,7 @@ namespace Horizon.Input
             steer.Sample(deltaTime);
             pedals.Sample(deltaTime);
 
-            float rawSteer = Mathf.Abs(steer.Steer) <= steerDeadzone ? 0f : steer.Steer;
+            float rawSteer = SteerCurve.Deadzone(steer.Steer, steerDeadzone);
             Steer = Mathf.SmoothDamp(Steer, rawSteer, ref steerVelocity, steerSmoothTime, Mathf.Infinity, deltaTime);
             Throttle = Mathf.MoveTowards(Throttle, pedals.Throttle, pedalRate * deltaTime);
             Brake = Mathf.MoveTowards(Brake, pedals.Brake, pedalRate * deltaTime);

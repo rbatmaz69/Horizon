@@ -29,6 +29,7 @@ namespace Horizon.Game
             Throttle,
             Brake,
             Handbrake,
+            LookBack,
         }
 
         [SerializeField] private Action action;
@@ -84,6 +85,9 @@ namespace Horizon.Game
                     break;
                 case Action.Handbrake:
                     TouchControlState.Handbrake = value;
+                    break;
+                case Action.LookBack:
+                    TouchControlState.LookBack = value;
                     break;
             }
 

@@ -154,7 +154,7 @@ namespace Horizon.Input
             else
             {
                 float scaled = (magnitude - Deadzone) / (1f - Deadzone);
-                Steer = Mathf.Clamp01(scaled) * Mathf.Sign(offset);
+                Steer = SteerCurve.Tilt(Mathf.Clamp01(scaled) * Mathf.Sign(offset));
             }
 
         }
