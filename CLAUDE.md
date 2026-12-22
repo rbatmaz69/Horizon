@@ -1327,6 +1327,40 @@ in the world. It stays low behind a bake, whose board starts at a metre. Coordin
 across it is seen from behind, and one-sided it was trees and boulders hanging in the air. Rays with
 `queriesHitBackfaces` settled it; the first explanation written here was a guess and wrong.
 
+## What a region is known by
+
+`PrototypeSetup.RegionWishes` says what belongs along which stretch of road; `TryPlaceProp` finds the spot, by
+measuring the ground every eleven metres along and five across. Nothing is given a coordinate, so a retuned
+road keeps its farms. **Places are found before the terrain is built and the things are built after it**: the
+wood has to leave room, and a farm has to know the finished ground. `PropPlan.Clearings` is what connects them.
+
+A wish that finds nowhere is named in a warning. Read it: a region without its trait builds like one with it.
+
+**`GroundProbe` is there because the search took most of ten minutes.** `MountainField.HeightAt` walks every road
+sample in reach, and a search asks after the same ground hundreds of times.
+
+Everything is drawn by `RegionPropMeshes` with forward towards the road, folded into one mesh and one draw call
+per group, and stands on `PropSketch.Solids`, boxes, rather than on a mesh collider.
+
+- Snow banks replace the retaining walls above `WeissjochCourse.SnowLineElevation`, and stay low behind a bend
+  board for the walls' reason.
+- The chairlift's line is searched too. A rope wants five metres over open ground and eight and a half over a road.
+- Boats go round an oval that `BuildBoat` shrinks until all of it is over two metres of water.
+
+`Tools > Horizon > Render Region Preview` takes two of each kind, from an eye the build left on the road.
+
+## The air over a region
+
+- **Evenings** have a colour per road: `Backdrop.moods`, blended by the ranges' own distances, and carried to
+  `TimeOfDayController.Mood` by `RegionMood`. It counts only while the sun is low.
+- **Mist** is `_HorizonMist`, in `HorizonCommon.hlsl`, from about five until ten. It is measured from the eye's
+  height and not from sea level, because the valleys here are at eight hundred metres and at none.
+- **Snow** takes over from rain between 530 and 620 m, in `WeatherDirector`, a few flakes of it under any sky.
+- **A rainbow** stands for two minutes after rain, opposite the sun, so there is none at noon.
+
+**Overcast ambient was dimmed as far as the sun.** On an overcast afternoon every side turned from the light came
+out nearly black. It was first taken for a snow bank wound inside out; printing the ambient probe said otherwise.
+
 ## Shade that is baked
 
 `VegetationMeshBuffer.Occlude` multiplies light into the vertex colour a mesh already carries, and
