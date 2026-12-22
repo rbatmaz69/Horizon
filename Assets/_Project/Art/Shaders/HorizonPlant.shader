@@ -113,6 +113,15 @@ Shader "Horizon/Plant"
                 half4 colour = UniversalFragmentPBR(lighting, surface);
 
                 Light sun = GetMainLight(lighting.shadowCoord);
+
+                // URP multiplies the sun by a per-object flag, and an object drawn outside the ordinary
+                // renderer path can arrive with that flag at nought: every plant in the frame lit by the
+                // ambient alone, next to a hillside in full sun. There is one sun and it shines on
+                // everything, so what the flag took away is put back.
+                colour.rgb += surface.albedo * 0.96h * sun.color
+                    * (saturate(dot(lighting.normalWS, sun.direction)) * sun.shadowAttenuation
+                       * (1.0h - saturate(sun.distanceAttenuation)));
+
                 half through = saturate(dot(-lighting.viewDirectionWS, sun.direction) * 0.6h + 0.4h);
                 half back = saturate(0.35h - dot(lighting.normalWS, sun.direction));
                 colour.rgb += surface.albedo * sun.color
