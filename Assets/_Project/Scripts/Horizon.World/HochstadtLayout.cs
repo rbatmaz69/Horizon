@@ -162,6 +162,15 @@ namespace Horizon.World
                 Node(SquareAlongTo, SquareAcrossTo),
                 Node(SquareAlongFrom, SquareAcrossTo));
 
+            // Four things to steer by, one to each way you can be facing. The station stands at the gate
+            // every road from the motorway comes in through, the Horizontturm on the boulevard, the
+            // minster across the street from the square with its spires over it, and the television tower
+            // inside a block on the other side of town, where it stands over the roofs from anywhere.
+            spec.AddLandmark(TownPlotKind.Station, 112f, 52f, 1f, -90f, "Hauptbahnhof");
+            spec.AddLandmark(TownPlotKind.HorizonTower, 700f, 50f, 1f, -90f, "Horizontturm");
+            spec.AddLandmark(TownPlotKind.Minster, 500f, 326f, 1f, -90f, "Münster");
+            spec.AddLandmark(TownPlotKind.TelevisionTower, 700f, -200f, 1f, 90f, "Fernsehturm");
+
             return spec;
         }
 

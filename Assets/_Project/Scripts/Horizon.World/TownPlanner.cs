@@ -37,6 +37,12 @@ namespace Horizon.World
 
         /// <summary>A city perimeter block: a continuous street wall rather than a free-standing house.</summary>
         Block = 10,
+
+        /// <summary>The four Hochstadt is known by. See <see cref="CityLandmarkMeshes"/>.</summary>
+        TelevisionTower = 11,
+        Minster = 12,
+        Station = 13,
+        HorizonTower = 14,
     }
 
     /// <summary>
@@ -156,6 +162,10 @@ namespace Horizon.World
             /// </summary>
             public float BuildingRadius => Scale * (Kind == TownPlotKind.Tower ? 20f
                 : Kind == TownPlotKind.Block ? 13f
+                : Kind == TownPlotKind.TelevisionTower ? 15f
+                : Kind == TownPlotKind.Minster ? 27f
+                : Kind == TownPlotKind.Station ? 30f
+                : Kind == TownPlotKind.HorizonTower ? 21f
                 : Kind == TownPlotKind.Mosque ? 16f
                 : Kind == TownPlotKind.TownHall ? 15f
                 : Kind == TownPlotKind.Windmill ? 11f
@@ -355,6 +365,16 @@ namespace Horizon.World
         /// </summary>
         public int Figures;
 
+        /// <summary>Set pieces a layout asked for by name.</summary>
+        public int Landmarks;
+
+        /// <summary>Trees in beds, benches, café tables and shelters on the pavements.</summary>
+        public int StreetTrees;
+
+        public int Benches;
+        public int Cafes;
+        public int Shelters;
+
         public int Triangles;
 
         /// <summary>
@@ -411,6 +431,11 @@ namespace Horizon.World
             Pools += other.Pools;
             Cars += other.Cars;
             Figures += other.Figures;
+            Landmarks += other.Landmarks;
+            StreetTrees += other.StreetTrees;
+            Benches += other.Benches;
+            Cafes += other.Cafes;
+            Shelters += other.Shelters;
             Triangles += other.Triangles;
             LitGlass += other.LitGlass;
             DarkGlass += other.DarkGlass;
@@ -701,7 +726,7 @@ namespace Horizon.World
         /// walks towards the crown instead. On the narrowest alley that puts the pool across most of the
         /// road, which is what a lamp on an alley does.</para>
         /// </summary>
-        private const float PoolRadius = 2.1f;
+        private const float PoolRadius = 3.4f;
 
         /// <summary>
         /// Lamps down one street: alternating sides, on the footway, clear of both junction pads.
@@ -788,13 +813,15 @@ namespace Horizon.World
             float along,
             float sign)
         {
-            float centreAcross = sign * (section.HalfWidth - PoolRadius - 0.05f);
+            // Never past the crown: a polygon across it is a chord under the road.
+            float radius = Mathf.Min(PoolRadius, section.HalfWidth * 0.5f - 0.03f);
+            float centreAcross = sign * (section.HalfWidth - radius - 0.05f);
 
             for (int i = 0; i < TownLamp.PoolCorners; i++)
             {
                 float angle = i * (Mathf.PI * 2f / TownLamp.PoolCorners);
-                float across = centreAcross + Mathf.Cos(angle) * PoolRadius;
-                float at = along + Mathf.Sin(angle) * PoolRadius;
+                float across = centreAcross + Mathf.Cos(angle) * radius;
+                float at = along + Mathf.Sin(angle) * radius;
 
                 float toGutter = Mathf.Clamp01(Mathf.Abs(across) / Mathf.Max(0.1f, section.HalfWidth));
                 float rise = section.SurfaceLift + section.Crown * (1f - toGutter) + PoolLift;
@@ -1286,7 +1313,9 @@ namespace Horizon.World
             TownPlan plan,
             string meshName,
             out TownStats stats,
-            BuildingStyle style = BuildingStyle.Plain)
+            BuildingStyle style = BuildingStyle.Plain,
+            IReadOnlyList<Mesh> parkedCars = null,
+            IReadOnlyList<Color> parkedPaints = null)
         {
             stats = new TownStats();
             if (plan == null)
@@ -1297,6 +1326,23 @@ namespace Horizon.World
             float tileSize = TerrainTileBuilder.TileSize(terrainShape);
             float originX = key.Column * tileSize;
             float originZ = key.Row * tileSize;
+
+            // Nearly every tile in the world has no town on it, and a buffer is a list per colour.
+            bool any = false;
+            for (int i = 0; i < plan.Plots.Count && !any; i++)
+            {
+                any = Owns(plan.Plots[i].Position, originX, originZ, tileSize);
+            }
+
+            for (int i = 0; i < plan.Lamps.Count && !any; i++)
+            {
+                any = Owns(plan.Lamps[i].Position, originX, originZ, tileSize);
+            }
+
+            if (!any)
+            {
+                return null;
+            }
 
             var buffer = new VegetationMeshBuffer(BuildingMeshes.SubmeshCount);
 
@@ -1350,7 +1396,19 @@ namespace Horizon.World
                         continue;
 
                     case TownPlotKind.Barn:
-                        MillMeshes.AddBarn(buffer, place);
+                        if (style == BuildingStyle.Hanse)
+                        {
+                            HanseMeshes.AddWarehouse(buffer, place, new BuildingFootprint(7.5f, 5.5f, 6.8f, 0f), plot.LitChance);
+                        }
+                        else if (style == BuildingStyle.Aegean)
+                        {
+                            AegeanMeshes.AddStore(buffer, place, plot.LitChance);
+                        }
+                        else
+                        {
+                            MillMeshes.AddBarn(buffer, place);
+                        }
+
                         stats.Barns++;
                         continue;
 
@@ -1362,30 +1420,68 @@ namespace Horizon.World
                     // No garden and no parked car for either of these — a tower stands on its plot to
                     // the kerb, and the fence-and-lawn treatment below is what a cottage has.
                     case TownPlotKind.Tower:
-                        BuildingMeshes.AddTower(buffer, place, plot.LitChance);
+                        CityMeshes.AddTower(buffer, place, TownHouse.Measure(style, plot.Kind, plot.Seed,
+                            plot.HalfWidth, plot.HalfDepth), plot.LitChance);
                         stats.Towers++;
                         continue;
 
+                    case TownPlotKind.TelevisionTower:
+                        CityLandmarkMeshes.AddTelevisionTower(buffer, place, ref random);
+                        stats.Landmarks++;
+                        continue;
+
+                    case TownPlotKind.Minster:
+                        CityLandmarkMeshes.AddMinster(buffer, place, ref random);
+                        stats.Landmarks++;
+                        continue;
+
+                    case TownPlotKind.Station:
+                        CityLandmarkMeshes.AddStation(buffer, place, ref random);
+                        stats.Landmarks++;
+                        continue;
+
+                    case TownPlotKind.HorizonTower:
+                        CityLandmarkMeshes.AddHorizonTower(buffer, place, ref random);
+                        stats.Landmarks++;
+                        continue;
+
                     case TownPlotKind.Block:
-                        BuildingMeshes.AddPerimeterBlock(buffer, place, plot.LitChance);
+                        BuildingFootprint block = TownHouse.Measure(style, plot.Kind, plot.Seed,
+                            plot.HalfWidth, plot.HalfDepth);
+                        if (style == BuildingStyle.Hanse)
+                        {
+                            HanseMeshes.AddWarehouse(buffer, place, block, plot.LitChance);
+                        }
+                        else
+                        {
+                            CityMeshes.AddBlock(buffer, place, block, plot.LitChance);
+                            StreetLifeMeshes.AddForecourt(buffer, place, plot.HalfWidth, block.Front, plot.HalfDepth, style);
+                            StreetLifeMeshes.AddFrontage(buffer, place, block.HalfWidth, block.Front, style, stats);
+                        }
+
                         stats.Blocks++;
                         continue;
                 }
 
-                if (style == BuildingStyle.Chalet)
-                {
-                    ChaletMeshes.AddChalet(buffer, place, plot.LitChance);
-                }
-                else
-                {
-                    BuildingMeshes.AddHouse(buffer, place, plot.LitChance);
-                }
+                TownHouse.Add(buffer, style, place, plot.HalfWidth, plot.HalfDepth, plot.LitChance);
 
                 stats.Houses++;
 
-                AddGarden(buffer, place, plot, shape, ref random, stats);
+                // A house on the pavement has a pavement in front of it, and the one in a garden has a hedge.
+                bool inTown = style != BuildingStyle.Chalet && style != BuildingStyle.Plain
+                              && TownHouse.IsInTown(plot.HalfWidth);
+                if (inTown)
+                {
+                    BuildingFootprint house = TownHouse.Measure(style, plot.Kind, plot.Seed, plot.HalfWidth, plot.HalfDepth);
+                    StreetLifeMeshes.AddForecourt(buffer, place, plot.HalfWidth, house.Front, plot.HalfDepth, style);
+                    StreetLifeMeshes.AddFrontage(buffer, place, house.HalfWidth, house.Front, style, stats);
+                }
+                else
+                {
+                    AddGarden(buffer, place, plot, shape, ref random, stats);
+                }
 
-                if (plot.HasCar)
+                if (plot.HasCar && !inTown)
                 {
                     var carPlace = new PlantPlacement(plot.Position, Vector3.up,
                         (plot.Yaw + random.Range(-10f, 10f)) * Mathf.Deg2Rad, 1f, random.NextSeed());
@@ -1395,7 +1491,18 @@ namespace Horizon.World
                     var parked = new PlantPlacement(plot.Position + offset, Vector3.up,
                         (plot.Yaw + 90f) * Mathf.Deg2Rad, 1f, random.NextSeed());
 
-                    BuildingMeshes.AddParkedCar(buffer, parked);
+                    if (parkedCars == null || parkedCars.Count == 0)
+                    {
+                        BuildingMeshes.AddParkedCar(buffer, parked);
+                    }
+                    else
+                    {
+                        uint pick = random.NextSeed();
+                        buffer.AddMesh(BuildingMeshes.PaintedSubmesh, parkedCars[(int)(pick % (uint)parkedCars.Count)],
+                            Matrix4x4.TRS(parked.Position, Quaternion.LookRotation(parked.Forward, Vector3.up), Vector3.one),
+                            parkedPaints[(int)((pick >> 8) % (uint)parkedPaints.Count)], 0);
+                    }
+
                     stats.Cars++;
                 }
             }
@@ -1423,8 +1530,12 @@ namespace Horizon.World
 
                 var place = new PlantPlacement(
                     lamp.Position, Vector3.up, lamp.Yaw * Mathf.Deg2Rad, 1f, lamp.Seed);
-                BuildingMeshes.AddStreetLamp(buffer, place);
+                BuildingMeshes.AddStreetLamp(buffer, place, style);
                 stats.Lamps++;
+                if (lamp.PoolCount > 0)
+                {
+                    StreetLifeMeshes.AddBesideLamp(buffer, place, style, stats);
+                }
 
                 // The pool goes on the tile the *lamp* is on, even where a corner of it strays over a
                 // tile boundary. Three metres of polygon on the wrong side of a seam is nothing; a pool
@@ -1445,6 +1556,9 @@ namespace Horizon.World
             // own and become a colour, and the lit-versus-dark split is the one thing about the town at
             // night that a night render cannot tell you.
             stats.DarkGlass = buffer.TriangleCountIn(BuildingMeshes.WindowDarkSubmesh);
+
+            // One material for every pane, and which of them light is on the vertices.
+            buffer.Glaze(BuildingMeshes.WindowDarkSubmesh, BuildingMeshes.WindowLitSubmesh);
 
             // Ten of the twelve categories fold into one submesh here, carrying their colour in their
             // vertices. Everything above this line is written exactly as it was.

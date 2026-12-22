@@ -102,11 +102,11 @@ namespace Horizon.World
                 Vector3 b2 = centre + a + d;
                 Vector3 b3 = centre - a + d;
 
-                buffer.AddQuadFacing(submesh, b0 + rise, b1 + rise, b2 + rise, b3 + rise, up);
-                buffer.AddQuadFacing(submesh, b0, b1, b1 + rise, b0 + rise, -forward);
-                buffer.AddQuadFacing(submesh, b2, b3, b3 + rise, b2 + rise, forward);
-                buffer.AddQuadFacing(submesh, b1, b2, b2 + rise, b1 + rise, right);
-                buffer.AddQuadFacing(submesh, b3, b0, b0 + rise, b3 + rise, -right);
+                buffer.AddQuadFacing(submesh, b3 + rise, b2 + rise, b1 + rise, b0 + rise, up);
+                buffer.AddQuadFacing(submesh, b0 + rise, b1 + rise, b1, b0, -forward);
+                buffer.AddQuadFacing(submesh, b2 + rise, b3 + rise, b3, b2, forward);
+                buffer.AddQuadFacing(submesh, b1 + rise, b2 + rise, b2, b1, right);
+                buffer.AddQuadFacing(submesh, b3 + rise, b0 + rise, b0, b3, -right);
             }
 
             Box(darkSubmesh, 0f, 0f, 0f, halfWide * 0.78f, legs, halfDeep);

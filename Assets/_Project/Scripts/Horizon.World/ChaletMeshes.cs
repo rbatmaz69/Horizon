@@ -245,13 +245,13 @@ namespace Horizon.World
                     float y0 = ridge - slope * x0 + thick;
                     float y1 = ridge - slope * x1 + thick + 0.05f;
                     int mark = buffer.VertexCount;
-                    buffer.AddQuadFacing(submesh,
+                    buffer.AddMirroredQuad(submesh,
                         place.ToWorld(x0 * side, y0, zFront), place.ToWorld(x1 * side, y1, zFront),
                         place.ToWorld(x1 * side, y1, zBack), place.ToWorld(x0 * side, y0, zBack), outward);
                     buffer.Occlude(mark, random.Range(0.84f, 1f));
 
                     mark = buffer.VertexCount;
-                    buffer.AddQuadFacing(submesh,
+                    buffer.AddMirroredQuad(submesh,
                         place.ToWorld(x1 * side, y1, zFront), place.ToWorld(x1 * side, y1 - 0.06f, zFront),
                         place.ToWorld(x1 * side, y1 - 0.06f, zBack), place.ToWorld(x1 * side, y1, zBack),
                         place.Right * side);
@@ -261,7 +261,7 @@ namespace Horizon.World
                 float yEdge = ridge - slope * reach;
 
                 // Boarded underneath.
-                buffer.AddQuadFacing(BuildingMeshes.TimberPaleSubmesh,
+                buffer.AddMirroredQuad(BuildingMeshes.TimberPaleSubmesh,
                     place.ToWorld(0f, ridge, zFront), place.ToWorld(reach * side, yEdge, zFront),
                     place.ToWorld(reach * side, yEdge, zBack), place.ToWorld(0f, ridge, zBack), -place.Up);
 
@@ -269,17 +269,17 @@ namespace Horizon.World
                 for (int end = -1; end <= 1; end += 2)
                 {
                     float z = end > 0 ? zFront : zBack;
-                    buffer.AddQuadFacing(BuildingMeshes.TimberPaleSubmesh,
+                    buffer.AddMirroredQuad(BuildingMeshes.TimberPaleSubmesh,
                         place.ToWorld(0f, ridge - 0.1f, z), place.ToWorld(reach * side, yEdge - 0.1f, z),
                         place.ToWorld(reach * side, yEdge + thick + 0.05f, z),
                         place.ToWorld(0f, ridge + thick + 0.03f, z), place.Forward * end);
-                    buffer.AddQuadFacing(BuildingMeshes.TimberPaleSubmesh,
+                    buffer.AddMirroredQuad(BuildingMeshes.TimberPaleSubmesh,
                         place.ToWorld(0f, ridge - 0.1f, z), place.ToWorld(reach * side, yEdge - 0.1f, z),
                         place.ToWorld(reach * side, yEdge, z - end * 0.02f),
                         place.ToWorld(0f, ridge, z - end * 0.02f), -place.Forward * end);
                 }
 
-                buffer.AddQuadFacing(BuildingMeshes.TimberSubmesh,
+                buffer.AddMirroredQuad(BuildingMeshes.TimberSubmesh,
                     place.ToWorld(reach * side, yEdge - 0.04f, zFront), place.ToWorld(reach * side, yEdge - 0.04f, zBack),
                     place.ToWorld(reach * side, yEdge + thick, zBack), place.ToWorld(reach * side, yEdge + thick, zFront),
                     place.Right * side);

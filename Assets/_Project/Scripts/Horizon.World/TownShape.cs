@@ -142,7 +142,7 @@ namespace Horizon.World
             SkirtSecondRise = 8f,
 
             CorridorMargin = 60f,
-            MaxTrianglesPerTile = 30000,
+            MaxTrianglesPerTile = 45000,
 
             // Measured from the *kerb* rather than from the centreline: TownPlanner adds the street's
             // own outer half-width, so a house on an alley and a house on the high street stand the same
@@ -273,7 +273,7 @@ namespace Horizon.World
             SkirtSecondRise = 9f,
 
             CorridorMargin = 60f,
-            MaxTrianglesPerTile = 30000,
+            MaxTrianglesPerTile = 225000,
 
             PlotSetback = 16f,
             ParkedCarChance = 0.35f,
@@ -355,7 +355,7 @@ namespace Horizon.World
             SkirtGapReach = 40f,
 
             CorridorMargin = 60f,
-            MaxTrianglesPerTile = 30000,
+            MaxTrianglesPerTile = 45000,
 
             PlotSetback = 14f,
             ParkedCarChance = 0.35f,
@@ -432,7 +432,7 @@ namespace Horizon.World
             OpenShore = true,
 
             CorridorMargin = 60f,
-            MaxTrianglesPerTile = 30000,
+            MaxTrianglesPerTile = 45000,
 
             PlotSetback = 14f,
             ParkedCarChance = 0.35f,

@@ -1,15 +1,24 @@
 namespace Horizon.World
 {
     /// <summary>
-    /// What a settlement's ordinary houses are built like. One per town, so a place can be told from the
-    /// next one by its houses and not only by what its ground is doing.
+    /// What the houses of a town look like. One per town, so a street says where it is before any sign
+    /// does. Appended, never inserted: nothing saves it, but the order is the order of the previews.
     /// </summary>
     public enum BuildingStyle
     {
-        /// <summary>Rendered walls under a gable. See <see cref="BuildingMeshes.AddHouse"/>.</summary>
+        /// <summary>Rendered walls under a tiled roof. Nowhere in particular.</summary>
         Plain,
 
-        /// <summary>Alpine. See <see cref="ChaletMeshes"/>.</summary>
+        /// <summary>Boarded gables and flowered balconies: Talheim. See <see cref="ChaletMeshes"/>.</summary>
         Chalet,
+
+        /// <summary>Stepped brick gables and dark timber frames: Seeburg. See <see cref="HanseMeshes"/>.</summary>
+        Hanse,
+
+        /// <summary>Mansards, villas and towers: Hochstadt. See <see cref="CityMeshes"/>.</summary>
+        City,
+
+        /// <summary>White cubes, blue woodwork and bays over the street: Yalıköy. See <see cref="AegeanMeshes"/>.</summary>
+        Aegean,
     }
 }
