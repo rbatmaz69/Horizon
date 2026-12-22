@@ -98,8 +98,10 @@ namespace Horizon.EditorTools
             }
 
             var glazed = new HashSet<int>();
+            float glassEnd = float.MaxValue;
             foreach (int i in mesh.GetTriangles(CarMeshBuilder.GlassSubmesh))
             {
+                glassEnd = Mathf.Min(glassEnd, vertices[i].z);
                 glazed.Add(Root(i));
             }
 
@@ -154,7 +156,11 @@ namespace Horizon.EditorTools
 
                 for (int k = 0; k < 3; k++)
                 {
-                    roof[paint[i + k]] = Vector2.right;
+                    // The Liftback's glass tail dies into its boot lid at so shallow an angle that where the
+                    // two cross is a ragged line. Its roof stops square behind the glass instead: a distance,
+                    // which the shader cuts at a half.
+                    roof[paint[i + k]] = new Vector2(
+                        profile.Name == "Liftback" ? 0.5f + vertices[paint[i + k]].z - (glassEnd - 0.035f) : 1f, 0f);
                     low = Mathf.Min(low, vertices[paint[i + k]].y);
                     high = Mathf.Max(high, vertices[paint[i + k]].y);
                 }

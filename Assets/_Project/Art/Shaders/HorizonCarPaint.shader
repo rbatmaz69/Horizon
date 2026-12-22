@@ -64,7 +64,7 @@ Shader "Horizon/CarPaint"
                 float3 normalWS   : TEXCOORD1;
                 half3  ambient    : TEXCOORD2;
                 float  fogFactor  : TEXCOORD3;
-                half   roof       : TEXCOORD4;
+                float  roof       : TEXCOORD4;
                 UNITY_VERTEX_OUTPUT_STEREO
             };
 
@@ -78,14 +78,16 @@ Shader "Horizon/CarPaint"
                 output.normalWS = TransformObjectToWorldNormal(input.normalOS);
                 output.positionCS = TransformWorldToHClip(output.positionWS);
                 output.ambient = SampleSH(output.normalWS);
-                output.roof = input.roof.x * _RoofColor.a;
+                output.roof = input.roof.x;
                 output.fogFactor = ComputeFogFactor(output.positionCS.z);
                 return output;
             }
 
             half4 Fragment(Varyings input) : SV_Target
             {
-                HorizonCarSurface surface = { lerp(_BaseColor.rgb, _RoofColor.rgb, input.roof), _Smoothness, _Metallic, _Coat };
+                // Half is the edge, wherever in a triangle that falls, and it is one pixel wide.
+                half roof = _RoofColor.a * saturate((input.roof - 0.5) / max(fwidth(input.roof), 1e-4) + 0.5);
+                HorizonCarSurface surface = { lerp(_BaseColor.rgb, _RoofColor.rgb, roof), _Smoothness, _Metallic, _Coat };
                 half4 lit = HorizonCarLit(surface, input.positionWS, normalize(input.normalWS), input.ambient);
 
                 // What glass reflects it does not let through, so a glancing windscreen closes up.
