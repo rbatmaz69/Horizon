@@ -363,6 +363,7 @@ namespace Horizon.World
             var buffer = new VegetationMeshBuffer(FuelStationMeshes.SubmeshCount);
 
             FuelStationMeshes.AddStation(buffer, site);
+            buffer.Glaze(FuelStationMeshes.DarkGlassSubmesh, FuelStationMeshes.LitSubmesh);
             buffer.MergeTinted(FuelStationMeshes.Tints());
 
             return buffer.ToMesh(meshName, usedSubmeshes);

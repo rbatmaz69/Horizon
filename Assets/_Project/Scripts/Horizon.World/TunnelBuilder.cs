@@ -403,6 +403,187 @@ namespace Horizon.World
             }
 
             AddVoussoirs(points, vertices, normals, uvs, triangles, innerStart, outerStart, faceNormal);
+            AddCoping(points, vertices, normals, uvs, triangles, innerStart, outerStart, faceNormal);
+        }
+
+        /// <summary>
+        /// The capping stones along the top of the face, which is what makes a wall of it: without them the
+        /// masonry ran into the hill's own outline and the mouth read as a slice cut through a rock.
+        /// </summary>
+        private static void AddCoping(
+            Vector3[] points, List<Vector3> vertices, List<Vector3> normals, List<Vector2> uvs, List<int> triangles,
+            int innerStart, int outerStart, Vector3 faceNormal)
+        {
+            const float deep = 0.75f;
+            Vector3 front = faceNormal * 0.45f;
+            Vector3 back = faceNormal * -0.9f;
+            float along = 0f;
+            for (int i = 0; i < ArchSegments - 1; i++)
+            {
+                Vector3 a = points[outerStart + i], b = points[outerStart + i + 1];
+                Vector3 inA = (points[innerStart + i] - a).normalized, inB = (points[innerStart + i + 1] - b).normalized;
+                float next = along + Vector3.Distance(a, b);
+                Vector3 topA = a - inA * 0.25f, topB = b - inB * 0.25f, lowA = a + inA * deep, lowB = b + inB * deep;
+
+                Side(topA + front, topB + front, lowB + front, lowA + front, faceNormal);
+                Side(topA + front, topB + front, topB + back, topA + back, -inA);
+                Side(lowA + front, lowB + front, lowB, lowA, inA);
+                along = next;
+
+                void Side(Vector3 p, Vector3 q, Vector3 r, Vector3 s, Vector3 facing)
+                {
+                    int start = vertices.Count;
+                    Vector3 normal = Vector3.Cross(q - p, r - p).normalized;
+                    bool flip = Vector3.Dot(normal, facing) < 0f;
+                    vertices.Add(p);
+                    vertices.Add(q);
+                    vertices.Add(r);
+                    vertices.Add(s);
+                    uvs.Add(new Vector2(0f, along));
+                    uvs.Add(new Vector2(0f, next));
+                    uvs.Add(new Vector2(1f, next));
+                    uvs.Add(new Vector2(1f, along));
+                    for (int v = 0; v < 4; v++)
+                    {
+                        normals.Add(flip ? -normal : normal);
+                    }
+
+                    AddFan(triangles, start, flip);
+                }
+            }
+        }
+
+        /// <summary>The lamps of <see cref="BuildFittings"/>, on a material that is bright at every hour.</summary>
+        public const int LampSubmesh = 0;
+
+        /// <summary>The pale lining along the walls.</summary>
+        public const int LiningSubmesh = 1;
+
+        /// <summary>What the lamps throw on the road and the walls, on <c>Horizon/LightPool</c>.</summary>
+        public const int GlowSubmesh = 2;
+
+        /// <summary>
+        /// What a road tunnel has inside it: a rank of lamps down each haunch, and a pale lining along the
+        /// walls at the height a headlamp reaches. Before it a bore was a brown hole at every hour, and the
+        /// only thing that said how fast it was going by was the paint on the road.
+        /// </summary>
+        public static Mesh BuildFittings(IRoadPath path, in RoadShape roadShape, RoadFeature feature, string meshName)
+        {
+            const float lampSpacing = 14f;
+            const float liningStep = 6f;
+            if (feature.Length < RingSpacing * 2f)
+            {
+                return null;
+            }
+
+            bool gallery = feature.Kind == RoadFeatureKind.Gallery;
+            float half = roadShape.HalfWidth + 0.7f;
+            float from = feature.StartDistance - EndOverhang + 0.6f;
+            float length = feature.EndDistance + EndOverhang - 0.6f - from;
+            var buffer = new VegetationMeshBuffer(3);
+            float crown = roadShape.Crown;
+            float lift = roadShape.SurfaceLift;
+            float asphalt = roadShape.HalfWidth;
+
+            int lamps = Mathf.Max(2, Mathf.RoundToInt(length / lampSpacing));
+            for (int i = 0; i < lamps; i++)
+            {
+                float distance = from + (i + 0.5f) * length / lamps;
+                Vector3 centre = path.GetPositionAtDistance(distance);
+                Vector3 right = path.GetRightAtDistance(distance);
+                Vector3 forward = Vector3.Cross(right, Vector3.up).normalized;
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    // On the chord between two points of the bore, which is where the wall really is.
+                    Vector3 a = ArchPoint(centre, right, 0.5f + side * 0.5f * Step(3), half, 2.65f, 7.95f, false);
+                    Vector3 b = ArchPoint(centre, right, 0.5f + side * 0.5f * Step(4), half, 2.65f, 7.95f, false);
+                    Vector3 down = Vector3.Cross(b - a, forward).normalized;
+                    down = down.y > 0f ? -down : down;
+                    Vector3 at = (a + b) * 0.5f + down * 0.14f;
+                    Vector3 wide = (b - a).normalized * 0.2f, tall = forward * 0.95f;
+                    AddGlow(side, distance);
+                    buffer.AddQuadFacing(LampSubmesh, at - wide - tall, at + wide - tall, at + wide + tall, at - wide + tall, down);
+                }
+            }
+
+            int steps = Mathf.CeilToInt(length / liningStep);
+            for (int side = -1; side <= (gallery ? -1 : 1); side += 2)
+            {
+                Vector3 lastLow = default, lastHigh = default;
+                for (int i = 0; i <= steps; i++)
+                {
+                    float distance = from + length * i / steps;
+                    Vector3 centre = path.GetPositionAtDistance(distance);
+                    Vector3 right = path.GetRightAtDistance(distance);
+                    Vector3 foot = ArchPoint(centre, right, side < 0 ? 0f : 1f, half, 2.65f, 7.95f, false);
+                    Vector3 shoulder = ArchPoint(centre, right, 0.5f + side * 0.5f * Step(1), half, 2.65f, 7.95f, false);
+                    Vector3 inward = right * (-side * 0.07f);
+                    Vector3 low = Vector3.Lerp(foot, shoulder, 0.12f) + inward, high = Vector3.Lerp(foot, shoulder, 0.62f) + inward;
+                    if (i > 0)
+                    {
+                        buffer.AddQuadFacing(LiningSubmesh, lastLow, low, high, lastHigh, right * -side);
+                    }
+
+                    lastLow = low;
+                    lastHigh = high;
+                }
+            }
+
+            return buffer.ToMesh(meshName, new List<int>());
+
+            // One ellipse on each lane, long enough to meet the next, and a wash up the lining beside it.
+            void AddGlow(int side, float distance)
+            {
+                const int sides = 12;
+                int mark = buffer.VertexCount;
+                Vector3 middle = OnRoad(side * asphalt * 0.5f, distance);
+                for (int i = 0; i < sides; i++)
+                {
+                    float a = i * Mathf.PI * 2f / sides, b = (i + 1) * Mathf.PI * 2f / sides;
+                    buffer.AddMirroredTriangle(GlowSubmesh, middle,
+                        OnRoad(side * asphalt * 0.5f + Mathf.Cos(a) * asphalt * 0.49f, distance + Mathf.Sin(a) * 8.5f),
+                        OnRoad(side * asphalt * 0.5f + Mathf.Cos(b) * asphalt * 0.49f, distance + Mathf.Sin(b) * 8.5f), Vector3.up);
+                }
+
+                buffer.Occlude(mark, (position, normal) => (position - middle).sqrMagnitude < 0.01f ? 1f : 0f);
+                if (gallery && side > 0)
+                {
+                    return;
+                }
+
+                for (int half2 = -1; half2 <= 1; half2 += 2)
+                {
+                    mark = buffer.VertexCount;
+                    Vector3 low = OnWall(side, distance, 0.12f), high = OnWall(side, distance, 0.62f);
+                    Vector3 farLow = OnWall(side, distance + half2 * 7f, 0.12f), farHigh = OnWall(side, distance + half2 * 7f, 0.62f);
+                    Vector3 facing = path.GetRightAtDistance(distance) * -side;
+                    buffer.AddMirroredTriangle(GlowSubmesh, high, low, farLow, facing);
+                    buffer.AddMirroredTriangle(GlowSubmesh, high, farLow, farHigh, facing);
+                    buffer.Occlude(mark, (position, normal) => (position - high).sqrMagnitude < 0.01f ? 1f
+                        : (position - low).sqrMagnitude < 0.01f ? 0.55f : 0f);
+                }
+            }
+
+            Vector3 OnRoad(float across, float distance)
+            {
+                // The ribbon's own section: full height in the middle, three quarters of it halfway out.
+                float outward = Mathf.Clamp01(Mathf.Abs(across) / asphalt);
+                float rise = outward < 0.5f ? Mathf.Lerp(1f, 0.75f, outward * 2f) : Mathf.Lerp(0.75f, 0f, outward * 2f - 1f);
+                Vector3 right = path.GetRightAtDistance(distance);
+                return path.GetPositionAtDistance(distance) + right * across + Vector3.up * (lift + crown * rise + 0.03f);
+            }
+
+            Vector3 OnWall(int side, float distance, float up)
+            {
+                Vector3 centre = path.GetPositionAtDistance(distance);
+                Vector3 right = path.GetRightAtDistance(distance);
+                Vector3 foot = ArchPoint(centre, right, side < 0 ? 0f : 1f, half, 2.65f, 7.95f, false);
+                Vector3 shoulder = ArchPoint(centre, right, 0.5f + side * 0.5f * Step(1), half, 2.65f, 7.95f, false);
+                return Vector3.Lerp(foot, shoulder, up) + right * (-side * 0.09f);
+            }
+
+            // How far out along the bore's own points, counted from a wall: one at the wall, none at the crown.
+            float Step(int index) => 1f - 2f * index / (ArchSegments - 1);
         }
 
         /// <summary>

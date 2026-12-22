@@ -73,7 +73,21 @@ namespace Horizon.World
         /// </summary>
         public const int SignSubmesh = 5;
 
-        public const int SubmeshCount = 6;
+        // Colours, folded with the rest into the one draw call the slab already is.
+        private const int DarkSubmesh = 6;
+        private const int SteelSubmesh = 7;
+        private const int RedSubmesh = 8;
+        private const int GreenSubmesh = 9;
+        private const int WoodSubmesh = 10;
+        private const int BlueSubmesh = 11;
+
+        /// <summary>Glass with nobody behind it. <c>Glaze</c> folds it into <see cref="LitSubmesh"/>.</summary>
+        public const int DarkGlassSubmesh = 12;
+
+        /// <summary>Light on the slab, on <c>Horizon/LightPool</c>. After dusk only.</summary>
+        public const int PoolSubmesh = 13;
+
+        public const int SubmeshCount = 14;
 
         /// <summary>Half the forecourt along the road, metres.</summary>
         public const float ApronHalfLength = 26f;
@@ -96,7 +110,8 @@ namespace Horizon.World
         /// <summary>How far the slab drops below its top face before the ground is left to it.</summary>
         private const float SkirtDrop = 0.32f;
 
-        private static readonly Color ApronColour = new Color(0.44f, 0.44f, 0.43f);
+        /// <summary>The slab's own colour. It keeps a material of its own, or its cracks are on the pumps too.</summary>
+        public static readonly Color ApronColour = new Color(0.44f, 0.44f, 0.43f);
         private static readonly Color StructureColour = new Color(0.87f, 0.86f, 0.82f);
         private static readonly Color TrimColour = new Color(0.84f, 0.38f, 0.20f);
 
@@ -115,12 +130,17 @@ namespace Horizon.World
         public static Color?[] Tints()
         {
             var tints = new Color?[SubmeshCount];
-            tints[ApronSubmesh] = ApronColour;
             tints[StructureSubmesh] = StructureColour;
             tints[TrimSubmesh] = TrimColour;
             tints[MarkingSubmesh] = MarkingColour;
+            tints[DarkSubmesh] = new Color(0.13f, 0.14f, 0.15f);
+            tints[SteelSubmesh] = new Color(0.62f, 0.65f, 0.67f);
+            tints[RedSubmesh] = new Color(0.70f, 0.12f, 0.09f);
+            tints[GreenSubmesh] = new Color(0.24f, 0.38f, 0.17f);
+            tints[WoodSubmesh] = new Color(0.55f, 0.37f, 0.21f);
+            tints[BlueSubmesh] = new Color(0.13f, 0.32f, 0.55f);
 
-            // LitSubmesh and SignSubmesh stay null. See the constants.
+            // ApronSubmesh, LitSubmesh, SignSubmesh and PoolSubmesh stay null. See the constants.
             return tints;
         }
 
@@ -283,6 +303,39 @@ namespace Horizon.World
             AddShop(buffer, site, ref random);
             AddBays(buffer, site, thirdIsland);
             AddTotem(buffer, site);
+            PlantPlacement yard = Frame(site);
+            AddYard(buffer, yard, site.Seed);
+            AddPool(buffer, yard, 0f, -1.5f, 17f, 10.5f, 1f);
+            AddPool(buffer, yard, 21f, -11.5f, 7f, 6f, 0.75f);
+            AddPool(buffer, yard, -21f, -11.5f, 7f, 6f, 0.75f);
+        }
+
+        private static void AddPool(VegetationMeshBuffer buffer, in PlantPlacement p, float x, float z, float rx, float rz, float light)
+        {
+            const int sides = 14;
+            Vector3 centre = p.ToWorld(x, 0.03f, z);
+            int mark = buffer.VertexCount;
+            for (int i = 0; i < sides; i++)
+            {
+                float a = i * Mathf.PI * 2f / sides, b = (i + 1) * Mathf.PI * 2f / sides;
+
+                // Kept to the slab, whose edge the outer pools would otherwise hang over.
+                float ax = Mathf.Clamp(x + Mathf.Cos(a) * rx, -25.9f, 25.9f), bx = Mathf.Clamp(x + Mathf.Cos(b) * rx, -25.9f, 25.9f);
+                float az = Mathf.Clamp(z + Mathf.Sin(a) * rz, -16.9f, 16.9f), bz = Mathf.Clamp(z + Mathf.Sin(b) * rz, -16.9f, 16.9f);
+                buffer.AddTriangleFacing(PoolSubmesh, centre, p.ToWorld(bx, 0.03f, bz), p.ToWorld(ax, 0.03f, az), Vector3.up);
+            }
+
+            buffer.Occlude(mark, (position, normal) => (position - centre).sqrMagnitude < 0.01f ? light : 0f);
+        }
+
+        /// <summary>
+        /// The forecourt as a plot: x along the road, z towards it, so <see cref="BuildingKit"/> and
+        /// <see cref="Facade"/> build a shop here exactly as they do in a town.
+        /// </summary>
+        private static PlantPlacement Frame(in StationSite site)
+        {
+            Vector3 toRoad = -site.Outward;
+            return new PlantPlacement(site.Centre, Vector3.up, Mathf.Atan2(toRoad.x, toRoad.z), 1f, site.Seed);
         }
 
         /// <summary>
@@ -392,17 +445,21 @@ namespace Horizon.World
                     Vector3.down);
             }
 
+            // A thread of light under the fascia, which draws the roof's outline at night.
+            AddRim(buffer, SignSubmesh, deck - Vector3.up * FasciaDepth, site.Forward, site.Outward,
+                CanopyHalfLength + 0.03f, CanopyHalfDepth + 0.03f, 0.07f);
+            AddRim(buffer, StructureSubmesh, deck + Vector3.up * CanopyDeck, site.Forward, site.Outward,
+                CanopyHalfLength + 0.12f, CanopyHalfDepth + 0.12f, -0.2f);
+
+            PlantPlacement p = Frame(site);
             for (int i = 0; i < 4; i++)
             {
-                float alongSign = (i & 1) == 0 ? -1f : 1f;
-                float acrossSign = (i & 2) == 0 ? -1f : 1f;
+                float x = ((i & 1) == 0 ? -1f : 1f) * (CanopyHalfLength - 1.6f);
+                float z = -1.5f + ((i & 2) == 0 ? -1f : 1f) * (CanopyHalfDepth - 1.2f);
 
-                Vector3 foot = centre
-                               + site.Forward * (alongSign * (CanopyHalfLength - 1.6f))
-                               + site.Outward * (acrossSign * (CanopyHalfDepth - 1.2f));
-
-                AddBox(buffer, StructureSubmesh, foot, site.Forward, site.Outward,
-                    ColumnHalf, ColumnHalf, CanopyClear);
+                BuildingKit.Box(buffer, p, StructureSubmesh, x, 0f, z, ColumnHalf, CanopyClear, ColumnHalf);
+                BuildingKit.Box(buffer, p, TrimSubmesh, x, 0f, z, ColumnHalf + 0.05f, 1.1f, ColumnHalf + 0.05f);
+                BuildingKit.Taper(buffer, p, StructureSubmesh, x, z, ColumnHalf, ColumnHalf, CanopyClear - 0.7f, 0.5f, 0.5f, CanopyClear);
             }
         }
 
@@ -411,43 +468,53 @@ namespace Horizon.World
         private static bool AddPumps(
             VegetationMeshBuffer buffer, in StationSite site, ref PlantRandom random)
         {
-            Vector3 centre = site.Centre + site.Outward * 1.5f;
-
-            for (int island = 0; island < 2; island++)
+            PlantPlacement p = Frame(site);
+            for (int island = -1; island <= 1; island += 2)
             {
-                float acrossSign = island == 0 ? -1f : 1f;
-                Vector3 at = centre + site.Outward * (acrossSign * 2.6f);
-
-                AddBox(buffer, TrimSubmesh, at, site.Forward, site.Outward, 5f, 1.1f, 0.18f);
-
-                for (int pump = 0; pump < 2; pump++)
+                float z = -1.5f + island * 2.6f;
+                BuildingKit.Box(buffer, p, StructureSubmesh, 0f, 0f, z, 5f, 0.14f, 1.1f);
+                BuildingKit.Box(buffer, p, TrimSubmesh, 0f, 0.14f, z, 4.95f, 0.04f, 1.05f);
+                for (int end = -1; end <= 1; end += 2)
                 {
-                    float alongSign = pump == 0 ? -1f : 1f;
-                    Vector3 foot = at + site.Forward * (alongSign * 2.4f) + Vector3.up * 0.18f;
+                    AddPump(buffer, p, end * 2.4f, z);
+                    for (int side = -1; side <= 1; side += 2)
+                    {
+                        BuildingKit.Drum(buffer, p, SteelSubmesh, 6, end * 4.6f, z + side * 0.75f, 0.09f, 0.09f, 0.18f, 1.05f);
+                        BuildingKit.Drum(buffer, p, RedSubmesh, 6, end * 4.6f, z + side * 0.75f, 0.10f, 0.10f, 0.75f, 0.93f);
+                    }
+                }
 
-                    AddBox(buffer, StructureSubmesh, foot, site.Forward, site.Outward, 0.55f, 0.34f, 0.9f);
+                // Squeegee bucket and bin between the pumps.
+                BuildingKit.Taper(buffer, p, BlueSubmesh, -0.35f, z, 0.17f, 0.17f, 0.18f, 0.2f, 0.2f, 0.62f, DarkSubmesh);
+                BuildingKit.Box(buffer, p, DarkSubmesh, 0.35f, 0.18f, z, 0.22f, 0.85f, 0.22f);
+                BuildingKit.Box(buffer, p, GreenSubmesh, 0.35f, 1.03f, z, 0.25f, 0.1f, 0.25f);
+            }
 
-                    Vector3 head = foot + Vector3.up * 0.9f;
-                    AddBox(buffer, StructureSubmesh, head, site.Forward, site.Outward, 0.55f, 0.34f, 0.75f);
+            // A third aisle on some of them, between the outer island and the shop's own kerb, so that
+            // fourteen stations are not one station fourteen times.
+            return random.Chance(0.5f);
+        }
 
-                    // The display, on both long faces. Small, and lit — at night a rank of these under
-                    // the canopy is most of what makes a forecourt read as open rather than derelict.
-                    AddPanel(buffer, LitSubmesh, head + Vector3.up * 0.42f,
-                        site.Forward, site.Outward, 0.36f, 0.35f, 0.20f);
+        /// <summary>One pump, the same on both of its long sides because a car can stop at either.</summary>
+        private static void AddPump(VegetationMeshBuffer buffer, in PlantPlacement p, float x, float z)
+        {
+            BuildingKit.Box(buffer, p, DarkSubmesh, x, 0.18f, z, 0.58f, 0.12f, 0.36f);
+            BuildingKit.Box(buffer, p, StructureSubmesh, x, 0.30f, z, 0.55f, 1.45f, 0.33f);
+            BuildingKit.Box(buffer, p, TrimSubmesh, x, 1.75f, z, 0.62f, 0.24f, 0.38f);
+
+            for (int side = 0; side <= 2; side += 2)
+            {
+                var face = new Facade(buffer, p, side, x, z, 0.55f, 0.33f);
+                face.Pane(DarkSubmesh, -0.46f, 1.12f, 0.46f, 1.68f, 0.012f);
+                face.Pane(LitSubmesh, -0.38f, 1.36f, 0.38f, 1.62f, 0.02f);
+                for (int i = 0; i < 3; i++)
+                {
+                    float at = -0.32f + i * 0.32f;
+                    face.Pane(DarkSubmesh, at - 0.12f, 0.5f, at + 0.12f, 1.05f, 0.012f);
+                    face.Slab(i == 0 ? GreenSubmesh : i == 1 ? BlueSubmesh : RedSubmesh, at, 0.78f, 0.07f, 0.2f, 0f, 0.13f);
+                    face.Slab(DarkSubmesh, at, 0.42f, 0.018f, 0.36f, 0.05f, 0.09f);
                 }
             }
-
-            // A third island where there is room for it, so seven stations are not one station seven
-            // times. The Talheim and Passhöhe pads are the same size as the motorway's, and a service
-            // area on a trunk road ought to look busier than one on a mountain.
-            if (!random.Chance(0.5f))
-            {
-                return false;
-            }
-
-            Vector3 third = centre + site.Outward * 7.4f;
-            AddBox(buffer, TrimSubmesh, third, site.Forward, site.Outward, 5f, 1.1f, 0.18f);
-            return true;
         }
 
         /// <summary>
@@ -541,22 +608,149 @@ namespace Horizon.World
         private static void AddShop(
             VegetationMeshBuffer buffer, in StationSite site, ref PlantRandom random)
         {
-            float halfLength = random.Range(4.2f, 5.4f);
-            const float halfDepth = 3.2f;
-            const float height = 3.4f;
+            float w = random.Range(4.2f, 5.4f) + 1.8f;
+            const float d = 3.2f;
+            const float height = 3.5f;
+            const float z = -(ApronHalfDepth - d - 1.6f);
+            PlantPlacement p = Frame(site);
 
-            Vector3 at = site.Centre + site.Outward * (ApronHalfDepth - halfDepth - 1.6f);
+            // Its own kerb, which is what people walk to and what keeps a bumper off the glass.
+            BuildingKit.Box(buffer, p, StructureSubmesh, 0f, 0f, z + 0.55f, w + 0.5f, 0.14f, d + 0.6f);
+            BuildingKit.Walls(buffer, p, StructureSubmesh, 0f, z, w, d, 0f, height);
+            BuildingKit.Box(buffer, p, WoodSubmesh, -w + 1.1f, 0.14f, z + d - 0.45f, 1.14f, height - 0.14f, 0.5f);
 
-            AddBox(buffer, StructureSubmesh, at, site.Forward, site.Outward, halfLength, halfDepth, height);
+            var front = new Facade(buffer, p, 0, 0f, z, w, d);
+            const int bays = 7;
+            float from = -w + 2.4f;
+            float bay = (w - 0.3f - from) / bays;
+            front.Pane(DarkSubmesh, from - 0.08f, 0.2f, w - 0.22f, 3.02f, 0.03f);
+            for (int i = 0; i < bays; i++)
+            {
+                float a = from + i * bay;
+                bool door = i == 2 || i == 3;
+                front.Pane(i == 6 ? DarkGlassSubmesh : LitSubmesh, a + 0.05f, door ? 0.2f : 0.55f, a + bay - 0.05f, 2.95f, 0.05f);
+                if (door)
+                {
+                    front.Pane(SteelSubmesh, a + (i == 2 ? bay - 0.17f : 0.1f), 1.0f, a + (i == 2 ? bay - 0.1f : 0.17f), 1.7f, 0.08f);
+                }
+            }
 
-            // A shallow parapet, which is what stops a flat-roofed box reading as a crate.
-            AddRim(buffer, TrimSubmesh, at + Vector3.up * height, site.Forward, site.Outward,
-                halfLength, halfDepth, 0.4f);
+            // The board over the window, lit, with three shapes on it in place of a name.
+            BuildingKit.Box(buffer, p, TrimSubmesh, 0f, 3.12f, z + d + 0.65f, w + 0.4f, 0.62f, 0.75f);
+            BuildingKit.Box(buffer, p, DarkSubmesh, 0f, 3.07f, z + d + 0.65f, w + 0.3f, 0.05f, 0.65f);
+            var board = new Facade(buffer, p, 0, 0f, z + d + 0.65f, w + 0.4f, 0.75f);
+            board.Pane(SignSubmesh, -1.5f, 3.33f, 0.7f, 3.52f, 0.02f);
+            board.Pane(SignSubmesh, 0.95f, 3.33f, 1.14f, 3.52f, 0.02f);
+            board.Pane(SignSubmesh, 1.3f, 3.33f, 1.49f, 3.52f, 0.02f);
+            for (int side = 1; side <= 3; side += 2)
+            {
+                var flank = new Facade(buffer, p, side, 0f, z, w, d);
+                flank.Pane(DarkSubmesh, -1.0f, 1.0f, 1.0f, 2.4f, 0.03f);
+                flank.Pane(LitSubmesh, -0.93f, 1.07f, 0.93f, 2.33f, 0.05f);
+            }
 
-            // Glazing across the front, proud of the wall so it does not z-fight with it.
-            AddPanel(buffer, LitSubmesh,
-                at - site.Outward * (halfDepth + 0.04f) + Vector3.up * 1.9f,
-                site.Forward, site.Outward, halfLength - 0.6f, 0f, 1.2f);
+            AddRim(buffer, StructureSubmesh, p.ToWorld(0f, height, z), site.Forward, site.Outward, w, d, 0.42f);
+            Vector3 roof = p.ToWorld(0f, height + 0.05f, z);
+            Vector3 along = site.Forward * w;
+            Vector3 across = site.Outward * d;
+            buffer.AddQuadFacing(DarkSubmesh, roof - along - across, roof + along - across, roof + along + across,
+                roof - along + across, Vector3.up);
+            BuildingKit.Box(buffer, p, SteelSubmesh, w * 0.4f, height, z - 0.6f, 0.9f, 1.0f, 0.7f);
+            BuildingKit.Drum(buffer, p, DarkSubmesh, 8, w * 0.4f, z - 0.6f, 0.45f, 0.45f, height + 1f, height + 1.08f);
+            BuildingKit.Box(buffer, p, SteelSubmesh, -w * 0.45f, height, z - 0.8f, 0.5f, 0.75f, 0.5f);
+
+            // What a petrol station sells from the pavement: gas, ice, wood and flowers.
+            float shelf = z + d + 0.42f;
+            BuildingKit.Box(buffer, p, SteelSubmesh, -w + 0.85f, 0.14f, shelf + 0.1f, 0.62f, 0.08f, 0.3f);
+            for (int i = 0; i < 3; i++)
+            {
+                BuildingKit.Drum(buffer, p, i == 1 ? BlueSubmesh : RedSubmesh, 7, -w + 0.42f + i * 0.42f, shelf + 0.1f, 0.17f, 0.17f, 0.22f, 0.95f);
+                BuildingKit.Drum(buffer, p, SteelSubmesh, 6, -w + 0.42f + i * 0.42f, shelf + 0.1f, 0.08f, 0.06f, 0.95f, 1.1f);
+            }
+
+            BuildingKit.Box(buffer, p, StructureSubmesh, w - 0.9f, 0.14f, shelf, 0.6f, 0.95f, 0.32f);
+            BuildingKit.Box(buffer, p, BlueSubmesh, w - 0.9f, 1.09f, shelf, 0.62f, 0.08f, 0.34f);
+            for (int i = 0; i < 4; i++)
+            {
+                float x = w - 2.05f - i * 0.4f;
+                BuildingKit.Taper(buffer, p, SteelSubmesh, x, shelf, 0.12f, 0.12f, 0.14f, 0.16f, 0.16f, 0.5f);
+                BuildingKit.Drum(buffer, p, i % 2 == 0 ? RedSubmesh : TrimSubmesh, 5, x, shelf, 0.2f, 0.1f, 0.5f, 0.82f);
+            }
+
+            AddWash(buffer, p, (random.Chance(0.5f) ? 1f : -1f) * (w + 4.2f));
+        }
+
+        /// <summary>A car wash one bay wide, open towards the pumps. It is big enough to drive into.</summary>
+        private static void AddWash(VegetationMeshBuffer buffer, in PlantPlacement p, float x)
+        {
+            const float half = 2.75f;
+            const float z = -12.1f;
+            const float deep = 3.6f;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                BuildingKit.Box(buffer, p, StructureSubmesh, x + side * half, 0f, z, 0.2f, 3.9f, deep);
+                BuildingKit.Box(buffer, p, BlueSubmesh, x + side * half, 0.7f, z, 0.23f, 0.35f, deep + 0.03f);
+                for (int i = 0; i < 2; i++)
+                {
+                    float bz = z + 1.6f - i * 2.8f;
+                    BuildingKit.Drum(buffer, p, i == 0 ? RedSubmesh : BlueSubmesh, 8, x + side * (half - 0.62f), bz, 0.36f, 0.36f, 0.35f, 2.7f);
+                    BuildingKit.Drum(buffer, p, SteelSubmesh, 6, x + side * (half - 0.62f), bz, 0.08f, 0.08f, 0f, 3.6f);
+                }
+            }
+
+            BuildingKit.Box(buffer, p, DarkGlassSubmesh, x, 0f, z - deep + 0.1f, half, 3.6f, 0.05f);
+            BuildingKit.Box(buffer, p, StructureSubmesh, x, 3.6f, z, half + 0.2f, 0.35f, deep);
+            BuildingKit.Box(buffer, p, TrimSubmesh, x, 3.5f, z + deep, half + 0.35f, 0.7f, 0.14f);
+            var board = new Facade(buffer, p, 0, x, z + deep, half + 0.35f, 0.14f);
+            for (int i = -1; i <= 1; i++)
+            {
+                // Three drops.
+                float at = i * 0.7f;
+                board.Pane(SignSubmesh, at - 0.13f, 3.64f, at + 0.13f, 3.88f, 0.02f);
+                board.Triangle(SignSubmesh, new Vector2(at - 0.13f, 3.88f), new Vector2(at + 0.13f, 3.88f), new Vector2(at, 4.08f), 0.02f);
+            }
+        }
+
+        /// <summary>What stands round the edge of the slab. Nothing on the frontage, which is the way in.</summary>
+        private static void AddYard(VegetationMeshBuffer buffer, in PlantPlacement p, uint seed)
+        {
+            var random = new PlantRandom(seed ^ 0x51ed270bu);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                for (int i = 0; i < 5; i++)
+                {
+                    float z = -15.2f + i * 2.9f;
+                    float h = random.Range(0.75f, 1.05f);
+                    BuildingKit.Box(buffer, p, StructureSubmesh, side * 25.3f, 0f, z, 0.5f, 0.3f, 1.42f);
+                    BuildingKit.Taper(buffer, p, GreenSubmesh, side * 25.3f, z, 0.42f, 1.32f, 0.3f, 0.34f, 1.2f, h + 0.2f, GreenSubmesh);
+                }
+
+                // Lamp standards at the two back corners.
+                BuildingKit.Box(buffer, p, SteelSubmesh, side * 21f, 0f, -14.6f, 0.09f, 7f, 0.09f);
+                BuildingKit.Box(buffer, p, SteelSubmesh, side * 21f, 6.9f, -13.6f, 0.07f, 0.1f, 1.1f);
+                BuildingKit.Box(buffer, p, DarkSubmesh, side * 21f, 6.86f, -12.6f, 0.26f, 0.14f, 0.5f);
+                Vector3 a = p.ToWorld(side * 21f - 0.2f, 6.85f, -13.0f), b = p.ToWorld(side * 21f + 0.2f, 6.85f, -13.0f);
+                Vector3 c = p.ToWorld(side * 21f + 0.2f, 6.85f, -12.2f), d = p.ToWorld(side * 21f - 0.2f, 6.85f, -12.2f);
+                buffer.AddQuadFacing(SignSubmesh, a, b, c, d, Vector3.down);
+            }
+
+            // Air and water, and the bins behind.
+            float at = random.Chance(0.5f) ? 17f : -17f;
+            BuildingKit.Box(buffer, p, StructureSubmesh, at, 0f, -8.2f, 1.1f, 0.14f, 0.7f);
+            BuildingKit.Box(buffer, p, RedSubmesh, at - 0.45f, 0.14f, -8.2f, 0.26f, 1.35f, 0.24f);
+            BuildingKit.Box(buffer, p, BlueSubmesh, at + 0.45f, 0.14f, -8.2f, 0.26f, 1.35f, 0.24f);
+            for (int i = -1; i <= 1; i += 2)
+            {
+                var face = new Facade(buffer, p, 0, at + i * 0.45f, -8.2f, 0.26f, 0.24f);
+                face.Pane(SignSubmesh, -0.16f, 1.0f, 0.16f, 1.34f, 0.02f);
+            }
+
+            for (int i = 0; i < 3; i++)
+            {
+                float x = -at + (i - 1) * 1.15f;
+                BuildingKit.Taper(buffer, p, i == 0 ? GreenSubmesh : i == 1 ? BlueSubmesh : DarkSubmesh, x, -15.4f, 0.45f, 0.42f, 0.1f, 0.52f, 0.5f, 1.15f);
+                BuildingKit.Taper(buffer, p, DarkSubmesh, x, -15.4f, 0.55f, 0.53f, 1.15f, 0.42f, 0.3f, 1.35f, DarkSubmesh);
+            }
         }
 
         /// <summary>
@@ -573,8 +767,31 @@ namespace Horizon.World
                            - site.Outward * (ApronHalfDepth - 2f)
                            + site.Forward * (ApronHalfLength - 4f);
 
-            AddBox(buffer, StructureSubmesh, foot, site.Forward, site.Outward,
-                0.32f, 0.32f, TotemHeight - 1.8f);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                AddBox(buffer, SteelSubmesh, foot + site.Outward * (side * 1.2f), site.Forward, site.Outward,
+                    0.12f, 0.12f, TotemHeight - 1.8f);
+            }
+
+            AddBox(buffer, StructureSubmesh, foot, site.Forward, site.Outward, 0.45f, 1.7f, 0.3f);
+
+            // The prices, as a board has them: a colour for the fuel and a lit row of figures nobody can read
+            // at this distance in life either.
+            Vector3 prices = foot + Vector3.up * (TotemHeight - 4.2f);
+            AddBox(buffer, DarkSubmesh, prices, site.Forward, site.Outward, 0.14f, 1.5f, 2.35f);
+            for (int row = 0; row < 3; row++)
+            {
+                Vector3 line = prices + Vector3.up * (0.22f + row * 0.72f);
+                AddBox(buffer, row == 0 ? RedSubmesh : row == 1 ? BlueSubmesh : GreenSubmesh,
+                    line - site.Outward * 0.95f, site.Forward, site.Outward, 0.17f, 0.32f, 0.46f);
+                for (int digit = 0; digit < 3; digit++)
+                {
+                    AddBox(buffer, SignSubmesh, line + site.Outward * (0.05f + digit * 0.5f) + Vector3.up * 0.05f,
+                        site.Forward, site.Outward, 0.16f, digit == 2 ? 0.1f : 0.17f, digit == 2 ? 0.2f : 0.36f);
+                }
+            }
+
+            AddBox(buffer, TrimSubmesh, foot + Vector3.up * TotemHeight, site.Forward, site.Outward, 0.2f, 1.6f, 0.22f);
 
             Vector3 panel = foot + Vector3.up * (TotemHeight - 1.8f);
 
@@ -587,7 +804,7 @@ namespace Horizon.World
             // road and 3 m across, which is a sign.
             AddBox(buffer, SignSubmesh, panel, site.Forward, site.Outward, 0.16f, 1.5f, 1.8f);
 
-            AddPictogram(buffer, panel + Vector3.up * 0.9f, site.Forward, site.Outward, 0.16f, 0.62f);
+            AddPictogram(buffer, panel + Vector3.up * 0.9f, site.Forward, site.Outward, 0.16f, 0.82f);
         }
 
         /// <summary>

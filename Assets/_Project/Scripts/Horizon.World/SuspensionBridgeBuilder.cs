@@ -531,8 +531,27 @@ namespace Horizon.World
                 AddPrismBetween(buffer, ConcreteSubmesh, foot, new Vector3(axis.x, axis.y, axis.z),
                     right, along, TowerHalfAcross, TowerHalfAlong);
 
-                AddPrismBetween(buffer, SteelSubmesh, axis, head,
-                    right, along, TowerHalfAcross * 0.8f, TowerHalfAlong * 0.75f);
+                // Three lengths, each a little slimmer than the one it stands on, with a collar at every joint.
+                for (int length = 0; length < 3; length++)
+                {
+                    float slim = 1f - length * 0.13f;
+                    Vector3 from = Vector3.Lerp(axis, head, length / 3f);
+                    AddPrismBetween(buffer, SteelSubmesh, from, Vector3.Lerp(axis, head, (length + 1) / 3f),
+                        right, along, TowerHalfAcross * 0.8f * slim, TowerHalfAlong * 0.75f * slim);
+                    if (length > 0)
+                    {
+                        AddBox(buffer, ConcreteSubmesh, from - up * 0.5f, right, along, up,
+                            TowerHalfAcross * 0.8f * slim + 0.35f, 1f, TowerHalfAlong * 0.75f * slim + 0.35f);
+                    }
+                }
+
+                // The saddle the cable lies in, and the footing the water breaks against.
+                AddBox(buffer, ConcreteSubmesh, head - up * 0.6f, right, along, up, TowerHalfAcross * 0.78f, 1.4f, TowerHalfAlong * 0.8f);
+                if (axis.y - ground > 26f)
+                {
+                    AddPrismBetween(buffer, ConcreteSubmesh, foot, new Vector3(axis.x, axis.y - 19f, axis.z),
+                        right, along, TowerHalfAcross * 1.7f, TowerHalfAlong * 1.7f);
+                }
 
                 // The beacon. Aircraft warning on a real one; here it is what makes the tower head read
                 // at night from the corniche, which is the only place the whole structure is in frame.
@@ -585,8 +604,24 @@ namespace Horizon.World
                 var foot = new Vector3(seat.x, ground, seat.z);
                 Vector3 top = seat + up * AnchorHeight;
 
-                AddPrismBetween(buffer, ConcreteSubmesh, foot, top, right, along,
-                    AnchorHalfWidth, AnchorHalfDepth);
+                // Inside the block it always was, so nothing comes nearer to the lane: a plinth, a body set
+                // back from it with a course proud of it halfway up, and a coping over the lot.
+                Vector3 low = Vector3.Lerp(seat, top, 0.22f);
+                AddPrismBetween(buffer, ConcreteSubmesh, foot, low, right, along, AnchorHalfWidth, AnchorHalfDepth);
+                AddPrismBetween(buffer, ConcreteSubmesh, low, top - up * 0.7f, right, along,
+                    AnchorHalfWidth - 0.6f, AnchorHalfDepth - 0.6f);
+                AddBox(buffer, ConcreteSubmesh, top - up * 0.7f, right, along, up, AnchorHalfWidth - 0.15f, 0.7f, AnchorHalfDepth - 0.15f);
+                for (int rib = -2; rib <= 2; rib++)
+                {
+                    AddPrismBetween(buffer, ConcreteSubmesh, low + along * (rib * 3f), top - up * 0.7f + along * (rib * 3f),
+                        right, along, AnchorHalfWidth - 0.3f, 0.45f);
+                }
+
+                for (int rib = -1; rib <= 1; rib++)
+                {
+                    AddPrismBetween(buffer, ConcreteSubmesh, low + right * (rib * 3.4f), top - up * 0.7f + right * (rib * 3.4f),
+                        right, along, 0.45f, AnchorHalfDepth - 0.3f);
+                }
             }
         }
 

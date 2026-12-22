@@ -566,21 +566,36 @@ namespace Horizon.World
 
             Vector3 along = Vector3.Cross(Vector3.up, across).normalized;
 
-            Vector3 a = across * PierHalfWidth;
-            Vector3 b = along * PierHalfDepth;
+            // Slimmer than its own head and foot: a shaft that spreads under the girder it is carrying and
+            // stands on a footing it does not fill. A pier too short for both keeps the head.
+            float rise = top.y - foot.y;
+            float cap = Mathf.Min(1.5f, rise * 0.4f);
+            float footing = rise > 7f ? FootBurial + 0.9f : 0f;
 
-            Vector3[] corners = { -a - b, -a + b, a + b, a - b };
-
-            for (int i = 0; i < 4; i++)
+            Section(top, 0f, 1.12f, top, 0.45f, 1.12f);
+            Section(top, 0.45f, 1.12f, top, 0.45f + cap, 0.72f);
+            Section(top, 0.45f + cap, 0.72f, foot, -footing, 0.86f);
+            if (footing > 0f)
             {
-                Vector3 c0 = corners[i];
-                Vector3 c1 = corners[(i + 1) % 4];
-
-                Vector3 outward = (c0 + c1).normalized;
-
-                buffer.AddQuadFacing(ConcreteSubmesh,
-                    foot + c0, top + c0, top + c1, foot + c1, outward);
+                Section(foot, -footing, 1.3f, foot, 0f, 1.3f);
+                Vector3 a = across * (PierHalfWidth * 1.3f), b = along * (PierHalfDepth * 1.3f);
+                Vector3 lid = foot + Vector3.up * footing;
+                buffer.AddQuadFacing(ConcreteSubmesh, lid - a - b, lid - a + b, lid + a + b, lid + a - b, Vector3.up);
             }
+
+            void Section(Vector3 upper, float upperDrop, float upperScale, Vector3 lower, float lowerDrop, float lowerScale)
+            {
+                for (int i = 0; i < 4; i++)
+                {
+                    Vector3 c0 = Corner(i), c1 = Corner((i + 1) % 4);
+                    Vector3 low = lower - Vector3.up * lowerDrop, high = upper - Vector3.up * upperDrop;
+                    buffer.AddQuadFacing(ConcreteSubmesh, low + c0 * lowerScale, high + c0 * upperScale,
+                        high + c1 * upperScale, low + c1 * lowerScale, (c0 + c1).normalized);
+                }
+            }
+
+            Vector3 Corner(int i) => across * (i < 2 ? -PierHalfWidth : PierHalfWidth)
+                                     + along * (i == 0 || i == 3 ? -PierHalfDepth : PierHalfDepth);
         }
     }
 }
