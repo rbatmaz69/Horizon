@@ -191,7 +191,9 @@ namespace Horizon.World
 
             // Grass is six triangles apiece and lives only in the band beside the road, so it can afford
             // to be dense — that band is what the eye tracks for the whole climb.
-            TuftCellSize = 4f,
+            // 4 m while every blade was baked into the tile. It costs 24 bytes a tuft now and only what is
+            // within sixty metres is ever drawn, so the verge can be grass rather than evidence of grass.
+            TuftCellSize = 2.2f,
             BoulderCellSize = 20f,
 
             // RoadShape.OuterHalfWidth is 8.5 m and the rails stand a little outside that.

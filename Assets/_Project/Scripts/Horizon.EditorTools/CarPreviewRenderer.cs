@@ -306,7 +306,8 @@ namespace Horizon.EditorTools
                         RenderFrom(camera, stand.transform, new Vector3(4.6f, 1.9f, 9.4f),
                             Path.Combine(directory, $"CarPreview_Front_{profile.Name}.png"));
 
-                        RenderReversing(camera, stand.transform, standRenderer, shared, directory,
+                        RenderReversing(camera, stand.transform, standRenderer, standRenderer.sharedMaterials,
+                            directory,
                             profile.Name);
                     }
                     finally

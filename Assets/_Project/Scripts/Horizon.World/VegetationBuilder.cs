@@ -124,6 +124,10 @@ namespace Horizon.World
         /// <summary>Which of the <see cref="PlantMeshes"/> submeshes the finished mesh actually contains.</summary>
         public readonly List<int> Submeshes = new List<int>(PlantMeshes.SubmeshCount);
 
+        /// <summary>This tile's plants for the near field. Not summed by <see cref="Add"/>: the caller
+        /// needs to know which tile they stood on.</summary>
+        public readonly List<NearPlantRecord> Near = new List<NearPlantRecord>(256);
+
         public int Plants => Conifers + Broadleaves + Shrubs + Tufts + Boulders + Snags
                              + Poplars + Cypresses + CherryTrees + FruitTrees;
 
@@ -1123,6 +1127,7 @@ namespace Horizon.World
             stats = new VegetationStats();
 
             var buffer = new VegetationMeshBuffer(PlantMeshes.SubmeshCount);
+            buffer.CollectNear(stats.Near);
             float tileSize = TerrainTileBuilder.TileSize(terrainShape);
             float originX = key.Column * tileSize;
             float originZ = key.Row * tileSize;
@@ -1382,7 +1387,7 @@ namespace Horizon.World
                             // country road five kilometres back. See PlantMeshes.CypressSubmesh.
                             int mark = buffer.VertexCount;
                             PlantMeshes.AddPoplar(buffer, placement, PlantMeshes.CypressSubmesh);
-                            buffer.ApplySway(mark, PlantMeshes.TreeSway);
+                            buffer.Finish(mark, placement, PlantKind.Spire, PlantMeshes.TreeSway);
                             stats.Cypresses++;
                             Record(stats, toRoad, context, x, z);
                             continue;
@@ -1392,7 +1397,7 @@ namespace Horizon.World
                         {
                             int mark = buffer.VertexCount;
                             PlantMeshes.AddBroadleaf(buffer, placement, PlantMeshes.AutumnCanopySubmesh);
-                            buffer.ApplySway(mark, PlantMeshes.TreeSway);
+                            buffer.Finish(mark, placement, PlantKind.Broadleaf, PlantMeshes.TreeSway);
                             stats.Broadleaves++;
                             Record(stats, toRoad, context, x, z);
                             continue;
@@ -1407,7 +1412,7 @@ namespace Horizon.World
                         {
                             int mark = buffer.VertexCount;
                             PlantMeshes.AddCherry(buffer, placement);
-                            buffer.ApplySway(mark, PlantMeshes.TreeSway);
+                            buffer.Finish(mark, placement, PlantKind.Blossom, PlantMeshes.TreeSway);
                             stats.CherryTrees++;
                             Record(stats, toRoad, context, x, z);
                             continue;
@@ -1426,7 +1431,7 @@ namespace Horizon.World
                         {
                             int mark = buffer.VertexCount;
                             PlantMeshes.AddBroadleaf(buffer, placement);
-                            buffer.ApplySway(mark, PlantMeshes.TreeSway);
+                            buffer.Finish(mark, placement, PlantKind.Broadleaf, PlantMeshes.TreeSway);
                             stats.Broadleaves++;
                             Record(stats, toRoad, context, x, z);
                             continue;
@@ -1439,14 +1444,14 @@ namespace Horizon.World
                     {
                         int mark = buffer.VertexCount;
                         PlantMeshes.AddConifer(buffer, placement);
-                        buffer.ApplySway(mark, PlantMeshes.TreeSway);
+                        buffer.Finish(mark, placement, PlantKind.Fir, PlantMeshes.TreeSway);
                         stats.Conifers++;
                     }
                     else
                     {
                         int mark = buffer.VertexCount;
                         PlantMeshes.AddBroadleaf(buffer, placement);
-                        buffer.ApplySway(mark, PlantMeshes.TreeSway);
+                        buffer.Finish(mark, placement, PlantKind.Broadleaf, PlantMeshes.TreeSway);
                         stats.Broadleaves++;
                     }
 
@@ -1515,7 +1520,7 @@ namespace Horizon.World
 
                 int mark = buffer.VertexCount;
                 PlantMeshes.AddPoplar(buffer, placement);
-                buffer.ApplySway(mark, PlantMeshes.TreeSway);
+                buffer.Finish(mark, placement, PlantKind.Spire, PlantMeshes.TreeSway);
                 stats.Poplars++;
                 Record(stats, field.DistanceToRoad(at.x, at.y), context, at.x, at.y);
             }
@@ -1890,13 +1895,14 @@ namespace Horizon.World
                     // trees and the planted ones — see LandRegion.BlossomChance for why a region with
                     // pink woods and rust orchards would be two places rather than one.
                     int mark = buffer.VertexCount;
+                    PlantPlacement placement = Place(point, normal, ref random, random.Range(0.9f, 1.1f));
                     PlantMeshes.AddFruitTree(
                         buffer,
-                        Place(point, normal, ref random, random.Range(0.9f, 1.1f)),
+                        placement,
                         region.BlossomChance > 0f
                             ? PlantMeshes.BlossomSubmesh
                             : PlantMeshes.OrchardSubmesh);
-                    buffer.ApplySway(mark, PlantMeshes.TreeSway);
+                    buffer.Finish(mark, placement, PlantKind.Fruit, PlantMeshes.TreeSway);
 
                     stats.FruitTrees++;
                     Record(stats, toRoad, context, x, z);
@@ -2213,8 +2219,9 @@ namespace Horizon.World
                         Mathf.InverseLerp(shape.TreeLineHeight - 0.1f, 1f, climb));
 
                     int mark = buffer.VertexCount;
-                    PlantMeshes.AddShrub(buffer, Place(point, normal, ref random, scale));
-                    buffer.ApplySway(mark, PlantMeshes.ShrubSway);
+                    PlantPlacement placement = Place(point, normal, ref random, scale);
+                    PlantMeshes.AddShrub(buffer, placement);
+                    buffer.Finish(mark, placement, PlantKind.Shrub, PlantMeshes.ShrubSway);
                     stats.Shrubs++;
                     Record(stats, toRoad, context, x, z);
                 }
@@ -2262,7 +2269,7 @@ namespace Horizon.World
                         continue;
                     }
 
-                    if (Clump(x, z, shape.ClumpScale * 3f, 43.1f) < 0.35f)
+                    if (Clump(x, z, shape.ClumpScale * 3f, 43.1f) < 0.22f)
                     {
                         continue;
                     }
@@ -2289,6 +2296,12 @@ namespace Horizon.World
 
                     // No altitude limit: alpine grass is exactly what covers the ground above the tree line,
                     // and at six triangles a tuft it is the cheapest thing in the whole system.
+                    // Snow lies on grass. What still shows through is a blade here and there.
+                    if (region != null && point.y > region.SnowLineElevation && !random.Chance(0.12f))
+                    {
+                        continue;
+                    }
+
                     int mark = buffer.VertexCount;
 
                     // Some of the grass comes up as a flower where a region asks for it. Drawn from the
@@ -2302,7 +2315,8 @@ namespace Horizon.World
 
                     var placement = Place(point, normal, ref random, random.Range(0.8f, 1.3f));
 
-                    if (flowerChance > 0f && random.Next() < flowerChance)
+                    bool flower = flowerChance > 0f && random.Next() < flowerChance;
+                    if (flower)
                     {
                         PlantMeshes.AddWildflower(buffer, placement,
                             random.Next() < 0.55f ? PlantMeshes.FlowerSubmesh
@@ -2311,11 +2325,15 @@ namespace Horizon.World
                     }
                     else
                     {
-                        PlantMeshes.AddGrassTuft(buffer, placement);
+                        PlantMeshes.AddGrassTuft(buffer, placement,
+                            region != null && region.SpireChance > 0f && region.Weight(x, z) > 0.5f
+                                ? PlantMeshes.DryMeadowSubmesh
+                                : PlantMeshes.MeadowSubmesh);
                         stats.Tufts++;
                     }
 
-                    buffer.ApplySway(mark, PlantMeshes.GrassSway);
+                    buffer.Finish(mark, placement, flower ? PlantKind.Flower : PlantKind.Tuft,
+                        PlantMeshes.GrassSway, nearOnly: true);
                     Record(stats, toRoad, context, x, z);
                 }
             }
@@ -2396,7 +2414,10 @@ namespace Horizon.World
                         continue;
                     }
 
-                    PlantMeshes.AddBoulder(buffer, Place(point, normal, ref random, 1f));
+                    int mark = buffer.VertexCount;
+                    PlantPlacement placement = Place(point, normal, ref random, 1f);
+                    PlantMeshes.AddBoulder(buffer, placement);
+                    buffer.Finish(mark, placement, PlantKind.Boulder, 0f);
                     stats.Boulders++;
                     Record(stats, toRoad, context, x, z);
                 }

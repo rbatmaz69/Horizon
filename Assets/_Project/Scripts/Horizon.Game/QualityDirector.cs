@@ -124,6 +124,15 @@ namespace Horizon.Game
             [Tooltip("30 on Low is a real thermal and battery win on a weak phone, and a steady 30 "
                    + "reads better than a 60 that cannot hold.")]
             public int TargetFrameRate;
+
+            [Header("Near field")]
+            [Tooltip("Metres around the camera in which plants are drawn in detail. The first number to "
+                   + "pull when a phone cannot hold its frame rate: nothing about the plants gets worse, "
+                   + "they are only detailed for a shorter way.")]
+            public float NearPlantRadius;
+
+            [Tooltip("Metres around the camera that carry grass at all.")]
+            public float NearGrassRadius;
         }
 
         [SerializeField] private Level[] levels = new Level[0];
@@ -180,6 +189,12 @@ namespace Horizon.Game
             {
                 streamer.SetRadii(
                     level.StreamLoadRadius, level.StreamUnloadRadius, level.StreamPhysicsMargin);
+            }
+
+            NearFieldRenderer nearField = FindFirstObjectByType<NearFieldRenderer>();
+            if (nearField != null)
+            {
+                nearField.SetRange(level.NearPlantRadius, level.NearGrassRadius, level.SunShadows);
             }
 
             TrafficDirector traffic = FindFirstObjectByType<TrafficDirector>();

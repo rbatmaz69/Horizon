@@ -299,6 +299,10 @@ namespace Horizon.EditorTools
             /// </summary>
             public readonly Material FoliageTint;
 
+            /// <summary>The detailed plants around the camera: closed forms, and blades and petals.</summary>
+            public readonly Material NearPlant;
+            public readonly Material NearBlades;
+
             /// <summary>Vertex-tinted, at the road's smoothness. For paving that carries no atlas.</summary>
             public readonly Material RoadTint;
 
@@ -482,8 +486,18 @@ namespace Horizon.EditorTools
                 // alpine town is actually rendered and limewashed in.
                 BuildingTint = HorizonAssetUtility.LoadOrCreateTintMaterial(
                     MaterialsFolder + "/M_BuildingTint.mat", "M_BuildingTint", 0.12f);
+                NearPlant = HorizonAssetUtility.LoadOrCreatePlantMaterial(
+                    MaterialsFolder + "/M_NearPlant.mat", "M_NearPlant", bothFaces: false);
+                NearBlades = HorizonAssetUtility.LoadOrCreatePlantMaterial(
+                    MaterialsFolder + "/M_NearBlades.mat", "M_NearBlades", bothFaces: true);
                 FoliageTint = HorizonAssetUtility.LoadOrCreateTintMaterial(
                     MaterialsFolder + "/M_FoliageTint.mat", "M_FoliageTint", 0.06f);
+
+                // The baked plants stand aside where the near field draws its own. Set on every build
+                // rather than at creation, because the material is older than the switch.
+                FoliageTint.SetFloat("_NearSwap", 1f);
+                EditorUtility.SetDirty(FoliageTint);
+
 
                 // Unlit, all of them. TownLights swaps between day and night on the lit-glass and lamp
                 // submeshes at dusk and dawn — no keyword, no property block, and nothing written to a
@@ -6226,7 +6240,7 @@ namespace Horizon.EditorTools
                     int trafficBudget, float trafficLoad, float trafficRecycle,
                     bool shadows, bool antialiasing, bool ambientOcclusion,
                     bool exhaust, bool tyreSmoke, bool airRush, float rainDrops,
-                    float bloom, int frameRate)
+                    float bloom, int frameRate, float nearPlants, float nearGrass)
                 {
                     SerializedProperty level = levels.GetArrayElementAtIndex(index);
                     level.FindPropertyRelative("Name").stringValue = name;
@@ -6245,6 +6259,8 @@ namespace Horizon.EditorTools
                     level.FindPropertyRelative("RainDrops").floatValue = rainDrops;
                     level.FindPropertyRelative("Bloom").floatValue = bloom;
                     level.FindPropertyRelative("TargetFrameRate").intValue = frameRate;
+                    level.FindPropertyRelative("NearPlantRadius").floatValue = nearPlants;
+                    level.FindPropertyRelative("NearGrassRadius").floatValue = nearGrass;
                 }
 
                 // Low keeps the tyre smoke while losing the exhaust, which looks like the wrong way
@@ -6290,15 +6306,15 @@ namespace Horizon.EditorTools
                 // that settles it. What would settle it in one line is a logcat.
                 Set((int)QualityPreset.Low, "Low",
                     LowStreamLoadRadius, 500f, 140f, 24, 320f, 460f,
-                    false, false, false, false, true, false, 0.33f, 0f, 30);
+                    false, false, false, false, true, false, 0.33f, 0f, 30, 45f, 28f);
 
                 Set((int)QualityPreset.Balanced, "Balanced",
                     BalancedStreamLoadRadius, 820f, 220f, 56, 650f, 900f,
-                    true, true, false, true, true, true, 0.7f, 1f, 60);
+                    true, true, false, true, true, true, 0.7f, 1f, 60, 80f, 55f);
 
                 Set((int)QualityPreset.High, "High",
                     HighStreamLoadRadius, 1000f, 260f, TrafficPoolSize, 800f, 1050f,
-                    true, true, false, true, true, true, 1f, 1f, 60);
+                    true, true, false, true, true, true, 1f, 1f, 60, 115f, 75f);
             });
         }
 
@@ -8644,6 +8660,9 @@ namespace Horizon.EditorTools
                 townTotals[i] = new TownStats();
             }
 
+            var nearTiles = new List<NearPlantField.Tile>();
+            var nearPlants = new List<NearPlantRecord>();
+
             int waterTiles = 0;
             int waterTriangleTotal = 0;
             int shoreTriangles = 0;
@@ -8745,6 +8764,23 @@ namespace Horizon.EditorTools
                     key, field, terrainShape, vegetationShape, vegetationContext,
                     name + "_Plants", out VegetationStats stats, region);
 
+                if (stats.Near.Count > 0)
+                {
+                    float tileMetres = TerrainTileBuilder.TileSize(terrainShape);
+                    nearTiles.Add(new NearPlantField.Tile
+                    {
+                        MinX = key.Column * tileMetres,
+                        MinZ = key.Row * tileMetres,
+                        MaxX = (key.Column + 1) * tileMetres,
+                        MaxZ = (key.Row + 1) * tileMetres,
+                        Start = nearPlants.Count,
+                        Count = stats.Near.Count,
+                    });
+                    nearPlants.AddRange(stats.Near);
+                }
+
+                vegetationTotal.Add(stats);
+
                 if (plants != null)
                 {
                     plants = HorizonAssetUtility.ReplaceAsset(plants, $"{GeneratedFolder}/{name}_Plants.asset");
@@ -8758,7 +8794,6 @@ namespace Horizon.EditorTools
                         addCollider: false, markStatic: true,
                         staticFlags: StaticEditorFlags.OccludeeStatic);
 
-                    vegetationTotal.Add(stats);
                     if (stats.Triangles > heaviestTile)
                     {
                         heaviestTile = stats.Triangles;
@@ -8928,6 +8963,8 @@ namespace Horizon.EditorTools
                       + $"{totalTriangles} triangles total, corridor {terrainShape.CorridorWidth:0} m "
                       + $"plus {tiles.Count - baseline} for the town basins and the sea band. "
                       + $"{drownedTiles} of them carry water and no ground.");
+
+            BuildNearField(terrainRoot.transform, materials, nearTiles, nearPlants);
 
             ReportVegetation(vegetationTotal, vegetationShape, roadShape, vegetationContext,
                 heaviestTile, heaviestTileName);
@@ -10980,6 +11017,66 @@ namespace Horizon.EditorTools
         /// without the sweep quietly starting to report traffic as obstructions again.
         /// </summary>
         private const string TrafficCarPrefix = "TrafficCar_";
+
+        /// <summary>
+        /// The detailed plants and the component that draws them. See <see cref="NearFieldRenderer"/>.
+        /// </summary>
+        private static void BuildNearField(
+            Transform parent,
+            PrototypeMaterials materials,
+            List<NearPlantField.Tile> tiles,
+            List<NearPlantRecord> plants)
+        {
+            if (plants.Count == 0)
+            {
+                Debug.LogError("[Horizon] Near field: not one plant was recorded, so every tree in the world "
+                               + "is its far version at any distance and there is no grass at all. See "
+                               + "VegetationMeshBuffer.Finish.");
+                return;
+            }
+
+            var field = ScriptableObject.CreateInstance<NearPlantField>();
+            field.name = "NearPlants";
+            field.Set(tiles, plants);
+            field = HorizonAssetUtility.ReplaceAsset(field, $"{GeneratedFolder}/NearPlants.asset");
+
+            var prototypes = new Mesh[NearPlantRecord.KindCount * NearPlantRecord.Variants];
+            var sizes = new System.Text.StringBuilder();
+
+            for (int kind = 0; kind < NearPlantRecord.KindCount; kind++)
+            {
+                for (int variant = 0; variant < NearPlantRecord.Variants; variant++)
+                {
+                    Mesh mesh = NearPlantMeshes.Build((PlantKind)kind, variant);
+                    int slot = kind * NearPlantRecord.Variants + variant;
+                    prototypes[slot] = HorizonAssetUtility.ReplaceAsset(
+                        mesh, $"{GeneratedFolder}/{mesh.name}.asset");
+                }
+
+                sizes.Append(kind == 0 ? "" : ", ").Append((PlantKind)kind).Append(' ')
+                    .Append(prototypes[kind * NearPlantRecord.Variants].vertexCount / 3);
+            }
+
+            var holder = new GameObject("NearField");
+            holder.transform.SetParent(parent, false);
+            var renderer = holder.AddComponent<NearFieldRenderer>();
+            HorizonAssetUtility.Configure(renderer, serialized =>
+            {
+                serialized.FindProperty("field").objectReferenceValue = field;
+                serialized.FindProperty("solid").objectReferenceValue = materials.NearPlant;
+                serialized.FindProperty("blades").objectReferenceValue = materials.NearBlades;
+                SerializedProperty list = serialized.FindProperty("prototypes");
+                list.arraySize = prototypes.Length;
+                for (int i = 0; i < prototypes.Length; i++)
+                {
+                    list.GetArrayElementAtIndex(i).objectReferenceValue = prototypes[i];
+                }
+            });
+
+            Debug.Log($"[Horizon] Near field: {plants.Count} plants over {tiles.Count} tiles in "
+                      + $"{field.ByteCount / 1048576f:0.0} MB, {prototypes.Length} prototypes. Triangles each: "
+                      + $"{sizes}.");
+        }
 
         /// <summary>
         /// The materials for a tile's plants, in the order the mesh's submeshes ended up in.

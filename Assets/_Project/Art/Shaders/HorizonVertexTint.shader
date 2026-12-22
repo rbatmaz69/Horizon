@@ -19,6 +19,7 @@ Shader "Horizon/VertexTintLit"
         _BaseColor("Base Colour", Color) = (1,1,1,1)
         _Smoothness("Smoothness", Range(0,1)) = 0.1
         _Metallic("Metallic", Range(0,1)) = 0
+        [Toggle] _NearSwap("Stands aside for the near field", Float) = 0
     }
 
     SubShader
@@ -58,6 +59,7 @@ Shader "Horizon/VertexTintLit"
                 float4 _BaseColor;
                 float _Smoothness;
                 float _Metallic;
+                float _NearSwap;
             CBUFFER_END
 
             struct Attributes
@@ -65,6 +67,7 @@ Shader "Horizon/VertexTintLit"
                 float4 positionOS : POSITION;
                 float3 normalOS   : NORMAL;
                 float4 colour     : COLOR;
+                float2 toTrunk    : TEXCOORD0;
                 float2 lightmapUV : TEXCOORD1;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
@@ -94,7 +97,8 @@ Shader "Horizon/VertexTintLit"
 
                 float3 swayed = HorizonSway(position.positionWS, input.colour.a);
 
-                output.positionCS = TransformWorldToHClip(swayed);
+                output.positionCS = HorizonNearSwap(
+                    TransformWorldToHClip(swayed), position.positionWS, input.toTrunk, _NearSwap);
                 output.positionWS = swayed;
                 output.normalWS = normal.normalWS;
                 output.colour = input.colour;
@@ -174,6 +178,7 @@ Shader "Horizon/VertexTintLit"
                 float4 _BaseColor;
                 float _Smoothness;
                 float _Metallic;
+                float _NearSwap;
             CBUFFER_END
 
             float3 _LightDirection;
@@ -188,6 +193,7 @@ Shader "Horizon/VertexTintLit"
                 // Read here only so the shadow can sway with the tree. Without it the wind moves the
                 // canopy and leaves its shadow standing, which is worse than no wind at all.
                 float4 colour     : COLOR;
+                float2 toTrunk    : TEXCOORD0;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -226,6 +232,8 @@ Shader "Horizon/VertexTintLit"
                     output.positionCS.z = max(output.positionCS.z, UNITY_NEAR_CLIP_VALUE);
                 #endif
 
+                output.positionCS = HorizonNearSwap(output.positionCS,
+                    TransformObjectToWorld(input.positionOS.xyz), input.toTrunk, _NearSwap);
                 return output;
             }
 
@@ -258,6 +266,7 @@ Shader "Horizon/VertexTintLit"
                 float4 _BaseColor;
                 float _Smoothness;
                 float _Metallic;
+                float _NearSwap;
             CBUFFER_END
 
             struct DepthAttributes
@@ -266,6 +275,7 @@ Shader "Horizon/VertexTintLit"
 
                 // As in the shadow pass: depth has to agree with what was drawn.
                 float4 colour     : COLOR;
+                float2 toTrunk    : TEXCOORD0;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -285,7 +295,8 @@ Shader "Horizon/VertexTintLit"
                 float3 positionWS = HorizonSway(
                     TransformObjectToWorld(input.positionOS.xyz), input.colour.a);
 
-                output.positionCS = TransformWorldToHClip(positionWS);
+                output.positionCS = HorizonNearSwap(TransformWorldToHClip(positionWS),
+                    TransformObjectToWorld(input.positionOS.xyz), input.toTrunk, _NearSwap);
                 return output;
             }
 

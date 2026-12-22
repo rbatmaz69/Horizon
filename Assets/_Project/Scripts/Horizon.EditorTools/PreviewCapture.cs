@@ -147,6 +147,13 @@ namespace Horizon.EditorTools
                 Horizon.World.Backdrop.PlaceFor(camera);
             }
 
+            // The detailed plants, for the same reason as the ridges and under the same test: they are drawn
+            // from LateUpdate, which has never run here, and a plan view from two hundred metres up is not
+            // near anything.
+            GameObject near = post && showBackdrop
+                ? Horizon.World.NearFieldRenderer.BuildStill(camera.transform.position)
+                : null;
+
             try
             {
                 camera.targetTexture = renderTexture;
@@ -161,6 +168,12 @@ namespace Horizon.EditorTools
             finally
             {
                 RenderSettings.fog = fogWasOn;
+                Horizon.World.NearFieldRenderer.EndStill();
+                if (near != null)
+                {
+                    Object.DestroyImmediate(near);
+                }
+
                 Horizon.World.Backdrop.SetShown(true);
                 camera.targetTexture = null;
                 RenderTexture.active = previous;

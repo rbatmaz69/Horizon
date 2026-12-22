@@ -135,6 +135,15 @@ namespace Horizon.World
 
         private int swayingVertices;
 
+        // The way from each vertex to its own plant's trunk, in plan, and the plants themselves. Only the
+        // vegetation tiles ask for either. See NearFieldRenderer.
+        private List<Vector2> toTrunk;
+        private List<NearPlantRecord> near;
+        private int lastSubmesh;
+
+        /// <summary>Far enough that nothing carrying it is ever inside the near field.</summary>
+        private static readonly Vector2 NoTrunk = new Vector2(30000f, 30000f);
+
         public VegetationMeshBuffer(int submeshCount)
         {
             submeshes = new List<int>[submeshCount];
@@ -239,7 +248,12 @@ namespace Horizon.World
                 for (int i = 0; i < indices.Count; i++)
                 {
                     Color32 existing = colours[indices[i]];
-                    colours[indices[i]] = new Color32(colour.r, colour.g, colour.b, existing.a);
+                    // Times what is already there, which is white unless something baked its shade in.
+                    colours[indices[i]] = new Color32(
+                        (byte)(colour.r * existing.r / 255),
+                        (byte)(colour.g * existing.g / 255),
+                        (byte)(colour.b * existing.b / 255),
+                        existing.a);
                 }
 
                 if (source == target)
@@ -254,6 +268,102 @@ namespace Horizon.World
 
         /// <summary>Vertices written so far. Take one before a plant and hand it to <see cref="ApplySway"/>.</summary>
         public int VertexCount => vertices.Count;
+
+        /// <summary>Hands every plant finished from here on to <paramref name="records"/> as well.</summary>
+        public void CollectNear(List<NearPlantRecord> records)
+        {
+            near = records;
+            toTrunk = new List<Vector2>(8192);
+        }
+
+        /// <summary>
+        /// Ends one plant: gives it its wind, tells its vertices where their trunk is and records it for
+        /// the near field. With <paramref name="nearOnly"/> the baked triangles are thrown away again,
+        /// which is what grass wants — it is invisible long before the detailed one stops.
+        /// </summary>
+        public void Finish(int mark, in PlantPlacement place, PlantKind kind, float sway, bool nearOnly = false)
+        {
+            if (mark >= vertices.Count)
+            {
+                return;
+            }
+
+            float height = 0.01f;
+            float widest = 0.0001f;
+            for (int i = mark; i < vertices.Count; i++)
+            {
+                Vector3 from = vertices[i] - place.Position;
+                float up = Vector3.Dot(from, place.Up);
+                height = Mathf.Max(height, up);
+                widest = Mathf.Max(widest, (from - place.Up * up).sqrMagnitude);
+            }
+
+            float radius = Mathf.Sqrt(widest);
+
+            if (kind == PlantKind.Fir && radius < height * 0.165f)
+            {
+                kind = PlantKind.Spruce;
+            }
+
+            near?.Add(NearPlantRecord.Create(
+                place.Position, Quaternion.LookRotation(place.Forward, place.Up), height, radius, kind,
+                lastSubmesh, place.Seed));
+
+            if (nearOnly && near != null)
+            {
+                Truncate(mark);
+                return;
+            }
+
+            ApplySway(mark, sway);
+
+            // Dark underneath and towards the foot, so the swap to the detailed plant is a change of shape
+            // and not of brightness.
+            Vector3 foot = place.Position;
+            Vector3 axis = place.Up;
+            float tall = height;
+            Occlude(mark, (position, normal) =>
+                Mathf.Lerp(0.66f, 1f, Mathf.Clamp01(Vector3.Dot(position - foot, axis) / tall))
+                * Mathf.Lerp(0.72f, 1f, Mathf.Clamp01(normal.y + 1f)));
+
+            if (toTrunk == null)
+            {
+                return;
+            }
+
+            while (toTrunk.Count < mark)
+            {
+                toTrunk.Add(NoTrunk);
+            }
+
+            for (int i = mark; i < vertices.Count; i++)
+            {
+                toTrunk.Add(new Vector2(place.Position.x - vertices[i].x, place.Position.z - vertices[i].z));
+            }
+        }
+
+        private void Truncate(int mark)
+        {
+            for (int s = 0; s < submeshes.Length; s++)
+            {
+                List<int> indices = submeshes[s];
+                int keep = indices.Count;
+                while (keep > 0 && indices[keep - 1] >= mark)
+                {
+                    keep--;
+                }
+
+                indices.RemoveRange(keep, indices.Count - keep);
+            }
+
+            vertices.RemoveRange(mark, vertices.Count - mark);
+            normals.RemoveRange(mark, normals.Count - mark);
+
+            if (colours != null && colours.Count > mark)
+            {
+                colours.RemoveRange(mark, colours.Count - mark);
+            }
+        }
 
         /// <summary>
         /// Marks the vertices a plant just added with how much of the wind they should feel.
@@ -310,6 +420,36 @@ namespace Horizon.World
         /// cannot tell the two apart at all, which makes this the only evidence there is.</para>
         /// </summary>
         public int SwayingVertices => swayingVertices;
+
+        /// <summary>
+        /// Bakes shade into everything added since <paramref name="fromVertex"/>. It multiplies, so a wall
+        /// darkened by its own eaves can be darkened again by whatever stands in front of it.
+        ///
+        /// <para>This is all the ambient occlusion the phone gets, and it costs a frame nothing: the
+        /// colour is already in the vertex. Call it before <see cref="MergeTinted"/>. The alpha is the
+        /// wind's and is left alone.</para>
+        /// </summary>
+        public void Occlude(int fromVertex, System.Func<Vector3, Vector3, float> light, int toVertex = int.MaxValue)
+        {
+            EnsureColours();
+            int end = Mathf.Min(toVertex, vertices.Count);
+            for (int i = fromVertex; i < end; i++)
+            {
+                float amount = Mathf.Clamp01(light(vertices[i], normals[i]));
+                Color32 existing = colours[i];
+                colours[i] = new Color32(
+                    (byte)(existing.r * amount), (byte)(existing.g * amount), (byte)(existing.b * amount),
+                    existing.a);
+            }
+        }
+
+        public void Occlude(int fromVertex, float light)
+        {
+            if (light < 0.999f)
+            {
+                Occlude(fromVertex, (position, normal) => light);
+            }
+        }
 
         /// <summary>
         /// Marks a plant with a sway ramp taken from its own extent.
@@ -386,6 +526,7 @@ namespace Horizon.World
             normals.Add(normal);
             normals.Add(normal);
 
+            lastSubmesh = submesh;
             List<int> target = submeshes[submesh];
             target.Add(baseIndex);
             target.Add(baseIndex + 1);
@@ -501,12 +642,19 @@ namespace Horizon.World
 
             var mesh = new Mesh { name = meshName };
             mesh.indexFormat = vertices.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16;
-            mesh.SetVertices(vertices);
-            mesh.SetNormals(normals);
-
-            if (colours != null)
+            if (toTrunk != null)
             {
-                mesh.SetColors(colours);
+                SetPacked(mesh);
+            }
+            else
+            {
+                mesh.SetVertices(vertices);
+                mesh.SetNormals(normals);
+
+                if (colours != null)
+                {
+                    mesh.SetColors(colours);
+                }
             }
 
             mesh.subMeshCount = usedSubmeshes.Count;
@@ -518,6 +666,48 @@ namespace Horizon.World
 
             mesh.RecalculateBounds();
             return mesh;
+        }
+
+        /// <summary>24 bytes a vertex where the plain layout with an offset in it would be 36.</summary>
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        private struct PackedVertex
+        {
+            public Vector3 Position;
+            public sbyte NormalX;
+            public sbyte NormalY;
+            public sbyte NormalZ;
+            public sbyte NormalW;
+            public Color32 Colour;
+            public ushort ToTrunkX;
+            public ushort ToTrunkZ;
+        }
+
+        private void SetPacked(Mesh mesh)
+        {
+            EnsureColours();
+            var packed = new PackedVertex[vertices.Count];
+
+            for (int i = 0; i < packed.Length; i++)
+            {
+                Vector2 away = i < toTrunk.Count ? toTrunk[i] : NoTrunk;
+                packed[i] = new PackedVertex
+                {
+                    Position = vertices[i],
+                    NormalX = (sbyte)Mathf.RoundToInt(normals[i].x * 127f),
+                    NormalY = (sbyte)Mathf.RoundToInt(normals[i].y * 127f),
+                    NormalZ = (sbyte)Mathf.RoundToInt(normals[i].z * 127f),
+                    Colour = colours[i],
+                    ToTrunkX = Mathf.FloatToHalf(away.x),
+                    ToTrunkZ = Mathf.FloatToHalf(away.y),
+                };
+            }
+
+            mesh.SetVertexBufferParams(packed.Length,
+                new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
+                new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.SNorm8, 4),
+                new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4),
+                new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float16, 2));
+            mesh.SetVertexBufferData(packed, 0, 0, packed.Length);
         }
     }
 
@@ -692,7 +882,13 @@ namespace Horizon.World
         /// <summary>See <see cref="FlowerSubmesh"/>.</summary>
         public const int FlowerPaleSubmesh = 19;
 
-        public const int SubmeshCount = 20;
+        /// <summary>Grass the colour of the ground it stands on, so a verge has depth rather than spots.</summary>
+        public const int MeadowSubmesh = 20;
+
+        /// <summary>The same on the dry shore.</summary>
+        public const int DryMeadowSubmesh = 21;
+
+        public const int SubmeshCount = 22;
 
         /// <summary>
         /// The colour each plant submesh is tinted with when they are merged, or null to keep its own
@@ -713,6 +909,12 @@ namespace Horizon.World
             var tints = new Color?[SubmeshCount];
 
             tints[BarkSubmesh] = new Color(0.29f, 0.21f, 0.16f);
+
+            // Stone used to keep a material of its own for a sixth of a stop of smoothness, and that was a
+            // draw call on every tile with a boulder on it. A little darker than the cliffs it broke off.
+            tints[RockSubmesh] = new Color(0.30f, 0.265f, 0.23f);
+            tints[MeadowSubmesh] = new Color(0.39f, 0.51f, 0.26f);
+            tints[DryMeadowSubmesh] = new Color(0.62f, 0.53f, 0.30f);
             tints[ConiferSubmesh] = new Color(0.16f, 0.29f, 0.22f);
 
             // Either side of it, and further apart than looks sensible written down. On a flat-shaded
@@ -1027,7 +1229,8 @@ namespace Horizon.World
         /// Double-sided rather than a plain card because every material in the project back-face culls, and
         /// a one-sided blade simply vanishes from half the directions you drive past it.
         /// </summary>
-        public static void AddGrassTuft(VegetationMeshBuffer buffer, in PlantPlacement place)
+        public static void AddGrassTuft(
+            VegetationMeshBuffer buffer, in PlantPlacement place, int submesh = MeadowSubmesh)
         {
             var random = new PlantRandom(place.Seed);
 
@@ -1048,7 +1251,7 @@ namespace Horizon.World
                 Vector3 b = place.ToWorld(dirZ * halfWidth, -0.05f, -dirX * halfWidth);
                 Vector3 tip = place.ToWorld(dirX * spread, bladeHeight, dirZ * spread);
 
-                buffer.AddDoubleSided(UndergrowthSubmesh, a, b, tip);
+                buffer.AddDoubleSided(submesh, a, b, tip);
             }
         }
 

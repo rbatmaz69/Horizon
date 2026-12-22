@@ -333,6 +333,30 @@ namespace Horizon.EditorTools
             return Reload(created, assetPath);
         }
 
+        /// <summary>A material on <c>Horizon/Plant</c>, for the instanced plants around the camera.</summary>
+        public static Material LoadOrCreatePlantMaterial(string assetPath, string name, bool bothFaces)
+        {
+            Material material = AssetDatabase.LoadAssetAtPath<Material>(assetPath);
+            if (material == null)
+            {
+                Shader shader = Shader.Find("Horizon/Plant");
+                if (shader == null)
+                {
+                    Debug.LogError("[Horizon] Horizon/Plant not found, so nothing near the camera grows.");
+                    return null;
+                }
+
+                material = new Material(shader) { name = name };
+                AssetDatabase.CreateAsset(material, assetPath);
+            }
+
+            // Without this an instanced draw throws rather than falling back.
+            material.enableInstancing = true;
+            material.SetFloat("_Cull", bothFaces ? 0f : 2f);
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+
         /// <summary>
         /// An unlit material, for surfaces that are meant to *be* a light rather than to catch one —
         /// lamp lenses above all.

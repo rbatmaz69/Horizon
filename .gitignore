@@ -79,6 +79,8 @@ crashlytics-build.properties
 /Multiplayer_*.png
 /SignPreview_*.png
 /DriverPreview_*.png
+/PlantPreview_*.png
+/BuildingPreview_*.png
 /IconPreview_*.png
 
 # Claude Code local settings
