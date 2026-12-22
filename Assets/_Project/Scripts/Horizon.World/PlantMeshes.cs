@@ -155,7 +155,19 @@ namespace Horizon.World
             FlipCountBySubmesh = new int[submeshCount];
         }
 
-        public int TriangleCount => vertices.Count / 3;
+        public int TriangleCount
+        {
+            get
+            {
+                int count = 0;
+                for (int i = 0; i < submeshes.Length; i++)
+                {
+                    count += submeshes[i].Count;
+                }
+
+                return count / 3;
+            }
+        }
 
         /// <summary>
         /// How many triangles have landed in one submesh.
@@ -263,6 +275,97 @@ namespace Horizon.World
 
                 submeshes[target].AddRange(indices);
                 indices.Clear();
+            }
+        }
+
+        /// <summary>
+        /// Folds the glass that never lights into the glass that does, and gives every pane that does a
+        /// tone of its own.
+        ///
+        /// <para>The tone comes from where the pane stands and never from a generator's random stream, so
+        /// retinting the night moves no building. Dark panes keep their place in the count by being
+        /// counted before this runs.</para>
+        /// </summary>
+        public void Glaze(int dark, int lit)
+        {
+            EnsureColours();
+            foreach (int index in submeshes[dark])
+            {
+                Color32 existing = colours[index];
+                colours[index] = new Color32(existing.r, existing.g, existing.b, 0);
+            }
+
+            // Two triangles to a pane, written one after the other.
+            List<int> panes = submeshes[lit];
+            for (int i = 0; i < panes.Count; i++)
+            {
+                Color tone = PaneTone(vertices[panes[i - i % 6]]);
+                Color32 existing = colours[panes[i]];
+                colours[panes[i]] = new Color32((byte)(existing.r * tone.r), (byte)(existing.g * tone.g),
+                    (byte)(existing.b * tone.b), 255);
+            }
+
+            submeshes[lit].AddRange(submeshes[dark]);
+            submeshes[dark].Clear();
+        }
+
+        private static Color PaneTone(Vector3 at)
+        {
+            unchecked
+            {
+                uint hash = (uint)Mathf.RoundToInt(at.x * 10f) * 73856093u
+                            ^ (uint)Mathf.RoundToInt(at.y * 10f) * 19349663u
+                            ^ (uint)Mathf.RoundToInt(at.z * 10f) * 83492791u;
+                hash ^= hash >> 13;
+                hash *= 1274126177u;
+                hash ^= hash >> 16;
+                switch (hash % 16u)
+                {
+                    case 0:
+                        return new Color(0.24f, 0.42f, 0.78f);
+                    case 1:
+                    case 2:
+                        return new Color(0.95f, 0.92f, 0.86f);
+                    case 3:
+                    case 4:
+                    case 5:
+                        return new Color(0.40f, 0.22f, 0.10f);
+                    case 6:
+                    case 7:
+                    case 8:
+                    case 9:
+                        return new Color(0.92f, 0.50f, 0.20f);
+                    default:
+                        return new Color(1f, 0.70f, 0.38f);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Copies a finished mesh in, with the colours it already carries. What it is painted with goes
+        /// over the vertices whose alpha is <paramref name="paintMark"/>, and every alpha is written
+        /// rigid.
+        /// </summary>
+        public void AddMesh(int submesh, Mesh mesh, Matrix4x4 to, Color paint, byte paintMark)
+        {
+            EnsureColours();
+            Vector3[] from = mesh.vertices;
+            Vector3[] facing = mesh.normals;
+            Color32[] shade = mesh.colors32;
+            int first = vertices.Count;
+            for (int i = 0; i < from.Length; i++)
+            {
+                vertices.Add(to.MultiplyPoint3x4(from[i]));
+                normals.Add(to.MultiplyVector(facing[i]).normalized);
+                Color32 c = shade[i];
+                colours.Add(c.a == paintMark
+                    ? new Color32((byte)(c.r * paint.r), (byte)(c.g * paint.g), (byte)(c.b * paint.b), 255)
+                    : new Color32(c.r, c.g, c.b, 255));
+            }
+
+            foreach (int index in mesh.triangles)
+            {
+                submeshes[submesh].Add(first + index);
             }
         }
 
@@ -570,6 +673,29 @@ namespace Horizon.World
             AddTriangleFacing(submesh, a, c, d, outward);
         }
 
+        /// <summary>One triangle of the same kind as <see cref="AddMirroredQuad"/>.</summary>
+        public void AddMirroredTriangle(int submesh, Vector3 a, Vector3 b, Vector3 c, Vector3 outward)
+        {
+            bool turned = Vector3.Dot(Vector3.Cross(b - a, c - a), outward) < 0f;
+            AddTriangleFacing(submesh, a, turned ? c : b, turned ? b : c, outward);
+        }
+
+        /// <summary>
+        /// A quad written once for both halves of something symmetrical, so one of the two arrives wound the
+        /// other way. That is the caller's shape and not its mistake, and it stays out of the flip count.
+        /// </summary>
+        public void AddMirroredQuad(int submesh, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 outward)
+        {
+            if (Vector3.Dot(Vector3.Cross(b - a, c - a), outward) < 0f)
+            {
+                AddQuadFacing(submesh, d, c, b, a, outward);
+            }
+            else
+            {
+                AddQuadFacing(submesh, a, b, c, d, outward);
+            }
+        }
+
         /// <summary>Both windings of the same triangle, for foliage that has to be visible from either side.</summary>
         public void AddDoubleSided(int submesh, Vector3 a, Vector3 b, Vector3 c)
         {
@@ -653,6 +779,8 @@ namespace Horizon.World
 
                 if (colours != null)
                 {
+                    // Whatever was drawn after the last vertex anybody shaded still wants a colour.
+                    EnsureColours();
                     mesh.SetColors(colours);
                 }
             }
