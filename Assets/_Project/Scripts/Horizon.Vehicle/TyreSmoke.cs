@@ -53,6 +53,7 @@ namespace Horizon.Vehicle
         [SerializeField] private int maxParticlesPerFramePerWheel = 6;
 
         private ParticleSystem smoke;
+        private Rigidbody body;
 
         /// <summary>
         /// Fractional particles owed per wheel, carried between frames.
@@ -71,6 +72,8 @@ namespace Horizon.Vehicle
             {
                 vehicle = GetComponentInParent<VehicleController>();
             }
+
+            body = vehicle != null ? vehicle.GetComponent<Rigidbody>() : null;
         }
 
         private void OnDisable()
@@ -83,7 +86,7 @@ namespace Horizon.Vehicle
 
         private void LateUpdate()
         {
-            if (vehicle == null || smoke == null)
+            if (vehicle == null || smoke == null || body == null)
             {
                 return;
             }
@@ -128,19 +131,25 @@ namespace Horizon.Vehicle
         {
             // Lifted clear of the surface by half its own size, or the billboard is half-buried in the
             // road and reads as a stain rather than a cloud.
-            float size = Mathf.Lerp(minSize, maxSize, amount);
+            float size = Mathf.Lerp(minSize, maxSize, amount) * Random.Range(0.75f, 1.25f);
+
+            // Lit by the hour, or it glows at midnight. Thin at the first chirp and solid when alight.
+            Color colour = WheelSpray.AirLight();
+            colour.a = Mathf.Lerp(0.22f, 0.72f, amount) * (1f - 0.6f * vehicle.RoadWetness);
 
             var parameters = new ParticleSystem.EmitParams
             {
                 position = contact + Vector3.up * (size * 0.35f),
                 startSize = size,
+                startColor = colour,
                 applyShapeToPosition = false,
             };
 
             // Thrown up and back off the patch, with the spread coming from the system's own start
             // speed. Straight up would read as steam from a grating.
-            Vector3 eject = Vector3.up * (ejectSpeed * amount);
-            parameters.velocity = eject;
+            // Some of the car's own speed goes with it, so a long slide trails off down the road
+            // instead of standing where it began.
+            parameters.velocity = Vector3.up * (ejectSpeed * amount * 0.6f) + body.linearVelocity * 0.14f;
 
             smoke.Emit(parameters, count);
         }

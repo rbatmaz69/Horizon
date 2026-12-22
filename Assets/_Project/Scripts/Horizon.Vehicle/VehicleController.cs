@@ -448,6 +448,22 @@ namespace Horizon.Vehicle
         public float WeatherGrip { get; set; } = 1f;
 
         /// <summary>
+        /// How wet the road is, 0 to 1. Written by the weather beside <see cref="WeatherGrip"/> and read by
+        /// what the tyres throw up and leave behind. The handling takes nothing from it.
+        /// </summary>
+        public float RoadWetness { get; set; }
+
+        /// <summary>
+        /// How much countersteer the car adds by itself once it is sideways, 0 to 1.
+        ///
+        /// <para>A thumb on glass finds the opposite lock a quarter of a second late and lets go of it half a
+        /// second late, and both of those are a spin. Nought by default, so the handling bench and anything
+        /// else that drives this without a player measures the car alone; the game sets it from the
+        /// player's choice.</para>
+        /// </summary>
+        public float DriftHelp { get; set; }
+
+        /// <summary>
         /// The average grip multiplier the surfaces under the grounded wheels are asking for, 1 on
         /// tarmac. Read-only — this is measured, not set.
         ///
@@ -623,8 +639,27 @@ namespace Horizon.Vehicle
 
         public bool TryGetWheelSlip(int index, out Vector3 contactPoint, out float slipSpeed)
         {
-            contactPoint = Vector3.zero;
-            slipSpeed = 0f;
+            bool grounded = TryGetWheelContact(index, out WheelContact contact);
+            contactPoint = contact.Point;
+            slipSpeed = contact.SlipSpeed;
+            return grounded;
+        }
+
+        /// <summary>One tyre's contact with the ground: where, on what, and how fast it is sliding over it.</summary>
+        public struct WheelContact
+        {
+            public Vector3 Point;
+            public Vector3 Normal;
+            public SurfaceKind Surface;
+
+            /// <summary>Metres per second, as <see cref="TryGetWheelSlip"/> reports it.</summary>
+            public float SlipSpeed;
+        }
+
+        /// <summary>Reads one tyre's contact. False with the wheel in the air.</summary>
+        public bool TryGetWheelContact(int index, out WheelContact contact)
+        {
+            contact = default;
 
             if (index < 0 || index >= WheelCount)
             {
@@ -637,10 +672,12 @@ namespace Horizon.Vehicle
                 return false;
             }
 
-            contactPoint = wheel.ContactPoint;
+            contact.Point = wheel.ContactPoint;
+            contact.Normal = wheel.ContactNormal;
+            contact.Surface = wheel.Surface;
 
             float sliding = wheel.LateralSlip * BodySlideFraction();
-            slipSpeed = Mathf.Sqrt(sliding * sliding + wheel.LongitudinalSlip * wheel.LongitudinalSlip);
+            contact.SlipSpeed = Mathf.Sqrt(sliding * sliding + wheel.LongitudinalSlip * wheel.LongitudinalSlip);
             return true;
         }
 
@@ -920,7 +957,7 @@ namespace Horizon.Vehicle
                 lock01 = Mathf.Lerp(lock01, 1f, freed);
             }
 
-            float targetSteer = drive.Steer * config.MaxSteerAngle * lock01;
+            float targetSteer = WithDriftHelp(drive.Steer) * config.MaxSteerAngle * lock01;
             steerAngle = Mathf.MoveTowards(steerAngle, targetSteer, config.SteerRate * deltaTime);
 
             // Brake doubles as reverse once we are almost stopped — one pedal, no gear selection.
@@ -991,6 +1028,8 @@ namespace Horizon.Vehicle
             {
                 DriveWheel(i, deltaTime, driveTorquePerWheel, brake, drive.Handbrake);
             }
+
+            HoldLiftedWheels();
 
             GripCapacityG = gripBudget / Mathf.Max(1f, config.Mass * Physics.gravity.magnitude);
 
@@ -1498,7 +1537,7 @@ namespace Horizon.Vehicle
             float worst = 0f;
             for (int i = 0; i < WheelCount; i++)
             {
-                if (config.IsDriven(i))
+                if (config.IsDriven(i) && !IsLifted(i))
                 {
                     worst = Mathf.Max(worst, wheels[i].SlipRatio);
                 }
@@ -1522,6 +1561,55 @@ namespace Horizon.Vehicle
 
             return tractionCut;
         }
+
+        /// <summary>
+        /// Whether a wheel is carrying next to nothing: in the air, or touching with its spring all but slack.
+        /// </summary>
+        private bool IsLifted(int index)
+        {
+            float standing = config.Mass * Physics.gravity.magnitude * 0.25f;
+            return !wheels[index].Grounded || wheels[index].NormalLoad < standing * LiftedShare;
+        }
+
+        /// <summary>
+        /// What a limited-slip differential does, for the one case that cannot be driven without it.
+        ///
+        /// <para>A car standing across a verge can have three wheels loaded and the fourth hanging. The
+        /// torque is shared equally, so the fourth ran up to 110 m/s with nothing to stop it, traction control
+        /// answered that by cutting the engine for all four, and the car crept along at walking pace under
+        /// full throttle until the wheel had run down. So a lifted wheel is held near the slowest driven one,
+        /// and <see cref="UpdateTractionControl"/> does not ask it.</para>
+        ///
+        /// <para>A loaded wheel is never touched, so nothing the handling bench measures passes through here.</para>
+        /// </summary>
+        private void HoldLiftedWheels()
+        {
+            // The road counts as one of them, for a car with nothing on the ground at all: set down from a
+            // hand's width up under full throttle, all four ran away together and it sat there for two seconds.
+            float slowest = Mathf.Abs(forwardSpeed) / Mathf.Max(0.1f, config.WheelRadius);
+            for (int i = 0; i < WheelCount; i++)
+            {
+                if (config.IsDriven(i))
+                {
+                    slowest = Mathf.Min(slowest, Mathf.Abs(wheels[i].AngularVelocity));
+                }
+            }
+
+            float most = slowest + LiftedFreeSpeed / Mathf.Max(0.1f, config.WheelRadius);
+            for (int i = 0; i < WheelCount; i++)
+            {
+                if (config.IsDriven(i) && IsLifted(i))
+                {
+                    wheels[i].AngularVelocity = Mathf.Clamp(wheels[i].AngularVelocity, -most, most);
+                }
+            }
+        }
+
+        /// <summary>Share of its standing load under which a wheel counts as lifted.</summary>
+        private const float LiftedShare = 0.08f;
+
+        /// <summary>Metres per second a lifted wheel may turn faster than the slowest driven one.</summary>
+        private const float LiftedFreeSpeed = 6f;
 
         /// <summary>
         /// Mean speed of the driven wheels in rpm, ignoring direction.
@@ -1957,6 +2045,48 @@ namespace Horizon.Vehicle
         }
 
         /// <summary>
+        /// The driver's steering with the car's own share of opposite lock in it — see <see cref="DriftHelp"/>.
+        ///
+        /// <para>The front wheels are pointed where the car is going, which is what opposite lock is. It
+        /// comes in below the angle at which a slide counts as one, so it is already there when the tail
+        /// arrives. A driver who is countersteering harder is left alone; one steering into the corner is
+        /// answered in part, so the angle can still be held and still be pushed too far.</para>
+        /// </summary>
+        private float WithDriftHelp(float asked)
+        {
+            if (DriftHelp <= 0f || forwardSpeed < DriftHelpSpeed)
+            {
+                return asked;
+            }
+
+            float angle = Mathf.Abs(SlipAngle);
+            float sideways = Mathf.InverseLerp(config.DriftSlipAngle * 0.6f, config.DriftSlipAngle + 8f, angle);
+            if (sideways <= 0f)
+            {
+                return asked;
+            }
+
+            float help = Mathf.Clamp(SlipAngle / Mathf.Max(1f, config.MaxSteerAngle), -1f, 1f)
+                         * sideways * DriftHelp;
+
+            return asked * help > 0f
+                ? Mathf.Sign(help) * Mathf.Max(Mathf.Abs(asked), Mathf.Abs(help))
+                : Mathf.Clamp(asked + help, -1f, 1f);
+        }
+
+        /// <summary>Metres per second under which no countersteer is added. A handbrake turn on a car park
+        /// is meant to come all the way round.</summary>
+        private const float DriftHelpSpeed = 6f;
+
+        /// <summary>Slip in degrees from which an opening slide is held back, and where that is complete.</summary>
+        private const float DriftHelpFrom = 24f;
+
+        private const float DriftHelpFull = 50f;
+
+        /// <summary>At full help, how many times the ordinary drift damping is added.</summary>
+        private const float DriftHelpDamping = 6f;
+
+        /// <summary>
         /// The fraction of full lock the driver is allowed at this speed, 0 to 1.
         ///
         /// <para><b>Derived from what the tyres can hold, not drawn as a curve.</b> A car can only
@@ -2125,6 +2255,15 @@ namespace Horizon.Vehicle
             }
 
             float yawRate = Vector3.Dot(body.angularVelocity, transform.up);
+
+            // Opposite lock alone does not save a slide with the rear wheels locked: measured, a second of
+            // handbrake at 100 km/h went round with the help and without it. So the help also leans on a
+            // slide that is still opening, from the angle where one stops being held and starts being lost.
+            if (DriftHelp > 0f && forwardSpeed > DriftHelpSpeed && yawRate * SlipAngle < 0f)
+            {
+                past += DriftHelp * DriftHelpDamping
+                        * Mathf.InverseLerp(DriftHelpFrom, DriftHelpFull, Mathf.Abs(SlipAngle));
+            }
 
             // Force, not Impulse: a continuous torque for as long as the car is sideways. The first
             // version multiplied by deltaTime and passed Impulse, which is the same thing written twice

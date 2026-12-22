@@ -60,6 +60,12 @@ namespace Horizon.Vehicle
             /// whichever wheel is in them.
             /// </summary>
             public Mesh WheelMesh;
+
+            /// <summary>The two cameras fixed to this body, from the chassis origin. Measured off the mesh
+            /// by the setup tool, because a van has no bonnet and a pickup's is at eye height.</summary>
+            public Vector3 BonnetView;
+
+            public Vector3 DriverView;
         }
 
         [SerializeField] private Body[] bodies = new Body[0];
@@ -149,6 +155,14 @@ namespace Horizon.Vehicle
                 : default;
 
         /// <summary>The menu label for a body, or an empty string if the index is not one.</summary>
+        /// <summary>Where the bonnet camera of the showing body stands, from the chassis origin.</summary>
+        public Vector3 ActiveBonnetView =>
+            ActiveBody >= 0 && ActiveBody < BodyCount ? bodies[ActiveBody].BonnetView : default;
+
+        /// <summary>...and the one behind its windscreen.</summary>
+        public Vector3 ActiveDriverView =>
+            ActiveBody >= 0 && ActiveBody < BodyCount ? bodies[ActiveBody].DriverView : default;
+
         public string NameOf(int bodyIndex)
         {
             return bodyIndex >= 0 && bodyIndex < BodyCount ? bodies[bodyIndex].Name : string.Empty;
