@@ -41,7 +41,7 @@ strong silhouettes, colour and light doing the heavy lifting rather than texture
 
 ## Tech stack
 
-- **Unity 6 LTS** (`6000.3.x`), **URP**, C#, target **Android** (ARM64, IL2CPP)
+- **Unity 6** (`6000.7.1f1`), **URP**, C#, target **Android** (ARM64, IL2CPP)
 - Packages: `com.unity.inputsystem` (Active Input Handling = *Input System Package*),
   `com.unity.splines`, later `com.unity.adaptiveperformance`
 - Language for everything — docs, identifiers, commit messages — is **English**

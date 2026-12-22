@@ -14,10 +14,9 @@ menu command (step 3 below), so a fresh clone builds it in about three minutes.
 ### 1. Install Unity
 
 1. Install [Unity Hub](https://unity.com/download).
-2. Install **Unity 6.3 LTS — exactly `6000.3.21f1`**, Apple Silicon build. This is the version the
-   project is pinned to in `ProjectSettings/ProjectVersion.txt`. LTS is supported into December 2027;
-   the tech-stream releases (6.4, 6.5, …) are only maintained for a few months, which is the wrong
-   trade for a project you intend to live in.
+2. Install **Unity `6000.7.1f1`** exactly, Apple Silicon build. This is the version the
+   project is pinned to in `ProjectSettings/ProjectVersion.txt`. It is not an LTS release; the project ran on
+   `6000.3.21f1` LTS until December 2026, and commit `8667f81` is the one to revert to go back.
 3. In the module list tick **Android Build Support**, including its **OpenJDK** and
    **Android SDK & NDK Tools** sub-modules. This is the whole Android toolchain — no separate JDK or
    Android SDK install is needed.
@@ -122,7 +121,7 @@ ships inside Unity's Android module:
 
 ```
 mkdir -p ~/.horizon
-/Applications/Unity/Hub/Editor/6000.3.21f1/PlaybackEngines/AndroidPlayer/OpenJDK/bin/keytool \
+/Applications/Unity/Hub/Editor/6000.7.1f1/PlaybackEngines/AndroidPlayer/OpenJDK/bin/keytool \
   -genkeypair -v -keystore ~/.horizon/horizon-release.keystore \
   -alias horizon -keyalg RSA -keysize 2048 -validity 10000
 ```
