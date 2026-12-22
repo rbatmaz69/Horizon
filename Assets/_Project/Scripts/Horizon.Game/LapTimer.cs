@@ -77,10 +77,16 @@ namespace Horizon.Game
             return text;
         }
 
+        /// <summary>
+        /// Nothing written yet. Not −1, which is what <see cref="Assign"/> calls "no time": with one value
+        /// for both, a circuit nobody had driven showed the best lap of the one visited before it.
+        /// </summary>
+        private const int Unwritten = -2;
+
         private int gateShown = -1;
-        private int currentTenths = -1;
-        private int lastTenths = -1;
-        private int bestTenths = -1;
+        private int currentTenths = Unwritten;
+        private int lastTenths = Unwritten;
+        private int bestTenths = Unwritten;
         private bool shown;
 
         private void Update()
@@ -133,9 +139,9 @@ namespace Horizon.Game
 
                     // Forced to redraw on the way in: the numbers may not have moved since the last
                     // visit, and a panel that comes back showing nothing reads as broken.
-                    currentTenths = -1;
-                    lastTenths = -1;
-                    bestTenths = -1;
+                    currentTenths = Unwritten;
+                    lastTenths = Unwritten;
+                    bestTenths = Unwritten;
                     gateShown = -1;
                 }
             }
