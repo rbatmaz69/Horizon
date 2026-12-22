@@ -291,6 +291,7 @@ namespace Horizon.Game
             // Before ApplyPlace, which snaps the rig to the new framing rather than gliding into it.
             Bounds hull = bodySet.ActiveHull;
             chaseCamera?.SetBodyExtent(-hull.min.z, hull.max.y, hull.size.y);
+            chaseCamera?.SetMounts(bodySet.ActiveBonnetView, bodySet.ActiveDriverView);
 
             // Put the car back down properly after a body swap: Select has just changed the collider,
             // the mass and the centre of mass, and a taller shell would otherwise start the next

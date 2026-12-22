@@ -217,6 +217,7 @@ namespace Horizon.Game
             SetTyreSmokeEnabled(level.TyreSmokeParticles);
             SetAirRushEnabled(level.AirRushParticles);
             SetRainDrops(level.RainDrops);
+            SetWheelSpray(level.RainDrops);
             SetBloom(level.Bloom);
         }
 
@@ -323,6 +324,19 @@ namespace Horizon.Game
             if (weather != null)
             {
                 weather.DropScale = scale;
+            }
+        }
+
+        /// <summary>
+        /// Thinned with the rain and for its reason: spray says the road is wet and dust that it has ended,
+        /// so a weak phone gets a third of them rather than none.
+        /// </summary>
+        private static void SetWheelSpray(float share)
+        {
+            Vehicle.WheelSpray spray = FindFirstObjectByType<Vehicle.WheelSpray>();
+            if (spray != null)
+            {
+                spray.Share = share;
             }
         }
 

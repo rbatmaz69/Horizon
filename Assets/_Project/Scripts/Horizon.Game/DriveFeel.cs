@@ -48,6 +48,11 @@ namespace Horizon.Game
         [Range(0f, 1f)]
         [SerializeField] private float landingShake = 0.55f;
 
+        [Tooltip("Share of the full opposite lock the car adds in a slide while the player has the help "
+               + "switched on. At one the car holds any angle by itself and there is nothing left to do.")]
+        [Range(0f, 1f)]
+        [SerializeField] private float driftHelp = 0.7f;
+
         /// <summary>
         /// How many wheels may still be down and the car still count as flying.
         ///
@@ -92,6 +97,8 @@ namespace Horizon.Game
                     return;
                 }
             }
+
+            vehicle.DriftHelp = PlayerChoices.DriftHelp ? driftHelp : 0f;
 
             if (vehicle.GroundedWheelCount <= AirborneWheelCount)
             {

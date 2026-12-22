@@ -234,6 +234,7 @@ namespace Horizon.Game
             if (vehicle != null)
             {
                 vehicle.WeatherGrip = Mathf.Lerp(1f, wetGrip, Rain01);
+                vehicle.RoadWetness = Rain01 * (1f - cold);
             }
 
             if (rainAudio != null)

@@ -47,6 +47,7 @@ namespace Horizon.Game
         [SerializeField] private Slider vehicleVolumeSlider;
         [SerializeField] private Slider interfaceVolumeSlider;
         [SerializeField] private Text hapticsLabel;
+        [SerializeField] private Text driftHelpLabel;
         [SerializeField] private GameObject recalibrateButton;
 
         [Header("Start widgets")]
@@ -677,6 +678,14 @@ namespace Horizon.Game
             RefreshAudio();
         }
 
+        /// <summary>Turns the car's own opposite lock on or off. DriveFeel passes it on.</summary>
+        public void ToggleDriftHelp()
+        {
+            PlayerChoices.DriftHelp = !PlayerChoices.DriftHelp;
+            PlayerChoices.Save();
+            RefreshSettings();
+        }
+
         public void OnSteerSensitivityChanged(float value)
         {
             TouchControlState.SteerSensitivity01 = Mathf.Clamp01(value);
@@ -738,6 +747,11 @@ namespace Horizon.Game
             if (schemeLabel != null && router != null)
             {
                 schemeLabel.text = router.ActiveSchemeName;
+            }
+
+            if (driftHelpLabel != null)
+            {
+                driftHelpLabel.text = PlayerChoices.DriftHelp ? "Drift help: on" : "Drift help: off";
             }
 
             // Only offer to recalibrate the thing that can be calibrated.

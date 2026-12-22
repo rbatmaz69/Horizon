@@ -39,6 +39,9 @@ namespace Horizon.Game
                + "scheme: these are readouts, not controls.")]
         [SerializeField] private GameObject instruments;
 
+        [Tooltip("The camera and look-back buttons. Shown in every scheme.")]
+        [SerializeField] private GameObject viewButtons;
+
         private bool paused;
 
         private void Awake()
@@ -97,6 +100,7 @@ namespace Horizon.Game
             // No scheme test: the dial says nothing about how you steer. It still goes away with the
             // rest of the HUD while paused, which is also what keeps it off the start screen.
             Show(instruments, driving);
+            Show(viewButtons, driving);
         }
 
         private static void Show(GameObject target, bool visible)

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Horizon.Core;
 using UnityEngine;
 
 namespace Horizon.Game
@@ -96,6 +97,9 @@ namespace Horizon.Game
         /// the notice says — and it costs a few hundred bytes. Newline-separated because a viewpoint
         /// name cannot contain one, where it can and does contain commas, spaces and non-ASCII.</para>
         /// </summary>
+        private const string ViewKey = "Horizon.View";
+        private const string DriftHelpKey = "Horizon.DriftHelp";
+
         private const string VisitedKey = "Horizon.Visited";
 
         /// <summary>
@@ -258,6 +262,12 @@ namespace Horizon.Game
         /// </summary>
         public static bool Haptics { get; set; } = true;
 
+        /// <summary>Which camera the drive is watched from.</summary>
+        public static CameraView View { get; set; } = CameraView.Near;
+
+        /// <summary>Whether the car adds opposite lock of its own in a slide.</summary>
+        public static bool DriftHelp { get; set; } = true;
+
         public static float Distance { get; private set; }
 
         /// <summary>
@@ -373,6 +383,8 @@ namespace Horizon.Game
             VehicleVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(VehicleVolumeKey, 1f));
             InterfaceVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(InterfaceVolumeKey, 1f));
             Haptics = PlayerPrefs.GetInt(HapticsKey, 1) != 0;
+            View = (CameraView)Mathf.Clamp(PlayerPrefs.GetInt(ViewKey, 0), 0, ChaseCamera.ViewCount - 1);
+            DriftHelp = PlayerPrefs.GetInt(DriftHelpKey, 1) != 0;
 
             Distance = PlayerPrefs.GetFloat(DistanceKey, 0f);
 
@@ -415,6 +427,8 @@ namespace Horizon.Game
             PlayerPrefs.SetFloat(VehicleVolumeKey, VehicleVolume);
             PlayerPrefs.SetFloat(InterfaceVolumeKey, InterfaceVolume);
             PlayerPrefs.SetInt(HapticsKey, Haptics ? 1 : 0);
+            PlayerPrefs.SetInt(ViewKey, (int)View);
+            PlayerPrefs.SetInt(DriftHelpKey, DriftHelp ? 1 : 0);
             PlayerPrefs.Save();
         }
 

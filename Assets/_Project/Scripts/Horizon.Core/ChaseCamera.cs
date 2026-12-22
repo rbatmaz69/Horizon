@@ -2,6 +2,22 @@ using UnityEngine;
 
 namespace Horizon.Core
 {
+    /// <summary>Where the drive is watched from. Saved as a number, so append and never insert.</summary>
+    public enum CameraView
+    {
+        /// <summary>Behind the car. The framing everything else here was tuned on.</summary>
+        Near = 0,
+
+        /// <summary>Behind it, further off and higher: more road and less car.</summary>
+        Far = 1,
+
+        /// <summary>Fixed over the bonnet.</summary>
+        Bonnet = 2,
+
+        /// <summary>Fixed behind the windscreen.</summary>
+        Driver = 3,
+    }
+
     /// <summary>
     /// Smoothed follow camera. Most of what a player calls "feel" is actually camera behaviour, so
     /// this is hand-rolled rather than delegated: we want direct control over how the framing lags
@@ -130,6 +146,32 @@ namespace Horizon.Core
                + "longitudinal one: a corner is a sustained state and the cue must not flicker through "
                + "a quick direction change.")]
         [SerializeField] private float corneringSmoothing = 5f;
+
+        [Tooltip("Metres the aim moves into a corner at the reference lateral acceleration, so the road "
+               + "that is coming takes the middle of the frame and the car moves to the outside of it.")]
+        [SerializeField] private float lookIntoCorner = 1.5f;
+
+        [Tooltip("How fast that arrives, per second. Slow: a turn of the head and not a flick, and a quick "
+               + "left-right should be over before it has begun.")]
+        [SerializeField] private float lookIntoCornerRate = 2.2f;
+
+        [Header("Other views")]
+        [Tooltip("The far view's distance and height, as multiples of the near one's.")]
+        [SerializeField] private float farDistance = 1.5f;
+
+        [SerializeField] private float farHeight = 1.55f;
+
+        [Tooltip("Field of view of the two fixed cameras at a standstill. Wider than behind the car, "
+               + "because there is no car in the frame to say how fast it is going.")]
+        [SerializeField] private float mountedFieldOfView = 66f;
+
+        [Tooltip("How much of the car's own pitch and roll the fixed cameras take. All of it is a camera "
+               + "bolted to a car, which on a phone is seasickness.")]
+        [Range(0f, 1f)]
+        [SerializeField] private float mountedTilt = 0.55f;
+
+        [Tooltip("Degrees the fixed cameras turn into a corner at the reference lateral acceleration.")]
+        [SerializeField] private float mountedLook = 5f;
 
         [Header("High-speed buffeting")]
         [Tooltip("Peak rig tremor at full speed, degrees.\n\n"
@@ -320,6 +362,66 @@ namespace Horizon.Core
             impactSeed = Random.value * 100f;
         }
 
+        /// <summary>How many views there are to step through.</summary>
+        public const int ViewCount = 4;
+
+        private const float ChaseNearPlane = 0.3f;
+
+        /// <summary>The dashboard is thirty centimetres from the lens.</summary>
+        private const float MountedNearPlane = 0.08f;
+
+        private CameraView view = CameraView.Near;
+        private bool lookBack;
+        private float cornerLook;
+        private Vector3 bonnetMount = new Vector3(0f, 0.75f, 0.9f);
+        private Vector3 driverMount = new Vector3(-0.4f, 0.55f, 0.1f);
+
+        /// <summary>
+        /// Which camera. Between the two behind the car the rig glides; to and from a fixed one it cuts,
+        /// because the way between them leads through the back seat.
+        /// </summary>
+        public CameraView View
+        {
+            get => view;
+            set
+            {
+                if (view == value)
+                {
+                    return;
+                }
+
+                bool cut = IsMounted || value == CameraView.Bonnet || value == CameraView.Driver;
+                view = value;
+                if (cut)
+                {
+                    SnapToTarget();
+                }
+            }
+        }
+
+        /// <summary>Looks behind for as long as it is set. A cut both ways, as a mirror is.</summary>
+        public bool LookBack
+        {
+            get => lookBack;
+            set
+            {
+                if (lookBack != value)
+                {
+                    lookBack = value;
+                    SnapToTarget();
+                }
+            }
+        }
+
+        private bool IsMounted => view == CameraView.Bonnet || view == CameraView.Driver;
+
+        /// <summary>Where the two fixed cameras stand on this body, from the target's origin.</summary>
+        public void SetMounts(Vector3 bonnet, Vector3 driver)
+        {
+            bonnetMount = bonnet;
+            driverMount = driver;
+        }
+
         private void Awake()
         {
             cameraComponent = GetComponent<Camera>();
@@ -354,6 +456,24 @@ namespace Horizon.Core
             smoothedLateral = 0f;
             previousVelocity = Vector3.zero;
             hasPreviousVelocity = false;
+            cornerLook = 0f;
+
+            if (cameraComponent == null)
+            {
+                cameraComponent = GetComponent<Camera>();
+            }
+
+            if (cameraComponent != null)
+            {
+                cameraComponent.nearClipPlane = IsMounted ? MountedNearPlane : ChaseNearPlane;
+                cameraComponent.fieldOfView = WantedFieldOfView();
+            }
+
+            if (IsMounted || lookBack)
+            {
+                PlaceFixed();
+                return;
+            }
 
             Vector3 desired = ComputeDesiredPosition(out Vector3 aimPoint);
             smoothedRotation = Quaternion.LookRotation(aimPoint - desired, Vector3.up);
@@ -368,6 +488,16 @@ namespace Horizon.Core
             }
 
             UpdateAcceleration();
+
+            cornerLook = Mathf.Lerp(
+                cornerLook, LateralFraction(), 1f - Mathf.Exp(-lookIntoCornerRate * Time.deltaTime));
+
+            if (IsMounted || lookBack)
+            {
+                PlaceFixed();
+                UpdateFieldOfView();
+                return;
+            }
 
             Vector3 desired = ComputeDesiredPosition(out Vector3 aimPoint);
 
@@ -394,6 +524,53 @@ namespace Horizon.Core
             transform.rotation = smoothedRotation * LeanOffset() * ShakeOffset() * ImpactOffset();
 
             UpdateFieldOfView();
+        }
+
+        /// <summary>
+        /// Places a camera that is part of the car: the two fixed views, and the look back.
+        ///
+        /// <para>No smoothing on the position. The target is interpolated, and a lens thirty centimetres
+        /// from a dashboard that lags by one of them is inside it.</para>
+        /// </summary>
+        private void PlaceFixed()
+        {
+            Vector3 ahead = Vector3.ProjectOnPlane(target.forward, Vector3.up);
+            Quaternion level = ahead.sqrMagnitude > 0.0001f
+                ? Quaternion.LookRotation(ahead, Vector3.up)
+                : target.rotation;
+
+            if (lookBack)
+            {
+                float rear = hasBodyExtent ? bodyRear : referenceRear;
+                float roof = hasBodyExtent ? bodyRoof : referenceRoof;
+
+                if (IsMounted)
+                {
+                    // From the tail, so there is no car in the way.
+                    transform.SetPositionAndRotation(
+                        target.TransformPoint(new Vector3(0f, roof * 0.8f, -rear - 0.1f)),
+                        level * Quaternion.Euler(4f, 180f, 0f));
+                    return;
+                }
+
+                // From in front of the car, looking over it at what is behind.
+                float scale = hasBodyExtent ? bodyScale : 1f;
+                Vector3 pivot = target.position + Vector3.up * roof;
+                Vector3 desired = target.position + level * new Vector3(0f, 0f, rear + scale * 3.6f)
+                                + Vector3.up * (roof + scale * 1.5f);
+                desired = ResolveObstacles(pivot, desired);
+
+                transform.SetPositionAndRotation(
+                    desired, Quaternion.LookRotation(pivot - desired, Vector3.up) * Quaternion.Euler(-6f, 0f, 0f));
+                return;
+            }
+
+            Vector3 mount = view == CameraView.Bonnet ? bonnetMount : driverMount;
+            Quaternion facing = Quaternion.Slerp(level, target.rotation, mountedTilt)
+                                * Quaternion.Euler(3f, mountedLook * cornerLook, 0f);
+
+            transform.SetPositionAndRotation(
+                target.TransformPoint(mount), facing * ShakeOffset() * ImpactOffset());
         }
 
         /// <summary>Flat speed as a 0..1 fraction of <see cref="fieldOfViewReferenceSpeed"/>.</summary>
@@ -646,16 +823,19 @@ namespace Horizon.Core
 
             Vector3 pivot = target.position - smoothedBackward * aimAhead
                           + Vector3.up * (aimHeight - heightDrop);
-            aimPoint = pivot + flatVelocity * lookAheadTime;
+            aimPoint = pivot + flatVelocity * lookAheadTime
+                     + Vector3.Cross(smoothedBackward, Vector3.up) * (lookIntoCorner * cornerLook);
 
             // Under power the rig falls back and the car pulls away from the camera; braking draws it
             // in. Half the travel on the braking side, because the frame closing is the more noticeable
             // of the two directions.
             float acceleration01 = AccelerationFraction();
-            float rigDistance = rear + scale * (distance - referenceRear) + accelerationDistanceGain
+            bool far = view == CameraView.Far;
+            float rigDistance = rear + scale * (distance * (far ? farDistance : 1f) - referenceRear)
+                + accelerationDistanceGain
                 * (acceleration01 > 0f ? acceleration01 : acceleration01 * 0.5f);
 
-            float rigHeight = roof + scale * (height - referenceRoof) - heightDrop;
+            float rigHeight = roof + scale * (height * (far ? farHeight : 1f) - referenceRoof) - heightDrop;
 
             // The rig swings towards the outside of the corner. The aim point is deliberately left
             // where it is, so this changes where the camera is standing and not what it is looking at —
@@ -708,17 +888,7 @@ namespace Horizon.Core
                 return;
             }
 
-            float speedGain = maxFieldOfViewGain * ShapedSpeedFraction();
-
-            // The second term is the one that makes acceleration visible. Speed alone changes smoothly,
-            // so a frame driven by it is never seen changing; this one is only there while the car is
-            // actually gaining, which is exactly when there is something to say.
-            float acceleration01 = AccelerationFraction();
-            float accelerationGain = acceleration01 > 0f
-                ? accelerationFieldOfViewGain * acceleration01
-                : brakingFieldOfViewLoss * acceleration01;
-
-            float wanted = baseFieldOfView + speedGain + accelerationGain;
+            float wanted = WantedFieldOfView();
 
             // Asymmetric, and this is the whole point of the change rather than a detail of it. Opening
             // promptly under power and closing slowly on the overrun is what turns a lift-off into
@@ -730,6 +900,24 @@ namespace Horizon.Core
                 cameraComponent.fieldOfView,
                 wanted,
                 1f - Mathf.Exp(-rate * Time.deltaTime));
+        }
+
+        /// <summary>The field of view this speed and this acceleration ask for, unsmoothed.</summary>
+        private float WantedFieldOfView()
+        {
+            float speedGain = maxFieldOfViewGain * ShapedSpeedFraction();
+
+            // The second term is the one that makes acceleration visible. Speed alone changes smoothly,
+            // so a frame driven by it is never seen changing; this one is only there while the car is
+            // actually gaining, which is exactly when there is something to say.
+            float acceleration01 = AccelerationFraction();
+            float accelerationGain = acceleration01 > 0f
+                ? accelerationFieldOfViewGain * acceleration01
+                : brakingFieldOfViewLoss * acceleration01;
+
+            return IsMounted
+                ? mountedFieldOfView + 0.6f * (speedGain + accelerationGain)
+                : baseFieldOfView + speedGain + accelerationGain;
         }
     }
 }
