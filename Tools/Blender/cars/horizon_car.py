@@ -266,7 +266,7 @@ def export(objects, filename):
                              bake_anim=False, path_mode='STRIP')
 
 
-def studio(folder, name, body, wheel, spec, shots=None, size=(1280, 720)):
+def studio(folder, name, body, wheel, spec, shots=None, size=(1280, 720), aim=-0.12):
     """Preview renders. Wheels are placed where the game puts them, so the stance can be judged."""
     s = bpy.context.scene
     s.render.engine = 'BLENDER_EEVEE'
@@ -312,6 +312,6 @@ def studio(folder, name, body, wheel, spec, shots=None, size=(1280, 720)):
     for key, (loc, lens) in shots.items():
         co.location = loc
         cam.lens = lens
-        co.rotation_euler = (P(0, -0.12, 0) - loc).to_track_quat('-Z', 'Y').to_euler()
+        co.rotation_euler = (P(0, aim, 0) - loc).to_track_quat('-Z', 'Y').to_euler()
         s.render.filepath = os.path.join(folder, f"{name}_{key}.png")
         bpy.ops.render.render(write_still=True)
