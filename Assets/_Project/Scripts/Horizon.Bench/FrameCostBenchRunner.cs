@@ -36,11 +36,15 @@ namespace Horizon.EditorTools
     /// a table of the cap, measured to three decimal places, saying nothing whatever about the
     /// world. The cap is put back in <see cref="Finish"/>.</para>
     ///
-    /// <para><b>What the numbers are and are not.</b> Batches, set-pass calls and triangles come from
+    /// <para><b>What the numbers are and are not.</b> Draw calls, set-pass calls and triangles come from
     /// <c>UnityStats</c>, which reports a frame that was really rendered — after frustum culling and
     /// after the SRP batcher, which is exactly the half the build's draw-call budget says it cannot
     /// see. The milliseconds are a desktop editor's and are worth reading against each other, never as
     /// a phone's frame rate. The GPU cost on a tile renderer is a device question and stays one.</para>
+    ///
+    /// <para><b>Draw calls and not batches</b>, because Unity 6000.7 removed <c>UnityStats.batches</c>
+    /// and offers no profiler counter in its place. The two are not the same figure, so a report
+    /// written before that change is not comparable with one written after it.</para>
     /// </summary>
     public sealed class FrameCostBenchRunner : MonoBehaviour
     {
@@ -72,7 +76,6 @@ namespace Horizon.EditorTools
         private struct Station
         {
             public Vector3 Position;
-            public int Batches;
             public int SetPass;
             public int DrawCalls;
             public int Triangles;
@@ -286,7 +289,6 @@ namespace Horizon.EditorTools
             ProfilerRecorder allocated = ProfilerRecorder.StartNew(
                 ProfilerCategory.Memory, "GC Allocated In Frame");
 
-            long batches = 0;
             long setPass = 0;
             long drawCalls = 0;
             long triangles = 0;
@@ -297,7 +299,6 @@ namespace Horizon.EditorTools
             {
                 yield return null;
 
-                batches += UnityStats.batches;
                 setPass += UnityStats.setPassCalls;
                 drawCalls += UnityStats.drawCalls;
                 triangles += UnityStats.triangles;
@@ -336,7 +337,7 @@ namespace Horizon.EditorTools
             // with a confident zero, which is the shape of an answer. Reported per station rather
             // than once at the end, because which stations came back empty is what tells the two
             // cases apart.
-            if (batches == 0)
+            if (drawCalls == 0)
             {
                 Debug.LogError(
                     $"[Horizon] Frame cost: station {index + 1} drew nothing across "
@@ -348,7 +349,6 @@ namespace Horizon.EditorTools
             row[index] = new Station
             {
                 Position = position,
-                Batches = Mathf.RoundToInt(batches / (float)MeasuredFrames),
                 SetPass = Mathf.RoundToInt(setPass / (float)MeasuredFrames),
                 DrawCalls = Mathf.RoundToInt(drawCalls / (float)MeasuredFrames),
                 Triangles = Mathf.RoundToInt(triangles / (float)MeasuredFrames),
@@ -382,13 +382,13 @@ namespace Horizon.EditorTools
             text.AppendLine($"Device:   {SystemInfo.graphicsDeviceName}");
             text.AppendLine($"Frames:   {WarmFrames} warm, {MeasuredFrames} measured per station");
             text.AppendLine();
-            text.AppendLine("Batches, set-pass calls and triangles are what the renderer really did:");
+            text.AppendLine("Draw calls, set-pass calls and triangles are what the renderer really did:");
             text.AppendLine("after frustum culling and after the SRP batcher, which is the half the");
             text.AppendLine("build's draw-call budget says it cannot see. Milliseconds are a desktop");
             text.AppendLine("editor's and mean something against each other, not as a phone's frame");
             text.AppendLine("rate. The GPU cost on a tile renderer is a device question and stays one.");
 
-            int worstBatches = 0;
+            int worstDrawCalls = 0;
             string worstWhere = "-";
             long worstBytes = 0;
 
@@ -400,7 +400,7 @@ namespace Horizon.EditorTools
                 text.AppendLine(string.Format(
                     culture,
                     "{0,3}  {1,16}{2,9}{3,9}{4,10}{5,9}{6,9}{7,11}",
-                    "#", "where", "batches", "setpass", "tris k", "ms", "worst", "GC B/frame"));
+                    "#", "where", "draws", "setpass", "tris k", "ms", "worst", "GC B/frame"));
 
                 Station[] row = table[p];
                 for (int s = 0; s < row.Length; s++)
@@ -412,16 +412,16 @@ namespace Horizon.EditorTools
                         "{0,3}  {1,16}{2,9}{3,9}{4,10}{5,9}{6,9}{7,11}",
                         s + 1,
                         $"({station.Position.x:0}, {station.Position.z:0})",
-                        station.Batches,
+                        station.DrawCalls,
                         station.SetPass,
                         (station.Triangles / 1000f).ToString("F0", culture),
                         station.MeanMilliseconds.ToString("F2", culture),
                         station.WorstMilliseconds.ToString("F2", culture),
                         station.BytesPerFrame < 0 ? "-" : station.BytesPerFrame.ToString(culture)));
 
-                    if (station.Batches > worstBatches)
+                    if (station.DrawCalls > worstDrawCalls)
                     {
-                        worstBatches = station.Batches;
+                        worstDrawCalls = station.DrawCalls;
                         worstWhere = $"{presets[p]} at station {s + 1} "
                                    + $"({station.Position.x:0}, {station.Position.z:0})";
                     }
@@ -443,7 +443,7 @@ namespace Horizon.EditorTools
             // own figure counts material slots on everything inside the load radius with no culling
             // and no batching; this one is what the renderer was asked to do. If they are far apart,
             // the thing to change is the threshold in ReportDrawCallBudget and not the world.
-            Debug.Log($"[Horizon] Frame cost: worst measured batch count is {worstBatches}, at "
+            Debug.Log($"[Horizon] Frame cost: worst measured draw-call count is {worstDrawCalls}, at "
                     + $"{worstWhere}. Compare against the build's upper bound for the same station.");
 
             if (worstBytes > 0)

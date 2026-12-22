@@ -20,8 +20,8 @@ namespace Horizon.EditorTools
     ///
     /// <para><b>Why it is a Play-mode bench and not a preview renderer.</b> Twenty-odd tools here
     /// photograph the world, because what goes wrong in a world is visible and silent. A frame cost is
-    /// the opposite: a station that draws four hundred batches and one that draws eight hundred are
-    /// the same photograph. <c>UnityStats</c> reports batches, set-pass calls and triangles for a
+    /// the opposite: a station that draws four hundred draw calls and one that draws eight hundred are
+    /// the same photograph. <c>UnityStats</c> reports draw calls, set-pass calls and triangles for a
     /// frame that was really rendered, which only happens in Play mode — the same wall
     /// <c>HandlingBench</c> hit, and this is built on that one's shape deliberately rather than on a
     /// new one.</para>
@@ -97,7 +97,7 @@ namespace Horizon.EditorTools
         private static void Begin()
         {
             // Batch mode cannot answer this question, and it was tried: the run completes, every
-            // station reports zero batches, and the runner errors on each one rather than writing a
+            // station reports zero draw calls, and the runner errors on each one rather than writing a
             // table of confident noughts. UnityStats reports the *Game view's* last frame, and a
             // batch editor has no Game view — so there is nothing for it to read however much the
             // world is rendering offscreen. -nographics is the louder version of the same thing.
