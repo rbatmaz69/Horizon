@@ -187,7 +187,15 @@ namespace Horizon.World
         /// needed the tint set immediately before every emit would have had to unpick all of them, for
         /// a mesh that comes out identical either way.</para>
         /// </summary>
-        public const int SubmeshCount = LampPoolSubmesh + 1;
+        // Everything from here on carries a tint, so each of these is a colour and not a draw call.
+        public const int TimberSubmesh = LampPoolSubmesh + 1;
+        public const int TimberPaleSubmesh = TimberSubmesh + 1;
+        public const int StoneSubmesh = TimberPaleSubmesh + 1;
+        public const int FrameSubmesh = StoneSubmesh + 1;
+        public const int BloomSubmesh = FrameSubmesh + 1;
+        public const int BloomPaleSubmesh = BloomSubmesh + 1;
+
+        public const int SubmeshCount = BloomPaleSubmesh + 1;
 
         /// <summary>
         /// The colour each submesh is tinted with when the opaque ones are merged, or null where a
@@ -218,6 +226,12 @@ namespace Horizon.World
             tints[TrimSubmesh] = TrimColour;
             tints[GardenSubmesh] = GardenColour;
             tints[AccentSubmesh] = AccentColour;
+            tints[TimberSubmesh] = new Color(0.20f, 0.10f, 0.050f);
+            tints[TimberPaleSubmesh] = new Color(0.40f, 0.23f, 0.12f);
+            tints[StoneSubmesh] = new Color(0.40f, 0.38f, 0.34f);
+            tints[FrameSubmesh] = new Color(0.90f, 0.88f, 0.82f);
+            tints[BloomSubmesh] = new Color(0.66f, 0.05f, 0.05f);
+            tints[BloomPaleSubmesh] = new Color(0.86f, 0.36f, 0.45f);
 
             return tints;
         }
@@ -248,7 +262,6 @@ namespace Horizon.World
             return random.Chance(litChance) ? WindowLitSubmesh : WindowDarkSubmesh;
         }
 
-        /// <summary>How deep a window sits back into the wall. This is what gives a façade a shadow.</summary>
         private const float Reveal = 0.16f;
 
         /// <summary>Floor-to-floor height in the city, metres.</summary>
@@ -589,33 +602,9 @@ namespace Horizon.World
             float litChance,
             ref PlantRandom random)
         {
-            float x0 = centerX - halfWidth;
-            float x1 = centerX + halfWidth;
-            float y1 = baseY + height;
-            float back = wallZ - Reveal;
+            AddFramedWindow(buffer, place, centerX, baseY, wallZ, halfWidth, height, 0, FrameSubmesh,
+                GlassSubmesh(ref random, litChance));
 
-            // The four sides of the recess, in the wall colour so they read as the wall's own thickness.
-            // A reveal looks *inwards*, across the opening — that is the whole point of a reveal, and
-            // stating it is what stops the jambs being wound by accident.
-            buffer.AddQuadFacing(wallSubmesh,
-                place.ToWorld(x0, baseY, wallZ), place.ToWorld(x0, baseY, back),
-                place.ToWorld(x0, y1, back), place.ToWorld(x0, y1, wallZ), place.Right);
-            buffer.AddQuadFacing(wallSubmesh,
-                place.ToWorld(x1, baseY, back), place.ToWorld(x1, baseY, wallZ),
-                place.ToWorld(x1, y1, wallZ), place.ToWorld(x1, y1, back), -place.Right);
-            buffer.AddQuadFacing(wallSubmesh,
-                place.ToWorld(x0, y1, wallZ), place.ToWorld(x0, y1, back),
-                place.ToWorld(x1, y1, back), place.ToWorld(x1, y1, wallZ), -place.Up);
-            buffer.AddQuadFacing(wallSubmesh,
-                place.ToWorld(x0, baseY, back), place.ToWorld(x0, baseY, wallZ),
-                place.ToWorld(x1, baseY, wallZ), place.ToWorld(x1, baseY, back), place.Up);
-
-            // The glass itself, at the back of the recess.
-            buffer.AddQuadFacing(GlassSubmesh(ref random, litChance),
-                place.ToWorld(x0, baseY, back), place.ToWorld(x1, baseY, back),
-                place.ToWorld(x1, y1, back), place.ToWorld(x0, y1, back), place.Forward);
-
-            // Sill, projecting past the opening on both sides.
             AddBox(buffer, place, TrimSubmesh, centerX, baseY - 0.1f, wallZ + 0.04f,
                 halfWidth + 0.1f, 0.09f, 0.09f);
 
@@ -1074,37 +1063,54 @@ namespace Horizon.World
             ref PlantRandom random)
         {
             float sign = facingRight ? 1f : -1f;
-            float y1 = baseY + height;
-            float back = wallX - sign * Reveal;
-
-            // The recess is cut along -X on one flank and along +X on the other, and a reflection reverses
-            // winding — so a single hard-coded corner order can only ever be right for one of them. It was:
-            // every window on the right-hand flank was inside out, which reads as a window that is simply
-            // missing rather than as an error. Swapping the two z corners with the flank mirrors it back,
-            // and the whole helper is then correct on both sides for the same reason it is correct on one.
-            float zNear = centerZ + halfWidth * sign;
-            float zFar = centerZ - halfWidth * sign;
-
-            buffer.AddQuadFacing(wallSubmesh,
-                place.ToWorld(wallX, baseY, zNear), place.ToWorld(back, baseY, zNear),
-                place.ToWorld(back, y1, zNear), place.ToWorld(wallX, y1, zNear), -place.Forward * sign);
-            buffer.AddQuadFacing(wallSubmesh,
-                place.ToWorld(back, baseY, zFar), place.ToWorld(wallX, baseY, zFar),
-                place.ToWorld(wallX, y1, zFar), place.ToWorld(back, y1, zFar), place.Forward * sign);
-            buffer.AddQuadFacing(wallSubmesh,
-                place.ToWorld(wallX, y1, zNear), place.ToWorld(back, y1, zNear),
-                place.ToWorld(back, y1, zFar), place.ToWorld(wallX, y1, zFar), -place.Up);
-            buffer.AddQuadFacing(wallSubmesh,
-                place.ToWorld(back, baseY, zNear), place.ToWorld(wallX, baseY, zNear),
-                place.ToWorld(wallX, baseY, zFar), place.ToWorld(back, baseY, zFar), place.Up);
-
-            buffer.AddQuadFacing(GlassSubmesh(ref random, litChance),
-                place.ToWorld(back, baseY, zNear), place.ToWorld(back, baseY, zFar),
-                place.ToWorld(back, y1, zFar), place.ToWorld(back, y1, zNear), place.Right * sign);
+            AddFramedWindow(buffer, place, centerZ, baseY, Mathf.Abs(wallX), halfWidth, height,
+                facingRight ? 1 : -1, FrameSubmesh, GlassSubmesh(ref random, litChance));
 
             AddBox(buffer, place, TrimSubmesh, wallX + sign * 0.04f, baseY - 0.1f, centerZ,
                 0.09f, 0.09f, halfWidth + 0.1f);
         }
 
+        /// <summary>
+        /// A pane, its frame and the bars across it, all standing on the wall rather than cut into it.
+        ///
+        /// <para><b>On the wall, because the wall is a closed box.</b> The panes used to sit sixteen
+        /// centimetres behind the façade in a recess that was drawn but never cut, so not one window of
+        /// any house in this world was visible from the street, by day or lit at night. The counts were
+        /// right in every build.</para>
+        /// </summary>
+        /// <param name="across">Along the wall: x on the front, z on a flank.</param>
+        /// <param name="wall">How far the wall stands from the middle of the house.</param>
+        /// <param name="side">0 for the street face, ±1 for the flanks.</param>
+        public static void AddFramedWindow(
+            VegetationMeshBuffer buffer, in PlantPlacement place, float across, float sill, float wall,
+            float half, float height, int side, int frame, int glass)
+        {
+            // A local function may not reach an `in` parameter.
+            PlantPlacement p = place;
+            Vector3 outward = side == 0 ? p.Forward : p.Right * side;
+            Vector3 along = side == 0 ? p.Right : p.Forward * -side;
+            float at = side == 0 ? across : across * -side;
+            Vector3 centre = p.Position
+                             + (along * at + outward * wall + p.Up * sill) * p.Scale;
+
+            Vector3 On(float x, float y, float proud) =>
+                centre + (along * x + p.Up * y + outward * proud) * p.Scale;
+
+            void Pane(int submesh, float x0, float y0, float x1, float y1, float proud) =>
+                buffer.AddQuadFacing(submesh, On(x0, y0, proud), On(x1, y0, proud),
+                    On(x1, y1, proud), On(x0, y1, proud), outward);
+
+            Pane(frame, -half - 0.09f, -0.09f, half + 0.09f, height + 0.09f, 0.025f);
+
+            int mark = buffer.VertexCount;
+            Pane(glass, -half, 0f, half, height, 0.045f);
+
+            // Under its own lintel, so the top of the pane is the dark end of it.
+            float middle = Vector3.Dot(On(0f, height * 0.5f, 0f), Vector3.up);
+            buffer.Occlude(mark, (position, normal) => position.y > middle ? 0.7f : 1f);
+
+            Pane(frame, -0.028f, 0f, 0.028f, height, 0.06f);
+            Pane(frame, -half, height * 0.6f, half, height * 0.6f + 0.05f, 0.06f);
+        }
     }
 }

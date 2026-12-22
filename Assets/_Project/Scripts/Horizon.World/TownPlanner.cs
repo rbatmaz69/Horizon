@@ -1285,7 +1285,8 @@ namespace Horizon.World
             in TownShape shape,
             TownPlan plan,
             string meshName,
-            out TownStats stats)
+            out TownStats stats,
+            BuildingStyle style = BuildingStyle.Plain)
         {
             stats = new TownStats();
             if (plan == null)
@@ -1299,6 +1300,8 @@ namespace Horizon.World
 
             var buffer = new VegetationMeshBuffer(BuildingMeshes.SubmeshCount);
 
+            var standing = new List<(int From, float Ground)>();
+
             for (int i = 0; i < plan.Plots.Count; i++)
             {
                 TownPlan.Plot plot = plan.Plots[i];
@@ -1306,6 +1309,8 @@ namespace Horizon.World
                 {
                     continue;
                 }
+
+                standing.Add((buffer.VertexCount, plot.Position.y));
 
                 var place = new PlantPlacement(plot.Position, Vector3.up,
                     plot.Yaw * Mathf.Deg2Rad, plot.Scale, plot.Seed);
@@ -1367,7 +1372,15 @@ namespace Horizon.World
                         continue;
                 }
 
-                BuildingMeshes.AddHouse(buffer, place, plot.LitChance);
+                if (style == BuildingStyle.Chalet)
+                {
+                    ChaletMeshes.AddChalet(buffer, place, plot.LitChance);
+                }
+                else
+                {
+                    BuildingMeshes.AddHouse(buffer, place, plot.LitChance);
+                }
+
                 stats.Houses++;
 
                 AddGarden(buffer, place, plot, shape, ref random, stats);
@@ -1385,6 +1398,19 @@ namespace Horizon.World
                     BuildingMeshes.AddParkedCar(buffer, parked);
                     stats.Cars++;
                 }
+            }
+
+            // Whatever stands on the ground is darker where it meets it, and darker again underneath.
+            // Baked into the colour the vertex already carries, so it costs a frame nothing.
+            for (int i = 0; i < standing.Count; i++)
+            {
+                float ground = standing[i].Ground;
+                buffer.Occlude(standing[i].From, (position, normal) =>
+                    (normal.y < -0.5f ? 0.6f : 1f)
+                    * (normal.y > 0.5f
+                        ? 1f
+                        : Mathf.Lerp(0.7f, 1f, Mathf.Clamp01((position.y - ground - 0.1f) / 1.4f))),
+                    i + 1 < standing.Count ? standing[i + 1].From : buffer.VertexCount);
             }
 
             for (int i = 0; i < plan.Lamps.Count; i++)

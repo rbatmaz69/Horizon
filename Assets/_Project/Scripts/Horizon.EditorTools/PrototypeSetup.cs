@@ -2632,6 +2632,8 @@ namespace Horizon.EditorTools
                 "Talheim", TalheimLayout.Build(), path, TownShape.Default,
                 worldRoot.transform, roadShape, terrainShape, levelSamples);
 
+            talheim.Style = BuildingStyle.Chalet;
+
             TownBuild hochstadt = PrepareTown(
                 "Hochstadt", HochstadtLayout.Build(), arterialPath, TownShape.Hochstadt,
                 worldRoot.transform, motorwayShape, terrainShape, levelSamples);
@@ -7037,6 +7039,7 @@ namespace Horizon.EditorTools
         private sealed class TownBuild
         {
             public string Name;
+            public BuildingStyle Style;
             public IRoadPath Trunk;
             public TownShape Shape;
             public StreetNetwork Network;
@@ -8810,7 +8813,7 @@ namespace Horizon.EditorTools
 
                     Mesh buildings = TownPlanner.BuildTile(
                         key, terrainShape, town.Shape, town.Plan, $"{name}_{town.Name}",
-                        out TownStats townStats);
+                        out TownStats townStats, town.Style);
 
                     if (buildings != null)
                     {
