@@ -4189,8 +4189,13 @@ phone and an x86 editor. What arrives is where the car *is*, which is the one th
 **`VehicleBodySet` checks `controller`, `lights`, `hull` and `engineAudio` separately, and that is what
 made the whole feature cheap.** A remote car carries one with only bodies, wheels and paints filled in:
 it swaps a mesh, a tyre and a paint and touches no physics, no beams and no engine it does not have. Ten
-shells per slot is seventy inactive GameObjects across the pool and not one extra triangle, because the
-meshes are the same assets the player's own car uses.
+shells per slot is seventy inactive GameObjects across the pool, sharing ten bodies and ten wheels.
+
+**Those are lighter builds of the garage's cars, and not a second set of models.** `remote.py` runs each
+car's own script over building blocks that spend less (no bevels, fewer sides, no cabin, wheels with one
+face), so an edit to a car reaches both. `CarModels.RemoteBody` folds nine materials into four: paint, the
+two lamps that are swapped, and one for the rest, which says what it is on its vertices the way the traffic
+does. The left-hand wheel pivots are mirrored with a negative scale, because the wheel has no inner face.
 
 **No `Light` components, no collider, no audio.** The lamps are material swaps on the body's own
 submeshes, which is what makes eight cars affordable against a budget that allows realtime shadows from

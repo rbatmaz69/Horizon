@@ -1660,8 +1660,13 @@ namespace Horizon.EditorTools
         /// <c>engineAudio</c> separately, so a set with only bodies, wheels and paints does exactly
         /// what is wanted here: swap a mesh, swap the tyre, swap the paint, and touch no physics, no
         /// beams and no engine that this car does not have. Ten shells per slot is seventy inactive
-        /// GameObjects across the pool and no extra geometry at all — the meshes are the same assets
-        /// the player's own car uses.</para>
+        /// GameObjects across the pool, sharing ten bodies and ten wheels between them.</para>
+        ///
+        /// <para><b>Those are not the garage's meshes any more.</b> They were, until the garage's cars
+        /// went from two thousand triangles to fifteen: a full room would have been a hundred thousand
+        /// of them for cars mostly seen from behind at thirty metres. <c>remote.py</c> runs the same car
+        /// scripts over cheaper building blocks, so the two cannot come apart in shape, and
+        /// <c>CarModels.RemoteBody</c> brings nine materials and two a wheel down to four and one.</para>
         ///
         /// <para><b>No <see cref="Light"/>, no collider, no audio.</b> The lamps are material swaps on
         /// the body's own submeshes, which is what makes eight cars affordable against a budget that
@@ -1676,6 +1681,7 @@ namespace Horizon.EditorTools
         {
             CarMeshBuilder.CarProfile[] profiles = CarMeshBuilder.PlayerProfiles;
             int slotCount = NetProtocol.MaxPeers - 1;
+            int heaviest = 0;
 
             var bodyMeshes = new Mesh[profiles.Length];
             var wheelMeshes = new Mesh[profiles.Length];
@@ -1683,24 +1689,20 @@ namespace Horizon.EditorTools
 
             for (int i = 0; i < profiles.Length; i++)
             {
-                // Loaded, not rebuilt. BuildVehiclePrefab has just written these, and a second copy of
-                // the same geometry under a different asset name would double the memory and give the
-                // two cars different silhouettes the first time anybody edited one of them.
-                bodyMeshes[i] = AssetDatabase.LoadAssetAtPath<Mesh>(
-                    $"{GeneratedFolder}/CarBodyMesh_{profiles[i].Name}.asset");
-                wheelMeshes[i] = AssetDatabase.LoadAssetAtPath<Mesh>(
-                    $"{GeneratedFolder}/WheelMesh_{profiles[i].Name}.asset");
+                bodyMeshes[i] = HorizonAssetUtility.ReplaceAsset(
+                    CarModels.RemoteBody(profiles[i], $"RemoteBodyMesh_{profiles[i].Name}"),
+                    $"{GeneratedFolder}/RemoteBodyMesh_{profiles[i].Name}.asset");
+                wheelMeshes[i] = HorizonAssetUtility.ReplaceAsset(
+                    CarModels.RemoteWheel(profiles[i], $"RemoteWheelMesh_{profiles[i].Name}"),
+                    $"{GeneratedFolder}/RemoteWheelMesh_{profiles[i].Name}.asset");
                 configs[i] = LoadVehicleConfig(profiles[i].Name);
 
-                if (bodyMeshes[i] == null || wheelMeshes[i] == null)
-                {
-                    Debug.LogError(
-                        $"[Horizon] Remote car pool: no mesh for '{profiles[i].Name}'. It is built by "
-                        + "BuildVehiclePrefab, which has to run first.");
-                    return null;
-                }
+                int triangles = (bodyMeshes[i].triangles.Length + 4 * wheelMeshes[i].triangles.Length) / 3;
+                heaviest = Mathf.Max(heaviest, triangles);
             }
 
+            Material fittings = CarModels.RemoteFittings();
+            var slots = new[] { materials.CarBody, fittings, materials.LightFront, materials.LightRear };
             var wheelNames = new[] { "Wheel_FL", "Wheel_FR", "Wheel_RL", "Wheel_RR" };
 
             var poolObject = new GameObject("RemoteCars");
@@ -1723,7 +1725,7 @@ namespace Horizon.EditorTools
                         bodiesRoot.transform,
                         $"Body_{profiles[i].Name}",
                         bodyMeshes[i],
-                        CarModels.Materials(profiles[i], materials.CarBody),
+                        slots,
                         addCollider: false,
                         markStatic: false);
 
@@ -1741,12 +1743,15 @@ namespace Horizon.EditorTools
                         configs[0].WheelAnchorLocal(i) - new Vector3(0f, configs[0].SuspensionRestLength, 0f);
                     pivots[i] = pivot.transform;
 
+                    // The wheel has one face, on +X. RemoteCar writes only a position and a turn, so the
+                    // mirroring stands.
+                    pivot.transform.localScale = new Vector3(pivot.transform.localPosition.x < 0f ? -1f : 1f, 1f, 1f);
+
                     MeshFilter filter = pivot.AddComponent<MeshFilter>();
                     filter.sharedMesh = wheelMeshes[0];
                     filters[i] = filter;
 
-                    pivot.AddComponent<MeshRenderer>().sharedMaterials =
-                        new[] { materials.Tyre, materials.CarRim };
+                    pivot.AddComponent<MeshRenderer>().sharedMaterial = fittings;
                 }
 
                 VehicleBodySet bodySet = carObject.AddComponent<VehicleBodySet>();
@@ -1792,7 +1797,7 @@ namespace Horizon.EditorTools
             pool.SetCars(cars, streamer, park);
             EditorUtility.SetDirty(pool);
 
-            ReportRemoteCarPool(pool, profiles.Length, materials.CarPaints.Length);
+            ReportRemoteCarPool(pool, profiles.Length, materials.CarPaints.Length, heaviest);
             return pool;
         }
 
@@ -1804,13 +1809,14 @@ namespace Horizon.EditorTools
         /// shape the snow line and the surface tagging are already warned about here. There is no
         /// picture that answers it either, because an empty pool is invisible by construction.</para>
         /// </summary>
-        private static void ReportRemoteCarPool(RemoteCarPool pool, int bodies, int paints)
+        private static void ReportRemoteCarPool(RemoteCarPool pool, int bodies, int paints, int heaviest)
         {
             int slots = pool != null ? pool.SlotCount : 0;
 
             Debug.Log($"[Horizon] Remote cars: {slots} slots, {bodies} bodies and {paints} paints each, "
                       + $"for a protocol that carries {NetProtocol.MaxPeers} players "
-                      + $"({NetProtocol.MaxPeers - 1} of them somebody else).");
+                      + $"({NetProtocol.MaxPeers - 1} of them somebody else). The heaviest is {heaviest} triangles "
+                      + $"on its wheels, in {CarModels.RemoteSubmeshCount + 4} draw calls.");
 
             if (slots == 0 || bodies == 0 || paints == 0)
             {

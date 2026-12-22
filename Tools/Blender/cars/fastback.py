@@ -8,6 +8,10 @@ from mathutils import Vector
 from horizon_car import *
 
 
+# Rows along the lower body. remote.py asks for fewer.
+ROWS = 52
+
+
 def build(spec):
     st = spec["stations"]
     half = curve([(s["z"], s["halfWidth"]) for s in st])
@@ -27,7 +31,7 @@ def build(spec):
 
     # --- The lower body: a closed solid, so that cutting the arches out of it leaves real wheel wells.
     ls = [back, back + 0.035, back + 0.10, back + 0.24]
-    ls += [back + 0.24 + (front - 0.10 - back - 0.24) * i / 52 for i in range(1, 52)]
+    ls += [back + 0.24 + (front - 0.10 - back - 0.24) * i / ROWS for i in range(1, ROWS)]
     ls += [front - 0.10, front - 0.035, front]
 
     def section(l):

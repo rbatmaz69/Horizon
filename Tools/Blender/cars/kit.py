@@ -16,6 +16,9 @@ def smooth(t):
 
 
 class Kit:
+    # How far apart the rows of the lower body and of the greenhouse stand. remote.py opens both up.
+    ROW, HOUSE_ROW = 0.105, 0.32
+
     def __init__(k, spec, deck, roof, tuck, cabin, screen, sides, rear=None, sill=None, inner=0.70,
                  under=1.0, crown=1.0, shoulder=0.775, scoop=0.0, haunch=1.0, nose=(0.10, 0.04),
                  tail=(0.05, 0.0), well=0.70, frame=TRIM, pillars=(), roof_crown=0.026, arch_drop=0.0):
@@ -70,7 +73,7 @@ class Kit:
 
     def _lower(k):
         a, z = k.back + 0.24, k.front - 0.10
-        n = int((z - a) / 0.105)
+        n = int((z - a) / k.ROW)
         ls = [k.back, k.back + 0.035, k.back + 0.10] + [a + (z - a) * i / n for i in range(n + 1)]
         ls += [k.front - 0.035, k.front]
         hull = Part()
@@ -192,7 +195,7 @@ class Kit:
         for m in marks[1:]:
             if m - gl[-1] < 0.012:
                 continue
-            n = max(1, int((m - gl[-1]) / 0.32 + 0.5))
+            n = max(1, int((m - gl[-1]) / k.HOUSE_ROW + 0.5))
             gl += [gl[-1] + (m - gl[-1]) * i / n for i in range(1, n)] + [m]
         rows = []
         for l in gl:

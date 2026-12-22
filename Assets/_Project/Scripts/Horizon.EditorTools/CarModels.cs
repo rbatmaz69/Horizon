@@ -221,6 +221,113 @@ namespace Horizon.EditorTools
             return slots.ToArray();
         }
 
+        /// <summary>The slots of a car somebody else drives: paint, everything unpainted, and the two lamps.</summary>
+        internal const int RemoteSubmeshCount = 4;
+
+        /// <summary>
+        /// The body another player is seen in: remote.py's lighter build of the same car, in four slots
+        /// where the garage's has nine. <c>RemoteCar</c> swaps slots 2 and 3, <c>VehicleBodySet</c> paints
+        /// 0, and what is left never changes, so it shares one material and says what it is on its vertices,
+        /// the way the traffic does.
+        /// </summary>
+        internal static Mesh RemoteBody(in CarMeshBuilder.CarProfile profile, string meshName)
+        {
+            Mesh split = Convert($"{ModelFolder}/Remote{profile.Name}.fbx", "Body", meshName, ModelSubmeshCount);
+            CheckFit(profile, split);
+            MarkRoof(profile, split);
+
+            return Folded(split, TrafficSlots, RemoteSubmeshCount, slot =>
+                slot == CarMeshBuilder.BodySubmesh || slot == CarMeshBuilder.HeadlightSubmesh
+                                                   || slot == CarMeshBuilder.TaillightSubmesh
+                    ? slot
+                    : CarMeshBuilder.GlassSubmesh);
+        }
+
+        /// <summary>
+        /// Its wheel, in one slot, with a face on the +X side only. The left-hand pivots carry it mirrored.
+        /// The two parts are not Tyre and Rim: those are turned by the shader, and these pivots turn themselves.
+        /// </summary>
+        internal static Mesh RemoteWheel(in CarMeshBuilder.CarProfile profile, string meshName)
+        {
+            Mesh split = Convert($"{ModelFolder}/Remote{profile.Name}.fbx", "Wheel", meshName, CarMeshBuilder.WheelSubmeshCount);
+
+            return Folded(split, new[]
+            {
+                (TrafficPart.Matt, new Color(0.016f, 0.016f, 0.018f)), (TrafficPart.Metal, new Color(0.42f, 0.43f, 0.45f)),
+            }, 1, slot => 0);
+        }
+
+        /// <summary>
+        /// Writes each slot's part and colour onto its vertices and gathers the slots into fewer. A corner
+        /// two slots share is given to each of them, or one would be drawn in the other's colour.
+        /// </summary>
+        private static Mesh Folded(
+            Mesh split, (TrafficPart Part, Color Colour)[] parts, int count, System.Func<int, int> into)
+        {
+            Vector3[] fromVertices = split.vertices;
+            Vector3[] fromNormals = split.normals;
+            Vector2[] fromRoof = split.uv;
+
+            var vertices = new List<Vector3>(fromVertices.Length);
+            var normals = new List<Vector3>(fromVertices.Length);
+            var roof = new List<Vector2>(fromVertices.Length);
+            var colours = new List<Color32>(fromVertices.Length);
+            var gathered = new List<int>[count];
+            var placed = new Dictionary<int, int>();
+
+            for (int i = 0; i < count; i++)
+            {
+                gathered[i] = new List<int>();
+            }
+
+            for (int slot = 0; slot < split.subMeshCount; slot++)
+            {
+                Color lit = parts[slot].Colour;
+                lit.a = (int)parts[slot].Part / 15f;
+                placed.Clear();
+
+                foreach (int from in split.GetTriangles(slot))
+                {
+                    if (!placed.TryGetValue(from, out int to))
+                    {
+                        to = placed[from] = vertices.Count;
+                        vertices.Add(fromVertices[from]);
+                        normals.Add(fromNormals[from]);
+                        roof.Add(from < fromRoof.Length ? fromRoof[from] : Vector2.zero);
+                        colours.Add(lit);
+                    }
+
+                    gathered[into(slot)].Add(to);
+                }
+            }
+
+            var mesh = new Mesh { name = split.name };
+            mesh.SetVertices(vertices);
+            mesh.SetNormals(normals);
+            mesh.SetUVs(0, roof);
+            mesh.SetColors(colours);
+            mesh.subMeshCount = count;
+
+            for (int i = 0; i < count; i++)
+            {
+                mesh.SetTriangles(gathered[i], i);
+            }
+
+            mesh.RecalculateBounds();
+            Object.DestroyImmediate(split);
+            return mesh;
+        }
+
+        /// <summary>One material for all of a remote car that is neither painted nor lit.</summary>
+        internal static Material RemoteFittings()
+        {
+            Material fittings = HorizonAssetUtility.LoadOrCreateMaterial(
+                $"{MaterialsFolder}/M_RemoteCarFittings.mat", "M_RemoteCarFittings", Color.white, 0.35f);
+            fittings.shader = TrafficShader;
+            EditorUtility.SetDirty(fittings);
+            return fittings;
+        }
+
         /// <summary>
         /// Glass that can be seen through, for cars with something behind it. The lofted bodies keep the
         /// opaque one: through theirs you would see the road.
