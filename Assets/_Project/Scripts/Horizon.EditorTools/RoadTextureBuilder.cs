@@ -119,6 +119,53 @@ namespace Horizon.EditorTools
             return texture;
         }
 
+        /// <summary>
+        /// The one texture everything underfoot reads its detail from: broad in red, fine in green,
+        /// cracks in blue. See <c>Horizon/Ground</c> for what each surface makes of it.
+        ///
+        /// <para>Red and green are stretched away from a half, where an octave stack leaves nearly all
+        /// of its values, or a threshold in the shader picks up either everything or nothing.</para>
+        /// </summary>
+        public static Texture2D BuildGroundDetail(int size = 512)
+        {
+            var texture = new Texture2D(size, size, TextureFormat.RGB24, true);
+            var pixels = new Color[size * size];
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float broad = PeriodicValueNoise(x, y, size, 4, 101) * 0.52f
+                                + PeriodicValueNoise(x, y, size, 8, 113) * 0.28f
+                                + PeriodicValueNoise(x, y, size, 16, 127) * 0.13f
+                                + PeriodicValueNoise(x, y, size, 32, 131) * 0.07f;
+
+                    float fine = PeriodicValueNoise(x, y, size, 32, 149) * 0.35f
+                               + PeriodicValueNoise(x, y, size, 64, 151) * 0.35f
+                               + PeriodicValueNoise(x, y, size, 128, 157) * 0.30f;
+
+                    // Where a noise field crosses its own middle is a line that wanders and closes on
+                    // itself, which is what a crack does. Two of them, the second only here and there.
+                    float a = PeriodicValueNoise(x, y, size, 6, 163) * 0.7f
+                            + PeriodicValueNoise(x, y, size, 24, 167) * 0.3f;
+                    float b = PeriodicValueNoise(x, y, size, 12, 173) * 0.7f
+                            + PeriodicValueNoise(x, y, size, 48, 179) * 0.3f;
+                    float crack = Mathf.Max(
+                        1f - Mathf.Clamp01(Mathf.Abs(a - 0.5f) / 0.012f),
+                        (1f - Mathf.Clamp01(Mathf.Abs(b - 0.5f) / 0.018f)) * (broad > 0.5f ? 1f : 0f));
+
+                    pixels[y * size + x] = new Color(
+                        Mathf.Clamp01(0.5f + (broad - 0.5f) * 1.9f),
+                        Mathf.Clamp01(0.5f + (fine - 0.5f) * 1.7f),
+                        crack);
+                }
+            }
+
+            texture.SetPixels(pixels);
+            texture.Apply();
+            return texture;
+        }
+
         private static Color SampleAsphalt(float across, float alongFraction, in RoadShape shape)
         {
             float grain = Noise(across * 2.4f, alongFraction, 5f, 3.3f) - 0.5f;

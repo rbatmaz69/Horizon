@@ -79,6 +79,10 @@ Shader "Horizon/Backdrop"
             float4 _HorizonBackdropFar;  // rgb linear. The air itself — exactly RenderSettings.fogColor.
             float4 _HorizonBackdropPeak; // rgb linear. What a summit tends towards.
 
+            // x how high the ranges stand here, y how far down their snow comes, z where height starts from.
+            // Written by Backdrop. All nought means nobody has, and the ranges stand as they were built.
+            float4 _HorizonBackdropRange;
+
             struct Attributes
             {
                 float4 positionOS : POSITION;
@@ -88,20 +92,25 @@ Shader "Horizon/Backdrop"
             struct Varyings
             {
                 float4 positionCS : SV_POSITION;
-                float2 mix        : TEXCOORD0; // x depth through the rings, y height up the silhouette
+                float4 mix        : TEXCOORD0; // depth through the rings, height, facet, snow
             };
 
             Varyings Vertex(Attributes input)
             {
                 Varyings output;
-                output.positionCS = TransformObjectToHClip(input.positionOS.xyz);
+                float rise = _HorizonBackdropRange.x > 0.0 ? _HorizonBackdropRange.x : 1.0;
+                float base = _HorizonBackdropRange.z;
+                float3 at = input.positionOS.xyz;
+                float above = max(0.0, at.y - base);
+                at.y += above * (rise - 1.0);
+                output.positionCS = TransformObjectToHClip(at);
 
                 // r is which ring this vertex belongs to, 0 nearest and 1 furthest. g is how high this
                 // vertex stands against the tallest summit in the whole backdrop — 0 along the bottom
                 // hem of every curtain, and up to 1 at the highest point of the highest ring, so a low
                 // saddle never reaches the value a peak does. Both are baked by BackdropBuilder; nothing
                 // here is a function of world position, so neither shifts when the rig moves.
-                output.mix = float2(input.colour.r, input.colour.g);
+                output.mix = float4(input.colour.rgb, above * rise);
                 return output;
             }
 
@@ -126,6 +135,17 @@ Shader "Horizon/Backdrop"
                 // no texture anywhere; without this a ridge is a cut-out.
                 body = lerp(body, _HorizonBackdropPeak.rgb,
                             saturate(_PeakLift * input.mix.y * input.mix.y * (1.0 - input.mix.x)));
+
+                // Which way a facet looks, faded with distance and gone by the hem.
+                float relief = (input.mix.z - 0.5) * 0.34 * (1.0 - 0.6 * input.mix.x)
+                             * saturate(input.mix.w * 0.02);
+                body *= 1.0 + relief;
+
+                // Snow, from the tops down, and lower on the facets that hold it.
+                float snowline = lerp(240.0, 60.0, _HorizonBackdropRange.y) - (input.mix.z - 0.5) * 60.0;
+                float snow = smoothstep(snowline, snowline + 6.0, input.mix.w) * step(0.01, _HorizonBackdropRange.y);
+                float3 white = lerp(_HorizonBackdropPeak.rgb, air, 0.35) * lerp(1.75, 1.30, input.mix.x);
+                body = lerp(body, max(body, white) * (1.0 + relief * 0.6), snow * 0.75);
 
                 return half4(body, 1.0);
             }

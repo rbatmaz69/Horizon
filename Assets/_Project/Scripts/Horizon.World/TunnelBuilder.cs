@@ -321,6 +321,12 @@ namespace Horizon.World
 
             float skin = center.y + lift * height * (1f + roughness * 0.34f);
 
+            // Crags on top of that, and ledges cut into them. Only ever upwards, and only where the arch
+            // is half up, so nothing here can come near the bore or lift the skirt off the ground.
+            float crag = Mathf.PerlinNoise(point.x * 0.075f + 31f, point.z * 0.075f + 57f);
+            float upper = Mathf.Clamp01((lift - 0.35f) * 2.5f);
+            skin += upper * (crag * crag * 13f + Mathf.PingPong(point.x * 0.31f + point.z * 0.23f, 1f) * 2.2f);
+
             float ground = field != null ? field.HeightAt(point.x, point.z) : center.y;
             float foot = Mathf.Min(center.y, ground) - FootBurial;
 
@@ -364,6 +370,11 @@ namespace Horizon.World
                 faceNormal = -faceNormal;
             }
 
+            // Metres across the face and up it, which is what lets Horizon/Ground lay courses on it.
+            Vector3 footing = points[innerStart];
+            Vector3 across = Vector3.Cross(Vector3.up, faceNormal).normalized;
+            Vector2 OnFace(Vector3 p) => new Vector2(Vector3.Dot(p - footing, across), p.y - footing.y);
+
             for (int i = 0; i < ArchSegments - 1; i++)
             {
                 Vector3 inner0 = points[innerStart + i];
@@ -380,11 +391,77 @@ namespace Horizon.World
                 for (int v = 0; v < 4; v++)
                 {
                     normals.Add(faceNormal);
-                    uvs.Add(new Vector2(v & 1, (v >> 1) & 1));
                 }
+
+                uvs.Add(OnFace(inner0));
+                uvs.Add(OnFace(inner1));
+                uvs.Add(OnFace(outer1));
+                uvs.Add(OnFace(outer0));
 
                 bool flip = Vector3.Dot(Vector3.Cross(inner1 - inner0, outer1 - inner0), faceNormal) < 0f;
                 AddFan(triangles, baseIndex, flip);
+            }
+
+            AddVoussoirs(points, vertices, normals, uvs, triangles, innerStart, outerStart, faceNormal);
+        }
+
+        /// <summary>
+        /// The ring of cut stones round the mouth, standing a hand proud of the face.
+        ///
+        /// <para>Its coordinates are turned a quarter against the face's — along the arch where the face
+        /// counts height — so the same courses come out as stones pointing at the middle of the bore. It
+        /// starts at the bore's own edge and grows away from it, so the opening is exactly as wide.</para>
+        /// </summary>
+        private static void AddVoussoirs(
+            Vector3[] points,
+            List<Vector3> vertices,
+            List<Vector3> normals,
+            List<Vector2> uvs,
+            List<int> triangles,
+            int innerStart,
+            int outerStart,
+            Vector3 faceNormal)
+        {
+            const float depth = 0.85f;
+            const float proud = 0.22f;
+
+            Vector3 out3 = faceNormal * proud;
+            float along = 0f;
+
+            for (int i = 0; i < ArchSegments - 1; i++)
+            {
+                Vector3 inner0 = points[innerStart + i];
+                Vector3 inner1 = points[innerStart + i + 1];
+                Vector3 rim0 = inner0 + (points[outerStart + i] - inner0).normalized * depth;
+                Vector3 rim1 = inner1 + (points[outerStart + i + 1] - inner1).normalized * depth;
+                float next = along + Vector3.Distance(inner0, inner1);
+
+                Side(inner0 + out3, inner1 + out3, rim1 + out3, rim0 + out3, faceNormal, 0f, depth);
+                Side(rim0, rim1, rim1 + out3, rim0 + out3, rim0 - inner0, 0f, proud);
+                Side(inner0, inner1, inner1 + out3, inner0 + out3, inner0 - rim0, 0f, proud);
+                along = next;
+
+                void Side(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 facing, float from, float to)
+                {
+                    int start = vertices.Count;
+                    Vector3 normal = Vector3.Cross(b - a, c - a).normalized;
+                    bool flip = Vector3.Dot(normal, facing) < 0f;
+
+                    vertices.Add(a);
+                    vertices.Add(b);
+                    vertices.Add(c);
+                    vertices.Add(d);
+                    uvs.Add(new Vector2(from, along));
+                    uvs.Add(new Vector2(from, next));
+                    uvs.Add(new Vector2(to, next));
+                    uvs.Add(new Vector2(to, along));
+                    for (int v = 0; v < 4; v++)
+                    {
+                        normals.Add(flip ? -normal : normal);
+                    }
+
+                    AddFan(triangles, start, flip);
+                }
             }
         }
 
@@ -548,7 +625,8 @@ namespace Horizon.World
                 for (int v = 0; v < 4; v++)
                 {
                     normals.Add(normal);
-                    uvs.Add(new Vector2(v & 1, (v >> 1) & 1));
+                    uvs.Add(new Vector2(
+                        v == 1 || v == 2 ? Vector3.Distance(p0, p1) : 0f, v >= 2 ? up.magnitude : 0f));
                 }
 
                 AddFan(triangles, baseIndex, false);

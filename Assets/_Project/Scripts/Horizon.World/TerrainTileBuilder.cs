@@ -165,6 +165,7 @@ namespace Horizon.World
             public int Sand;
             public int Snow;
             public int Petal;
+            public int Crags;
 
             /// <summary>
             /// Ground standing above a region's snow line, whether or not it came out snow.
@@ -495,6 +496,25 @@ namespace Horizon.World
                         AddTriangle(vertices, normals, uvs, colours, triangles, rockThreshold,
                             field, nearWater, tileRegion, ref counts, c01, c11, c10);
                     }
+
+                    Vector3 slope = Vector3.Cross(c01 - c10, c11 - c00).normalized;
+                    if (slope.y < 0f)
+                    {
+                        slope = -slope;
+                    }
+
+                    int cellX = Mathf.RoundToInt(c00.x);
+                    int cellZ = Mathf.RoundToInt(c00.z);
+                    if (slope.y < rockThreshold && Hash(cellX + 17, cellZ + 29) < CragChance)
+                    {
+                        Vector3 foot = Vector3.Lerp(
+                            Vector3.Lerp(c00, c10, Hash(cellX, cellZ + 3)),
+                            Vector3.Lerp(c01, c11, Hash(cellX, cellZ + 3)),
+                            Hash(cellX + 5, cellZ));
+
+                        AddCrag(vertices, normals, uvs, colours, triangles, rockThreshold,
+                            field, nearWater, tileRegion, ref counts, foot, slope);
+                    }
                 }
             }
 
@@ -611,7 +631,8 @@ namespace Horizon.World
             ref TerrainTintCounts counts,
             Vector3 a,
             Vector3 b,
-            Vector3 c)
+            Vector3 c,
+            Vector3? inside = null)
         {
             Vector3 normal = Vector3.Cross(b - a, c - a);
             if (normal.sqrMagnitude < 0.000001f)
@@ -620,7 +641,10 @@ namespace Horizon.World
             }
 
             normal.Normalize();
-            if (normal.y < 0f)
+
+            // Ground looks up. A crag looks away from its own middle, and may overhang.
+            bool turned = inside.HasValue ? Vector3.Dot(normal, a - inside.Value) < 0f : normal.y < 0f;
+            if (turned)
             {
                 (b, c) = (c, b);
                 normal = -normal;
@@ -748,6 +772,10 @@ namespace Horizon.World
             counts.Triangles++;
             tint = Weathered(tint, centre, variation, patchShare);
 
+            // Horizon/Ground reads rock off the alpha. Nothing on that shader sways, so it is free here;
+            // sand has already gone over the steep faces at a shore, and sand is not rock.
+            tint.a = steep && Same(variation, RockVariation) ? (byte)0 : (byte)255;
+
             colours.Add(tint);
             colours.Add(tint);
             colours.Add(tint);
@@ -801,6 +829,102 @@ namespace Horizon.World
                 Mathf.Clamp01(colour.g * wander),
                 Mathf.Clamp01(colour.b * wander * (1f - warmth)),
                 colour.a);
+        }
+
+        private static bool Same(in Variation a, in Variation b)
+        {
+            return a.Patch == b.Patch && a.Facet == b.Facet;
+        }
+
+        /// <summary>How likely a cell of bare slope is to have a crag standing out of it.</summary>
+        private const float CragChance = 0.34f;
+
+        /// <summary>What a crag keeps clear of a carriageway's centreline beyond its own width, metres.</summary>
+        private const float CragClearance = 13f;
+
+        /// <summary>
+        /// A block of the bedrock, standing proud of a slope too steep to hold soil.
+        ///
+        /// <para>In the terrain's own mesh rather than the scatter's: it is the same rock in the same
+        /// region's colour, it costs no draw call, the wheels and the hull meet it like any other ground,
+        /// and because a face that is not steep is coloured as meadow or as snow, its ledges come out
+        /// grown over or snowed on without anybody asking. <see cref="SampleSurface"/> does not know
+        /// about it, so a plant can stand inside one; on ground this steep there are few.</para>
+        /// </summary>
+        private static void AddCrag(
+            List<Vector3> vertices,
+            List<Vector3> normals,
+            List<Vector2> uvs,
+            List<Color32> colours,
+            List<int> triangles,
+            float rockThreshold,
+            MountainField field,
+            bool nearWater,
+            LandRegion region,
+            ref TerrainTintCounts counts,
+            Vector3 foot,
+            Vector3 slope)
+        {
+            int key = Mathf.RoundToInt(foot.x * 4f);
+            int row = Mathf.RoundToInt(foot.z * 4f);
+
+            float width = Mathf.Lerp(2.6f, 6.4f, Hash(key, row + 1));
+            if (field.DistanceToRoad(foot.x, foot.z) < CragClearance + width
+                || field.IsUnderWater(foot.x, foot.z, foot.y, 1f))
+            {
+                return;
+            }
+
+            float height = width * Mathf.Lerp(0.55f, 1.05f, Hash(key, row + 2));
+            float depth = width * Mathf.Lerp(0.45f, 0.7f, Hash(key, row + 3));
+
+            Vector3 outward = new Vector3(slope.x, 0f, slope.z).normalized;
+            Vector3 side = new Vector3(outward.z, 0f, -outward.x);
+
+            // Three rings: buried, shoulder, and a crown drawn back into the hill.
+            const int corners = 6;
+            var rings = new Vector3[3, corners];
+
+            for (int i = 0; i < corners; i++)
+            {
+                float angle = (i + 0.7f * (Hash(key + i, row + 5) - 0.5f)) / corners * Mathf.PI * 2f;
+                float reach = Mathf.Lerp(0.78f, 1.15f, Hash(key + i, row + 7));
+                Vector3 across = side * (Mathf.Cos(angle) * width * reach)
+                               + outward * (Mathf.Sin(angle) * depth * reach);
+
+                float shoulder = height * Mathf.Lerp(0.35f, 0.7f, Hash(key + i, row + 11));
+                float crown = height * Mathf.Lerp(0.85f, 1.12f, Hash(key + i, row + 13));
+
+                rings[0, i] = foot + across * 1.08f - Vector3.up * (depth * 1.5f + 1f);
+                rings[1, i] = foot + across + Vector3.up * shoulder;
+                rings[2, i] = foot + across * 0.62f - outward * (depth * 0.28f) + Vector3.up * crown;
+            }
+
+            Vector3 middle = foot + Vector3.up * (height * 0.3f);
+
+            for (int i = 0; i < corners; i++)
+            {
+                int next = (i + 1) % corners;
+
+                for (int ring = 0; ring < 2; ring++)
+                {
+                    Face(rings[ring, i], rings[ring, next], rings[ring + 1, i], ref counts);
+                    Face(rings[ring, next], rings[ring + 1, next], rings[ring + 1, i], ref counts);
+                }
+
+                if (i > 0 && next > 0)
+                {
+                    Face(rings[2, 0], rings[2, i], rings[2, next], ref counts);
+                }
+            }
+
+            counts.Crags++;
+
+            void Face(Vector3 a, Vector3 b, Vector3 c, ref TerrainTintCounts into)
+            {
+                AddTriangle(vertices, normals, uvs, colours, triangles, rockThreshold,
+                    field, nearWater, region, ref into, a, b, c, middle);
+            }
         }
 
         /// <summary>

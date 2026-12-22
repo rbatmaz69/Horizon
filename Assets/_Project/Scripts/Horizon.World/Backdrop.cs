@@ -41,12 +41,45 @@ namespace Horizon.World
         /// <summary>And the most it may ever sink, metres.</summary>
         private const float MaximumSink = 70f;
 
+        [SerializeField, Tooltip("x and z of a place, how high the ranges stand there, how low their snow comes.")]
+        private Vector4[] places = new Vector4[0];
+
+        private static readonly int RangeId = Shader.PropertyToID("_HorizonBackdropRange");
+
+        /// <summary>Metres within which one place speaks for the horizon on its own.</summary>
+        private const float PlaceReach = 900f;
+
+        /// <summary>
+        /// The horizon from here: a blend of the places round about, so the ranges sink as the road runs
+        /// down to the coast rather than changing at a line across it.
+        /// </summary>
+        private void PushRange(Vector3 viewer)
+        {
+            Vector2 sum = Vector2.zero;
+            float total = 0f;
+
+            for (int i = 0; i < places.Length; i++)
+            {
+                float dx = places[i].x - viewer.x;
+                float dz = places[i].y - viewer.z;
+                float near = 1f / (dx * dx + dz * dz + PlaceReach * PlaceReach);
+                near *= near * near;
+                sum.x += places[i].z * near;
+                sum.y += places[i].w * near;
+                total += near;
+            }
+
+            Vector2 range = total > 0f ? sum / total : Vector2.right;
+            Shader.SetGlobalVector(RangeId, new Vector4(range.x, range.y, BackdropBuilder.BaseLine, 0f));
+        }
+
         private void LateUpdate()
         {
             Camera camera = Camera.main;
             if (camera != null)
             {
                 Place(transform, camera.transform.position);
+                PushRange(camera.transform.position);
             }
         }
 
@@ -70,6 +103,7 @@ namespace Horizon.World
             for (int i = 0; i < backdrops.Length; i++)
             {
                 Place(backdrops[i].transform, camera.transform.position);
+                backdrops[i].PushRange(camera.transform.position);
             }
         }
 

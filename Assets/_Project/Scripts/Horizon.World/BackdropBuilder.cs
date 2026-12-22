@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Horizon.World
@@ -38,7 +39,7 @@ namespace Horizon.World
         public const int Rings = 3;
 
         /// <summary>Facets round one ring.</summary>
-        private const int Segments = 64;
+        private const int Segments = 96;
 
         /// <summary>
         /// Radius of the nearest ring, metres, and the step out to each one behind it.
@@ -74,7 +75,7 @@ namespace Horizon.World
                 // Both extremes, because the ring reaches furthest at whichever of its two edges is
                 // taller — the hem below or a summit above. Taking only the hem was right until the
                 // peaks were raised, which is exactly the shape of a number that goes quietly wrong.
-                float extreme = Mathf.Max(HemDrop, MaximumRise - BaseDrop);
+                float extreme = Mathf.Max(HemDrop, MaximumRise * HighestRange - BaseDrop);
                 float slant = Mathf.Sqrt(OuterRadius * OuterRadius + extreme * extreme);
 
                 return Mathf.Ceil(slant / 50f) * 50f + 50f;
@@ -82,6 +83,9 @@ namespace Horizon.World
         }
 
         /// <summary>Radius of the outermost ring.</summary>
+        /// <summary>The most a place may ask the ranges to be raised by. See <see cref="Backdrop"/>.</summary>
+        private const float HighestRange = 1.25f;
+
         private static float OuterRadius => NearRadius + (Rings - 1) * RadiusStep;
 
         /// <summary>
@@ -93,6 +97,9 @@ namespace Horizon.World
         /// hangs to <see cref="HemDrop"/> and fades into the air on the way down, which is what the
         /// shader's <c>_Emergence</c> does with the height this builder bakes.</para>
         /// </summary>
+        /// <summary>Where a range's height is measured from, metres against the eye.</summary>
+        public const float BaseLine = -BaseDrop;
+
         private const float BaseDrop = 40f;
 
         private const float HemDrop = 260f;
@@ -131,18 +138,9 @@ namespace Horizon.World
         /// <param name="triangleCount">How many triangles came out, for the build log.</param>
         public static Mesh Build(string meshName, out int triangleCount)
         {
-            int corners = Segments + 1;
+            var vertices = new List<Vector3>(Rings * Segments * 24);
+            var colours = new List<Color32>(vertices.Capacity);
 
-            var vertices = new Vector3[Rings * corners * 2];
-            var colours = new Color32[vertices.Length];
-            var triangles = new int[Rings * Segments * 6];
-
-            int vertex = 0;
-            int index = 0;
-
-            // Far ring first. Depth sorts them now that the pass writes it, so this is no longer load
-            // bearing — it is kept because the vertex order matching the visual order is what makes the
-            // mesh readable in a debugger, and because it costs a loop counter.
             for (int ring = Rings - 1; ring >= 0; ring--)
             {
                 float depth = Rings > 1 ? ring / (float)(Rings - 1) : 0f;
@@ -153,50 +151,64 @@ namespace Horizon.World
                 // a row, which is a stage set rather than a country.
                 float reach = Mathf.Lerp(MaximumRise, MaximumRise * 0.62f, depth);
 
-                int ringStart = vertex;
-
-                for (int segment = 0; segment < corners; segment++)
-                {
-                    // The last corner is the first one again, by construction rather than by wrapping an
-                    // index: sharing the vertex would be one fewer, and duplicating it costs nothing and
-                    // cannot go wrong.
-                    float angle = segment / (float)Segments * Mathf.PI * 2f;
-
-                    float rise = Mathf.Lerp(MinimumRise, reach, Profile(angle, ring));
-
-                    float x = Mathf.Sin(angle) * radius;
-                    float z = Mathf.Cos(angle) * radius;
-
-                    vertices[vertex] = new Vector3(x, -HemDrop, z);
-                    vertices[vertex + 1] = new Vector3(x, -BaseDrop + rise, z);
-
-                    // r is the ring, g is how tall this vertex stands against the tallest summit the
-                    // backdrop can produce. Measured against a constant rather than against this ring's
-                    // own maximum, so a low far range stays in the haze instead of being lightened as
-                    // though it were a peak.
-                    float top = Mathf.Clamp01((rise + HemDrop - BaseDrop) / (MaximumRise + HemDrop - BaseDrop));
-
-                    colours[vertex] = Encode(depth, 0f);
-                    colours[vertex + 1] = Encode(depth, top);
-
-                    vertex += 2;
-                }
-
                 for (int segment = 0; segment < Segments; segment++)
                 {
-                    int hem = ringStart + segment * 2;
-                    int crest = hem + 1;
-                    int nextHem = hem + 2;
-                    int nextCrest = hem + 3;
+                    Column(segment, out Vector3 hem0, out Vector3 low0, out Vector3 high0, out Vector3 crest0);
+                    Column(segment + 1, out Vector3 hem1, out Vector3 low1, out Vector3 high1, out Vector3 crest1);
 
-                    triangles[index++] = hem;
-                    triangles[index++] = crest;
-                    triangles[index++] = nextHem;
-
-                    triangles[index++] = nextHem;
-                    triangles[index++] = crest;
-                    triangles[index++] = nextCrest;
+                    Panel(hem0, hem1, low0, low1, segment * 8);
+                    Panel(low0, low1, high0, high1, segment * 8 + 2);
+                    Panel(high0, high1, crest0, crest1, segment * 8 + 4);
                 }
+
+                void Column(int segment, out Vector3 hem, out Vector3 low, out Vector3 high, out Vector3 crest)
+                {
+                    // Taken modulo, so the last column is the first one to the bit and no seam can open.
+                    int at = segment % Segments;
+                    float angle = at / (float)Segments * Mathf.PI * 2f;
+                    float rise = Mathf.Lerp(MinimumRise, reach, Profile(angle, ring));
+
+                    hem = On(angle, -HemDrop);
+                    low = On(angle + Shift(at, ring), -BaseDrop + rise * (0.30f + 6f * Shift(at + 31, ring)));
+                    high = On(angle + Shift(at + 7, ring), -BaseDrop + rise * (0.66f + 5f * Shift(at + 53, ring)));
+                    crest = On(angle, -BaseDrop + rise);
+                }
+
+                Vector3 On(float angle, float y)
+                {
+                    return new Vector3(Mathf.Sin(angle) * radius, y, Mathf.Cos(angle) * radius);
+                }
+
+                void Panel(Vector3 a, Vector3 b, Vector3 c, Vector3 d, int seed)
+                {
+                    Facet(a, c, b, seed);
+                    Facet(b, c, d, seed + 1);
+                }
+
+                void Facet(Vector3 a, Vector3 b, Vector3 c, int seed)
+                {
+                    // b of the colour is how light this one facet is. The ranges are drawn unlit, so this
+                    // is all the relief they have: one side of a spur against the other.
+                    float shade = 0.5f + 9f * Shift(seed + 211, ring);
+                    Corner(a, shade);
+                    Corner(b, shade);
+                    Corner(c, shade);
+                }
+
+                void Corner(Vector3 at, float shade)
+                {
+                    // Against a constant rather than this ring's own maximum, so a low far range stays in
+                    // the haze instead of being lightened as though it were a peak.
+                    float top = (at.y + HemDrop) / (MaximumRise + HemDrop - BaseDrop);
+                    vertices.Add(at);
+                    colours.Add(new Color(depth, Mathf.Clamp01(top), Mathf.Clamp01(shade), 1f));
+                }
+            }
+
+            var triangles = new int[vertices.Count];
+            for (int i = 0; i < triangles.Length; i++)
+            {
+                triangles[i] = i;
             }
 
             var mesh = new Mesh { name = meshName };
@@ -241,14 +253,11 @@ namespace Horizon.World
             return Mathf.Pow(Mathf.Clamp01(sum), 1.5f);
         }
 
-        /// <summary>Packs the two blend factors the shader reads into a vertex colour.</summary>
-        private static Color32 Encode(float depth, float height)
+        /// <summary>A repeatable number between -0.05 and 0.05 for one place on one ring.</summary>
+        private static float Shift(int at, int ring)
         {
-            return new Color32(
-                (byte)Mathf.RoundToInt(Mathf.Clamp01(depth) * 255f),
-                (byte)Mathf.RoundToInt(Mathf.Clamp01(height) * 255f),
-                0,
-                255);
+            float wave = Mathf.Sin(at * 127.1f + ring * 311.7f) * 43758.5453f;
+            return (wave - Mathf.Floor(wave) - 0.5f) * 0.1f;
         }
     }
 }

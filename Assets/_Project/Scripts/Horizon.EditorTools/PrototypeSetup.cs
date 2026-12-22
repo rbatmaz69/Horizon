@@ -725,8 +725,91 @@ namespace Horizon.EditorTools
                         new Color(0.52f, 0.53f, 0.57f)),
                 };
 
+                StoneWall = HorizonAssetUtility.LoadOrCreateMaterial(
+                    MaterialsFolder + "/M_StoneWall.mat", "M_StoneWall",
+                    new Color(0.50f, 0.475f, 0.43f), 0.10f);
+
+                DressGround();
+
                 Sky = SkyMaterial();
                 Backdrop = BackdropMaterial();
+            }
+
+            /// <summary>Dry-laid stone, for what holds a bank back. See <c>RetainingWallBuilder</c>.</summary>
+            public readonly Material StoneWall;
+
+            /// <summary>
+            /// Puts everything underfoot on <c>Horizon/Ground</c> and says what each of them is made of.
+            ///
+            /// <para>Run over the finished assets and on every rebuild, because these materials are older
+            /// than the shader. The colour, the marking map and the smoothness have the same names in
+            /// both, so they come through the change of shader as they were — retinted by hand or not —
+            /// and nothing that finds a road by its material notices.</para>
+            /// </summary>
+            private void DressGround()
+            {
+                Shader ground = Shader.Find("Horizon/Ground");
+                Shader water = Shader.Find("Horizon/Water");
+                if (ground == null || water == null)
+                {
+                    Debug.LogError("[Horizon] Horizon/Ground or Horizon/Water not found, so roads, rock "
+                                   + "and water stay as blank as they were. If the files are in "
+                                   + "Art/Shaders, one of them failed to compile.");
+                    return;
+                }
+
+                Texture2D detail = HorizonAssetUtility.LoadOrCreateTexture(
+                    ProjectRoot + "/Art/T_GroundDetail.png", () => RoadTextureBuilder.BuildGroundDetail(),
+                    anisoLevel: 4, wrap: true, sRGB: false);
+
+                float road = RoadShape.Default.HalfWidth * 2f;
+                float motorway = RoadShape.Autobahn.HalfWidth * 2f;
+                float circuit = RoadShape.Circuit.HalfWidth * 2f;
+
+                // In the order RoadWet lists them, dry and then wet. A verge has gravel of its own and
+                // only wants its evenness broken, so it takes the soil and not the asphalt.
+                Dress(RoadSurface, asphalt: 1f, ribbon: road);
+                Dress(MotorwaySurface, asphalt: 0.75f, ribbon: motorway);
+                Dress(CircuitSurface, asphalt: 0.6f, ribbon: circuit);
+                Dress(RoadShoulder, soil: 0.8f);
+                Dress(RoadWet[0], asphalt: 1f, ribbon: road, puddles: 1f);
+                Dress(RoadWet[1], asphalt: 0.75f, ribbon: motorway, puddles: 1f);
+                Dress(RoadWet[2], asphalt: 0.6f, ribbon: circuit, puddles: 0.7f);
+                Dress(RoadWet[3], soil: 0.8f);
+                Dress(RoadTint, vertexTint: 1f, asphalt: 0.8f);
+                Dress(TownStreet, vertexTint: 1f, asphalt: 0.6f);
+                Dress(RoadWet[5], vertexTint: 1f, asphalt: 0.6f, puddles: 0.8f);
+                Dress(TerrainTint, vertexTint: 1f, soil: 1f);
+                TerrainTint.SetFloat("_Cull", (float)UnityEngine.Rendering.CullMode.Off);
+                Dress(Rock, rock: 1f);
+                Dress(StoneWall, masonry: 1f);
+
+                if (Water.shader != water)
+                {
+                    Water.shader = water;
+                }
+
+                Water.SetTexture("_DetailMap", detail);
+                EditorUtility.SetDirty(Water);
+
+                void Dress(Material material, float vertexTint = 0f, float soil = 0f, float rock = 0f,
+                    float asphalt = 0f, float ribbon = 0f, float puddles = 0f, float masonry = 0f)
+                {
+                    if (material.shader != ground)
+                    {
+                        material.shader = ground;
+                    }
+
+                    material.SetTexture("_DetailMap", detail);
+                    material.SetFloat("_VertexTint", vertexTint);
+                    material.SetFloat("_Soil", soil);
+                    material.SetFloat("_Rock", rock);
+                    material.SetFloat("_Asphalt", asphalt);
+                    material.SetFloat("_RibbonWidth", ribbon);
+                    material.SetFloat("_Puddles", puddles);
+                    material.SetFloat("_Masonry", masonry);
+                    EditorUtility.SetDirty(material);
+                }
             }
 
             /// <summary>
@@ -3581,7 +3664,20 @@ namespace Horizon.EditorTools
 
             RenderSettings.skybox = materials.Sky;
 
-            BuildBackdrop(atmosphereObject.transform, materials);
+            // How high the mountains on the horizon stand from each road, and how far down their snow
+            // comes: x is the first, y the second. Everything between two roads is a blend of the two.
+            BuildBackdrop(atmosphereObject.transform, materials,
+                (path, new Vector2(1.10f, 0.45f)),
+                (ebentalPath, new Vector2(0.78f, 0.15f)),
+                (stadtfeldPath, new Vector2(0.55f, 0f)),
+                (motorwayPath, new Vector2(0.62f, 0.10f)),
+                (coastPath, new Vector2(0.45f, 0f)),
+                (kalkgratPath, new Vector2(0.95f, 0.20f)),
+                (meerengePath, new Vector2(0.55f, 0f)),
+                (yalikoyPath, new Vector2(0.72f, 0f)),
+                (weissjochPath, new Vector2(1.25f, 1f)),
+                (ringPath, new Vector2(1.25f, 1f)),
+                (bahcePath, new Vector2(0.80f, 0.25f)));
 
             // See BuildBootstrapScene for the argument. Written in both, because a scene that is loaded
             // and never made active still has to be correct — one of them being wrong is exactly the
@@ -7479,7 +7575,8 @@ namespace Horizon.EditorTools
         /// case where the flag is actively wrong, and <c>ContributeGI</c> on an unlit ring of scenery
         /// would ask the lightmapper about geometry that is not in the world.</para>
         /// </summary>
-        private static void BuildBackdrop(Transform parent, PrototypeMaterials materials)
+        private static void BuildBackdrop(
+            Transform parent, PrototypeMaterials materials, params (RoadPath Road, Vector2 Range)[] ranges)
         {
             if (materials.Backdrop == null)
             {
@@ -7508,7 +7605,25 @@ namespace Horizon.EditorTools
             renderer.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
             renderer.motionVectorGenerationMode = MotionVectorGenerationMode.ForceNoMotion;
 
-            backdropObject.AddComponent<Backdrop>();
+            var places = new List<Vector4>();
+            foreach ((RoadPath road, Vector2 range) in ranges)
+            {
+                for (float along = 0f; along < road.Length; along += 1500f)
+                {
+                    Vector3 at = road.GetPositionAtDistance(along);
+                    places.Add(new Vector4(at.x, at.z, range.x, range.y));
+                }
+            }
+
+            HorizonAssetUtility.Configure(backdropObject.AddComponent<Backdrop>(), serialized =>
+            {
+                SerializedProperty list = serialized.FindProperty("places");
+                list.arraySize = places.Count;
+                for (int i = 0; i < places.Count; i++)
+                {
+                    list.GetArrayElementAtIndex(i).vector4Value = places[i];
+                }
+            });
 
             // Counted, and loud when it is nothing. This is the whole shape of a fault in this project:
             // a world with no horizon in it builds, validates and drives exactly like one that has one,
@@ -8623,6 +8738,7 @@ namespace Horizon.EditorTools
             int snowTriangles = 0;
             int aboveSnowLine = 0;
             int petalTriangles = 0;
+            int crags = 0;
 
             // Shore, snow and blossom are counted by the tile builder now, not read back off the
             // finished mesh by colour.
@@ -8719,6 +8835,7 @@ namespace Horizon.EditorTools
                     snowTriangles += tints.Snow;
                     aboveSnowLine += tints.AboveSnowLine;
                     petalTriangles += tints.Petal;
+                    crags += tints.Crags;
 
                     mesh = HorizonAssetUtility.ReplaceAsset(mesh, $"{GeneratedFolder}/{name}.asset");
 
@@ -8929,6 +9046,9 @@ namespace Horizon.EditorTools
                     + "rock — see TerrainTileBuilder.SnowTint. A winter region with no snow in it builds "
                     + "and validates exactly like one that works.");
             }
+
+            Debug.Log($"[Horizon] Crags: {crags} blocks of rock standing out of the steep faces, in the "
+                      + "terrain's own mesh and draw call.");
 
             if (petalTriangles > 0)
             {
@@ -11224,7 +11344,7 @@ namespace Horizon.EditorTools
 
                 // Material order follows the Submesh constants on TunnelBuilder.
                 CreateMeshObject(root.transform, name, mesh,
-                    new[] { materials.Rock, materials.Concrete }, addCollider: true, markStatic: true,
+                    new[] { materials.Rock, materials.StoneWall }, addCollider: true, markStatic: true,
                     collisionMesh: collision);
 
                 built++;
@@ -12202,6 +12322,35 @@ namespace Horizon.EditorTools
         }
 
         /// <summary>
+        /// Holds the bank back where the hillside comes down to the verge. The other half of the guard
+        /// rails: those stand where the ground falls away, these where it rises.
+        /// </summary>
+        private static void BuildRetainingWalls(
+            Transform parent,
+            IRoadPath path,
+            in RoadShape roadShape,
+            MountainField field,
+            RoadCourse course,
+            PrototypeMaterials materials,
+            string label)
+        {
+            Mesh mesh = RetainingWallBuilder.Build(path, roadShape, field, course, out float metres);
+            if (mesh == null)
+            {
+                return;
+            }
+
+            int triangles = mesh.triangles.Length / 3;
+            mesh = HorizonAssetUtility.ReplaceAsset(
+                mesh, $"{GeneratedFolder}/RetainingWall{label}Mesh.asset");
+
+            // Solid as drawn. Unlike a guard rail it has no posts to catch on: the face is one sweep.
+            CreateMeshObject(parent, "RetainingWalls" + label, mesh, new[] { materials.StoneWall });
+
+            Debug.Log($"[Horizon] Retaining walls on {Where(label)}: {metres:0} m, {triangles} triangles.");
+        }
+
+        /// <summary>
         /// Builds the guard rails. They stay resident with the road rather than streaming: it is a few
         /// thousand triangles in one draw call, and a missing rail on an exposed hairpin is worse than the
         /// cost of keeping it.
@@ -12215,6 +12364,8 @@ namespace Horizon.EditorTools
             PrototypeMaterials materials,
             string label = "")
         {
+            BuildRetainingWalls(parent, path, roadShape, field, course, materials, label);
+
             Mesh mesh = GuardRailBuilder.Build(path, roadShape, field, course);
             if (mesh == null)
             {

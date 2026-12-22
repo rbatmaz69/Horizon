@@ -270,7 +270,7 @@ namespace Horizon.World
         /// that is wanted and a cross product of two unit vectors gives it without a division that has
         /// to be guarded against a straight.</para>
         /// </summary>
-        private static float TurnSign(IRoadPath path, float at)
+        public static float TurnSign(IRoadPath path, float at)
         {
             Vector3 before = path.GetDirectionAtDistance(Mathf.Max(0f, at - RadiusWindow));
             Vector3 after = path.GetDirectionAtDistance(Mathf.Min(path.Length, at + RadiusWindow));
