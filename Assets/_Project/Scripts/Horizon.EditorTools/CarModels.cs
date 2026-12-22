@@ -182,6 +182,172 @@ namespace Horizon.EditorTools
             }
         }
 
+        /// <summary>
+        /// Takes the steering wheel out of a body and says where it was, so that one that turns can stand there.
+        ///
+        /// <para>Every script models it as a plain ring in the trim slot, joined to nothing. It is found by
+        /// that and by its shape: as wide as it is tall and a bit, and on the driver's side.</para>
+        /// </summary>
+        internal static bool TakeSteeringWheel(Mesh mesh, out Vector3 centre, out float radius)
+        {
+            centre = Vector3.zero;
+            radius = 0f;
+            if (mesh.subMeshCount <= TrimSubmesh)
+            {
+                return false;
+            }
+
+            Vector3[] vertices = mesh.vertices;
+            int[] trim = mesh.GetTriangles(TrimSubmesh);
+            var parent = new Dictionary<Vector3Int, Vector3Int>();
+
+            Vector3Int At(int i) => Vector3Int.RoundToInt(vertices[i] * 10000f);
+
+            Vector3Int Root(Vector3Int p)
+            {
+                if (!parent.TryGetValue(p, out Vector3Int up))
+                {
+                    parent[p] = p;
+                    return p;
+                }
+
+                while (up != p)
+                {
+                    p = up;
+                    up = parent[p];
+                }
+
+                return p;
+            }
+
+            for (int i = 0; i < trim.Length; i += 3)
+            {
+                parent[Root(At(trim[i + 1]))] = Root(At(trim[i]));
+                parent[Root(At(trim[i + 2]))] = Root(At(trim[i]));
+            }
+
+            var pieces = new Dictionary<Vector3Int, Bounds>();
+            foreach (int i in trim)
+            {
+                Vector3Int root = Root(At(i));
+                Bounds box = pieces.TryGetValue(root, out Bounds so) ? so : new Bounds(vertices[i], Vector3.zero);
+                box.Encapsulate(vertices[i]);
+                pieces[root] = box;
+            }
+
+            Vector3Int found = default;
+            foreach (KeyValuePair<Vector3Int, Bounds> piece in pieces)
+            {
+                Vector3 size = piece.Value.size;
+                float wide = size.x / Mathf.Max(0.001f, size.y);
+                bool ring = size.x > 0.3f && size.x < 0.7f && wide > 0.95f && wide < 1.4f
+                            && size.z > size.y * 0.3f && size.z < size.y * 0.85f;
+
+                if (ring && piece.Value.center.x < -0.25f && piece.Value.center.x > -0.75f)
+                {
+                    found = piece.Key;
+                    centre = piece.Value.center;
+                    radius = size.x * 0.5f;
+                }
+            }
+
+            if (radius <= 0f)
+            {
+                return false;
+            }
+
+            var kept = new List<int>(trim.Length);
+            for (int i = 0; i < trim.Length; i += 3)
+            {
+                if (Root(At(trim[i])) != found)
+                {
+                    kept.Add(trim[i]);
+                    kept.Add(trim[i + 1]);
+                    kept.Add(trim[i + 2]);
+                }
+            }
+
+            mesh.SetTriangles(kept, TrimSubmesh, false);
+            return true;
+        }
+
+        /// <summary>How far a steering wheel leans back from upright, degrees. kit.py's own angle.</summary>
+        internal const float SteeringTilt = 28f;
+
+        /// <summary>
+        /// A steering wheel of radius one, facing back along z: a rim, a boss and three spokes. One for all
+        /// ten cars, scaled to the ring it replaces.
+        /// </summary>
+        internal static Mesh SteeringWheel(string meshName)
+        {
+            var vertices = new List<Vector3>();
+            var triangles = new List<int>();
+
+            void Tube(System.Func<float, Vector3> along, System.Func<float, Vector3> out1, Vector3 out2,
+                      int steps, int sides, float across, float deep)
+            {
+                int start = vertices.Count;
+                for (int i = 0; i <= steps; i++)
+                {
+                    float t = i / (float)steps;
+                    for (int k = 0; k < sides; k++)
+                    {
+                        float a = k * Mathf.PI * 2f / sides;
+                        vertices.Add(along(t) + out1(t) * (Mathf.Cos(a) * across) + out2 * (Mathf.Sin(a) * deep));
+                    }
+                }
+
+                for (int i = 0; i < steps; i++)
+                {
+                    for (int k = 0; k < sides; k++)
+                    {
+                        int p = start + i * sides + k, q = start + i * sides + (k + 1) % sides;
+                        triangles.AddRange(new[] { p, p + sides, q, q, p + sides, q + sides });
+                    }
+                }
+            }
+
+            Vector3 Round(float turns)
+            {
+                float a = turns * Mathf.PI * 2f;
+                return new Vector3(Mathf.Sin(a), Mathf.Cos(a), 0f);
+            }
+
+            Tube(Round, Round, Vector3.back, 32, 8, 0.085f, 0.085f);
+
+            // Three, at quarter to three and six. Dished: the boss stands further from the driver.
+            foreach (float turn in new[] { 0.25f, 0.5f, 0.75f })
+            {
+                Vector3 outward = Round(turn);
+                Vector3 side = Vector3.Cross(outward, Vector3.back);
+                Tube(t => outward * Mathf.Lerp(0.15f, 0.95f, t) + Vector3.forward * (0.16f * (1f - t)),
+                    t => side * Mathf.Lerp(1.25f, 0.85f, t), Vector3.back, 1, 6, 0.10f, 0.03f);
+            }
+
+            int hub = vertices.Count;
+            const int Sides = 12;
+            vertices.Add(new Vector3(0f, 0f, 0.04f));
+            for (int i = 0; i < Sides; i++)
+            {
+                Vector3 at = Round(i / (float)Sides);
+                vertices.Add(at * 0.24f + Vector3.forward * 0.07f);
+                vertices.Add(at * 0.27f + Vector3.forward * 0.24f);
+            }
+
+            for (int i = 0; i < Sides; i++)
+            {
+                int p = hub + 1 + i * 2, q = hub + 1 + (i + 1) % Sides * 2;
+                triangles.AddRange(new[] { hub, p, q, p, p + 1, q, q, p + 1, q + 1 });
+            }
+
+            var mesh = new Mesh { name = meshName };
+            mesh.SetVertices(vertices);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
         internal static Mesh Wheel(in CarMeshBuilder.CarProfile profile, string meshName)
         {
             return HasModel(profile)
@@ -220,6 +386,10 @@ namespace Horizon.EditorTools
 
             return slots.ToArray();
         }
+
+        /// <summary>The black trim, for what is built onto a car outside its mesh.</summary>
+        internal static Material TrimMaterial() =>
+            AssetDatabase.LoadAssetAtPath<Material>($"{MaterialsFolder}/M_CarTrim.mat");
 
         /// <summary>The slots of a car somebody else drives: paint, everything unpainted, and the two lamps.</summary>
         internal const int RemoteSubmeshCount = 4;

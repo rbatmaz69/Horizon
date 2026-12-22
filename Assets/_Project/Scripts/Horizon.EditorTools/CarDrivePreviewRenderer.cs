@@ -201,6 +201,8 @@ namespace Horizon.EditorTools
                     string name = bodies.NameOf(i);
                     PreviewCapture.Shoot(camera, Width, Height,
                         Path.Combine(directory, $"CarPreview_Drive_{name}.png"));
+
+                    ShootTheOtherViews(chase, vehicle, bodies, camera, directory, name);
                 }
 
                 Debug.Log($"[Horizon] Drive views: {count} frames at {Width}x{Height} from the chase "
@@ -227,6 +229,56 @@ namespace Horizon.EditorTools
                     EditorSceneManager.CloseScene(scene, true);
                 }
             }
+        }
+
+        /// <summary>
+        /// The far view, the two fixed ones, the look back, and the shell leaning as far as it goes.
+        ///
+        /// <para>At half size: what these are asked is whether a lens is inside a dashboard and whether a
+        /// tyre comes through its arch, and both are plain at that.</para>
+        /// </summary>
+        private static void ShootTheOtherViews(
+            ChaseCamera chase, VehicleController vehicle, VehicleBodySet bodies, Camera camera,
+            string directory, string name)
+        {
+            chase.SetMounts(bodies.ActiveBonnetView, bodies.ActiveDriverView);
+            float near = camera.nearClipPlane;
+
+            try
+            {
+                foreach (CameraView view in new[] { CameraView.Far, CameraView.Bonnet, CameraView.Driver })
+                {
+                    chase.View = view;
+                    Shoot(chase, vehicle, camera, directory, $"CarPreview_View_{name}_{view}.png");
+                }
+
+                chase.View = CameraView.Near;
+                chase.LookBack = true;
+                Shoot(chase, vehicle, camera, directory, $"CarPreview_View_{name}_Back.png");
+                chase.LookBack = false;
+
+                var motion = vehicle.GetComponent<BodyMotion>();
+                if (motion != null)
+                {
+                    motion.Apply(new Vector3(-1f, 2.8f, 0f));
+                    Shoot(chase, vehicle, camera, directory, $"CarPreview_View_{name}_Lean.png");
+                    motion.Apply(Vector3.zero);
+                }
+            }
+            finally
+            {
+                chase.LookBack = false;
+                chase.View = CameraView.Near;
+                camera.nearClipPlane = near;
+            }
+        }
+
+        private static void Shoot(
+            ChaseCamera chase, VehicleController vehicle, Camera camera, string directory, string file)
+        {
+            PlaceLikeTheRig(chase, vehicle, camera);
+            camera.nearClipPlane = chase.GetComponent<Camera>().nearClipPlane;
+            PreviewCapture.Shoot(camera, Width / 2, Height / 2, Path.Combine(directory, file));
         }
 
         /// <summary>

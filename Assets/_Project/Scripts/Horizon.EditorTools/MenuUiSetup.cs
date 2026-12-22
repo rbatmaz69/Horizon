@@ -153,6 +153,8 @@ namespace Horizon.EditorTools
                 serialized.FindProperty("interfaceVolumeSlider").objectReferenceValue =
                     audio.Interface;
                 serialized.FindProperty("hapticsLabel").objectReferenceValue = audio.HapticsLabel;
+                serialized.FindProperty("driftHelpLabel").objectReferenceValue =
+                    controls.DriftHelp.GetComponentInChildren<Text>();
                 serialized.FindProperty("timeSlider").objectReferenceValue = conditions.TimeSlider;
                 serialized.FindProperty("timeLabel").objectReferenceValue = conditions.TimeLabel;
                 serialized.FindProperty("weatherHeading").objectReferenceValue = conditions.WeatherHeading;
@@ -1618,6 +1620,7 @@ namespace Horizon.EditorTools
             public RectTransform Panel;
             public Text SchemeLabel;
             public Slider Sensitivity;
+            public Button DriftHelp;
             public Button Sound;
             public GameObject Recalibrate;
             public Button CycleSteering;
@@ -1718,7 +1721,11 @@ namespace Horizon.EditorTools
             // already comes to change how the game behaves at them. The start screen cannot take it:
             // that page stands at 988 units against about 1000 of usable canvas, and its bottom row
             // is already three buttons wide.
-            page.Sound = TouchUiSetup.MenuButton(page.Panel, "Sound", box, "Sound");
+            //
+            // It shares its row with the drift help, because this page has no height left to give.
+            Button[] pair = ButtonPair(page.Panel, box, "DriftHelp", "Drift help: on", "Sound", "Sound");
+            page.DriftHelp = pair[0];
+            page.Sound = pair[1];
 
             page.Back = TouchUiSetup.MenuButton(page.Panel, "Back", box, "Back");
             return page;
@@ -1950,6 +1957,7 @@ namespace Horizon.EditorTools
             BindPage(page.Sound, panels, MenuPage.Audio);
 
             Bind(page.CycleSteering, menu, nameof(PauseMenu.CycleSteering));
+            Bind(page.DriftHelp, menu, nameof(PauseMenu.ToggleDriftHelp));
             Bind(page.CyclePedals, menu, nameof(PauseMenu.CyclePedals));
             Bind(page.Recalibrate.GetComponent<Button>(), menu, nameof(PauseMenu.RecalibrateTilt));
 

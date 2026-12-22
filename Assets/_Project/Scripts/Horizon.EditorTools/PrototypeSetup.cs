@@ -389,6 +389,8 @@ namespace Horizon.EditorTools
             /// near-white and thick, and reusing the exhaust's grey made a drift look like a misfire.
             /// </summary>
             public readonly Material TyreSmoke;
+            public readonly Material WheelDust;
+            public readonly Material TyreMark;
 
             /// <summary>
             /// The exhaust flame. Additive, so it brightens what it is over rather than being pasted on
@@ -687,6 +689,12 @@ namespace Horizon.EditorTools
                 TyreSmoke = HorizonAssetUtility.LoadOrCreateParticleMaterial(
                     MaterialsFolder + "/M_TyreSmoke.mat", "M_TyreSmoke", smokeTexture,
                     new Color(0.88f, 0.87f, 0.85f, 0.62f));
+
+                // White, because WheelSpray gives every puff its own colour: stone, earth, snow or water.
+                WheelDust = HorizonAssetUtility.LoadOrCreateParticleMaterial(
+                    MaterialsFolder + "/M_WheelDust.mat", "M_WheelDust", smokeTexture, Color.white);
+
+                TyreMark = LoadOrCreateShaderMaterial("M_TyreMark", "Horizon/TyreMark");
 
                 AirRush = HorizonAssetUtility.LoadOrCreateParticleMaterial(
                     MaterialsFolder + "/M_AirRush.mat", "M_AirRush", smokeTexture,
@@ -1446,6 +1454,9 @@ namespace Horizon.EditorTools
             bodiesRoot.transform.SetParent(root.transform, false);
 
             var bodyObjects = new GameObject[profiles.Length];
+            Mesh steeringWheel = HorizonAssetUtility.ReplaceAsset(
+                CarModels.SteeringWheel("SteeringWheelMesh"), $"{GeneratedFolder}/SteeringWheelMesh.asset");
+
             var bodyBeams = new Light[profiles.Length][];
             var bodyBounds = new Bounds[profiles.Length];
             var bodyVertices = new int[profiles.Length];
@@ -1453,14 +1464,19 @@ namespace Horizon.EditorTools
             var reverseArea = new float[profiles.Length];
             var reverseGap = new float[profiles.Length];
             var plateTriangles = new int[profiles.Length];
+            var bonnetViews = new Vector3[profiles.Length];
+            var driverViews = new Vector3[profiles.Length];
             var bodyWheels = new Mesh[profiles.Length];
 
             for (int i = 0; i < profiles.Length; i++)
             {
                 CarMeshBuilder.CarProfile profile = profiles[i];
 
+                Mesh built = CarModels.Body(profile, $"CarBodyMesh_{profile.Name}");
+                bool steered = CarModels.TakeSteeringWheel(built, out Vector3 wheelCentre, out float wheelRadius);
+
                 Mesh mesh = HorizonAssetUtility.ReplaceAsset(
-                    CarModels.Body(profile, $"CarBodyMesh_{profile.Name}"),
+                    built,
                     $"{GeneratedFolder}/CarBodyMesh_{profile.Name}.asset");
 
                 // Both, because the ring-direction creases are a change whose entire signature is
@@ -1470,6 +1486,7 @@ namespace Horizon.EditorTools
                 bodyVertices[i] = mesh.vertexCount;
                 bodyTriangles[i] = mesh.triangles.Length / 3;
                 MeasureReversingLens(mesh, out reverseArea[i], out reverseGap[i]);
+                MeasureViews(mesh, profile, wheelCentre, wheelRadius, out bonnetViews[i], out driverViews[i]);
                 plateTriangles[i] = mesh.subMeshCount > CarMeshBuilder.PlateSubmesh
                     ? mesh.GetTriangles(CarMeshBuilder.PlateSubmesh).Length / 3
                     : 0;
@@ -1489,6 +1506,22 @@ namespace Horizon.EditorTools
                 // shining out of whatever car was showing.
                 bodyBeams[i] = CreateHeadlights(bodyObjects[i].transform, profile);
                 CreateExhaustEmitters(bodyObjects[i].transform, materials, profile);
+
+                if (steered)
+                {
+                    GameObject wheelObject = CreateMeshObject(
+                        bodyObjects[i].transform, "SteeringWheel", steeringWheel,
+                        new[] { CarModels.TrimMaterial() }, addCollider: false, markStatic: false);
+                    wheelObject.transform.localPosition = wheelCentre;
+                    wheelObject.transform.localRotation = Quaternion.Euler(CarModels.SteeringTilt, 0f, 0f);
+                    wheelObject.transform.localScale = Vector3.one * (wheelRadius / 1.085f);
+                    wheelObject.AddComponent<SteeringWheel>();
+                }
+                else if (CarModels.HasModel(profile))
+                {
+                    Debug.LogWarning($"[Horizon] {profile.Name}: no steering wheel found in its cabin, so the "
+                                     + "driver's view is placed by its windscreen and the wheel will not turn.");
+                }
 
                 bodyBounds[i] = CarMeshBuilder.HullBounds(profile);
 
@@ -1706,6 +1739,27 @@ namespace Horizon.EditorTools
             // and do not change when the garage swaps a shell over them. Built after the controller so
             // the reference can be explicit instead of resolved in Awake.
             CreateTyreSmoke(root.transform, materials);
+            CreateWheelSpray(root.transform, controller, materials);
+
+            TyreMarks marks = root.AddComponent<TyreMarks>();
+            HorizonAssetUtility.Configure(marks, serialized =>
+            {
+                serialized.FindProperty("vehicle").objectReferenceValue = controller;
+                serialized.FindProperty("material").objectReferenceValue = materials.TyreMark;
+            });
+
+            HorizonAssetUtility.AssertReferenceAssigned(marks, "material");
+
+            // The shells lean inside the chassis and the wheels do not, so it is the shells' parent that
+            // is handed over. With the root it would lean the physics.
+            BodyMotion motion = root.AddComponent<BodyMotion>();
+            HorizonAssetUtility.Configure(motion, serialized =>
+            {
+                serialized.FindProperty("vehicle").objectReferenceValue = controller;
+                serialized.FindProperty("shell").objectReferenceValue = bodiesRoot.transform;
+            });
+
+            HorizonAssetUtility.AssertReferenceAssigned(motion, "shell");
 
             // Wired here rather than with the rest of VehicleLights, because the controller does not
             // exist yet at that point. VehicleLights falls back to a GetComponentInParent in Awake, but
@@ -1739,6 +1793,8 @@ namespace Horizon.EditorTools
                     element.FindPropertyRelative("ColliderCenter").vector3Value = bodyBounds[i].center;
                     element.FindPropertyRelative("ColliderSize").vector3Value = bodyBounds[i].size;
                     element.FindPropertyRelative("WheelMesh").objectReferenceValue = bodyWheels[i];
+                    element.FindPropertyRelative("BonnetView").vector3Value = bonnetViews[i];
+                    element.FindPropertyRelative("DriverView").vector3Value = driverViews[i];
 
                     SerializedProperty beams = element.FindPropertyRelative("Headlights");
                     beams.arraySize = bodyBeams[i].Length;
@@ -8052,6 +8108,155 @@ namespace Horizon.EditorTools
             }
 
             return surfaces;
+        }
+
+        /// <summary>
+        /// Where the bonnet camera and the one behind the windscreen stand on a body, from the chassis origin.
+        ///
+        /// <para>The height over the bonnet is read off the mesh, because it is the one number here a
+        /// profile does not carry; where the glass begins and ends is the profile's own.</para>
+        /// </summary>
+        private static void MeasureViews(
+            Mesh mesh, in CarMeshBuilder.CarProfile profile, Vector3 wheel, float wheelRadius,
+            out Vector3 bonnet, out Vector3 driver)
+        {
+            float cowl = Mathf.Max(profile.WindscreenFrom, profile.WindscreenTo);
+            float header = Mathf.Min(profile.WindscreenFrom, profile.WindscreenTo);
+            float roof = CarMeshBuilder.HullBounds(profile).max.y;
+
+            float bonnetTop = float.MinValue;
+            Vector3[] vertices = mesh.vertices;
+            for (int i = 0; i < vertices.Length; i++)
+            {
+                Vector3 v = vertices[i];
+                if (Mathf.Abs(v.x) < 0.5f && v.z > cowl + 0.15f && v.z < cowl + 0.9f)
+                {
+                    bonnetTop = Mathf.Max(bonnetTop, v.y);
+                }
+            }
+
+            if (bonnetTop < -1f)
+            {
+                // A van ends where its glass does.
+                bonnetTop = roof * 0.45f;
+            }
+
+            bonnet = new Vector3(0f, bonnetTop + 0.24f, cowl + 0.05f);
+
+            // Off the steering wheel where there is one: over its rim and at arm's length, which is the same
+            // view in every car. Then forward until the edge of the roof is well over the horizon. At arm's
+            // length alone the low cars were driven through a letter box.
+            driver = wheelRadius > 0f
+                ? new Vector3(
+                    wheel.x,
+                    Mathf.Min(wheel.y + wheelRadius * 1.5f, roof - 0.23f),
+                    Mathf.Clamp(header - 0.32f, wheel.z - 0.66f, wheel.z - 0.52f))
+                : new Vector3(-0.36f, roof - 0.27f, header - 0.12f);
+
+            Debug.Log($"[Horizon] Views {profile.Name}: bonnet {bonnet}, driver {driver}.");
+        }
+
+        /// <summary>
+        /// A particle system fed by hand in world space: no rate, no shape, no shadow. What the dust and the
+        /// spray have in common; <see cref="CreateTyreSmoke"/> came first and keeps its own.
+        /// </summary>
+        private static ParticleSystem CreatePuffs(
+            Transform parent, string name, Material material,
+            Vector2 life, float gravity, float drag, float growth, int most)
+        {
+            var emitterObject = new GameObject(name);
+            emitterObject.transform.SetParent(parent, false);
+
+            ParticleSystem particles = emitterObject.AddComponent<ParticleSystem>();
+            ParticleSystem.MainModule main = particles.main;
+            main.duration = 1f;
+            main.loop = true;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(life.x, life.y);
+            main.startSpeed = 0f;
+            main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+            main.gravityModifier = gravity;
+            main.maxParticles = most;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+
+            ParticleSystem.EmissionModule emission = particles.emission;
+            emission.enabled = false;
+            ParticleSystem.ShapeModule shape = particles.shape;
+            shape.enabled = false;
+
+            // Thrown by hand with one velocity a burst, so the spread has to come from here.
+            ParticleSystem.NoiseModule noise = particles.noise;
+            noise.enabled = true;
+            noise.strength = 0.9f;
+            noise.frequency = 0.7f;
+            noise.quality = ParticleSystemNoiseQuality.Low;
+
+            ParticleSystem.LimitVelocityOverLifetimeModule limit = particles.limitVelocityOverLifetime;
+            limit.enabled = true;
+            limit.limit = 40f;
+            limit.drag = drag;
+            limit.multiplyDragByParticleSize = false;
+
+            ParticleSystem.SizeOverLifetimeModule size = particles.sizeOverLifetime;
+            size.enabled = true;
+            size.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.EaseInOut(0f, 0.6f, 1f, growth));
+
+            ParticleSystem.ColorOverLifetimeModule colour = particles.colorOverLifetime;
+            colour.enabled = true;
+            var fade = new Gradient();
+            fade.SetKeys(
+                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.1f), new GradientAlphaKey(0f, 1f) });
+            colour.color = new ParticleSystem.MinMaxGradient(fade);
+
+            var renderer = emitterObject.GetComponent<ParticleSystemRenderer>();
+            renderer.renderMode = ParticleSystemRenderMode.Billboard;
+            renderer.sharedMaterial = material;
+            renderer.sortingFudge = 20f;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            return particles;
+        }
+
+        private static void CreateWheelSpray(
+            Transform parent, VehicleController controller, PrototypeMaterials materials)
+        {
+            // Dust hangs and water falls: that, and not the colour, is what tells them apart at speed.
+            ParticleSystem dust = CreatePuffs(
+                parent, "WheelDust", materials.WheelDust, new Vector2(0.7f, 1.4f), -0.01f, 1.6f, 2.8f, 200);
+            ParticleSystem spray = CreatePuffs(
+                parent, "WheelSpray", materials.WheelDust, new Vector2(0.35f, 0.7f), 0.35f, 1.2f, 2.2f, 200);
+
+            WheelSpray component = dust.gameObject.AddComponent<WheelSpray>();
+            HorizonAssetUtility.Configure(component, serialized =>
+            {
+                serialized.FindProperty("vehicle").objectReferenceValue = controller;
+                serialized.FindProperty("dust").objectReferenceValue = dust;
+                serialized.FindProperty("spray").objectReferenceValue = spray;
+            });
+
+            HorizonAssetUtility.AssertReferenceAssigned(component, "vehicle");
+            HorizonAssetUtility.AssertReferenceAssigned(component, "spray");
+        }
+
+        /// <summary>A material that is nothing but one of this project's shaders.</summary>
+        private static Material LoadOrCreateShaderMaterial(string name, string shaderName)
+        {
+            Shader shader = Shader.Find(shaderName);
+            if (shader == null)
+            {
+                Debug.LogError($"[Horizon] {shaderName} not found. If it is in Art/Shaders, it failed to compile.");
+                return null;
+            }
+
+            string path = $"{MaterialsFolder}/{name}.mat";
+            Material material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (material == null)
+            {
+                material = new Material(shader) { name = name };
+                AssetDatabase.CreateAsset(material, path);
+            }
+
+            return material;
         }
 
         /// <summary>

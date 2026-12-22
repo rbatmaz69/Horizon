@@ -1032,6 +1032,30 @@ namespace Horizon.EditorTools
                     return Mathf.Min(Mathf.Max(housing, Mathf.Max(outlet, inlet)), 1f - shaft);
                 }
 
+                // A film camera from the side: a body, two reels on it and a lens in front.
+                case "camera":
+                {
+                    float body = Bar(u + 0.14f, v + 0.24f, 0.46f, 0.32f, 0f, pixel);
+                    float reels = Mathf.Max(
+                        Disc(u + 0.38f, v - 0.30f, 0.23f, pixel), Disc(u - 0.10f, v - 0.30f, 0.23f, pixel));
+                    float lens = Mathf.Clamp01(
+                        Mathf.Min(Mathf.Min(u - 0.30f, 0.66f - u), 0.10f + (u - 0.30f) * 0.55f - Mathf.Abs(v + 0.24f))
+                        / pixel);
+
+                    return Mathf.Max(Mathf.Max(body, reels), lens);
+                }
+
+                // An arrow that turns round and comes back down.
+                case "lookback":
+                {
+                    float hoop = v > 0.08f ? Ring(u - 0.02f, v - 0.08f, 0.50f, 0.27f, pixel) : 0f;
+                    float stem = Bar(u - 0.405f, v + 0.24f, 0.115f, 0.34f, 0f, pixel);
+                    float head = Mathf.Clamp01(
+                        Mathf.Min(v + 0.62f - Mathf.Abs(u + 0.365f) * 1.35f, 0.10f - v) / pixel);
+
+                    return Mathf.Max(Mathf.Max(hoop, stem), head);
+                }
+
                 // Two bars: pause.
                 case "pause":
                     return Mathf.Max(

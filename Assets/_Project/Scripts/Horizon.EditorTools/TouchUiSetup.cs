@@ -73,6 +73,8 @@ namespace Horizon.EditorTools
             public Sprite Brake;
             public Sprite Handbrake;
             public Sprite Pause;
+            public Sprite Camera;
+            public Sprite LookBack;
             public Sprite Fuel;
             public Sprite Turbo;
         }
@@ -145,6 +147,8 @@ namespace Horizon.EditorTools
                 Handbrake = HorizonAssetUtility.LoadOrCreateGlyphSprite($"{SpriteFolder}/UI_Handbrake.png", "handbrake"),
                 Fuel = HorizonAssetUtility.LoadOrCreateGlyphSprite($"{SpriteFolder}/UI_Fuel.png", "fuel"),
                 Turbo = HorizonAssetUtility.LoadOrCreateGlyphSprite($"{SpriteFolder}/UI_Turbo.png", "turbo"),
+                Camera = HorizonAssetUtility.LoadOrCreateGlyphSprite($"{SpriteFolder}/UI_Camera.png", "camera"),
+                LookBack = HorizonAssetUtility.LoadOrCreateGlyphSprite($"{SpriteFolder}/UI_LookBack.png", "lookback"),
                 Pause = HorizonAssetUtility.LoadOrCreateGlyphSprite($"{SpriteFolder}/UI_Pause.png", "pause"),
             };
 
@@ -159,6 +163,7 @@ namespace Horizon.EditorTools
             GameObject autoPedals = BuildAutoPedals(safe, box);
             GameObject handbrake = BuildHandbrake(safe, box);
 
+            GameObject viewButtons = BuildViewButtons(safe, box, canvas);
             GameObject pauseButton = BuildPauseButton(safe, box);
             GameObject instruments = BuildInstruments(safe, map, out Button minimapButton);
 
@@ -176,6 +181,7 @@ namespace Horizon.EditorTools
                 serialized.FindProperty("autoPedals").objectReferenceValue = autoPedals;
                 serialized.FindProperty("handbrake").objectReferenceValue = handbrake;
                 serialized.FindProperty("instruments").objectReferenceValue = instruments;
+                serialized.FindProperty("viewButtons").objectReferenceValue = viewButtons;
             });
 
             // --- The menu, in its own file.
@@ -354,6 +360,38 @@ namespace Horizon.EditorTools
 
             HoldButton(group.transform, "Handbrake", box, TouchHoldButton.Action.Handbrake, Glyphs.Handbrake,
                 new Vector2(1f, 0f), new Vector2(InnerColumnX, HandbrakeRowY), new Vector2(200f, 130f));
+
+            return group;
+        }
+
+        /// <summary>
+        /// Which camera, under the pause button, and a look back at the left edge over the steering.
+        ///
+        /// <para>The look back is held, so it has to be where a thumb already is. The left one can leave the
+        /// wheel for a moment on a straight, which is when anybody looks; the right one is on the throttle.
+        /// The other is pressed twice a drive and belongs with the pause button.</para>
+        /// </summary>
+        private static GameObject BuildViewButtons(RectTransform parent, Sprite box, Canvas canvas)
+        {
+            GameObject group = Group(parent, "ViewButtons");
+
+            RectTransform next = Panel(group.transform, "Camera", box, ControlTint,
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(110f, 110f), new Vector2(400f, -205f));
+            RectTransform icon = Panel(next, "Icon", Glyphs.Camera, GlyphTint,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(62f, 62f), Vector2.zero);
+            icon.GetComponent<Image>().type = Image.Type.Simple;
+            icon.GetComponent<Image>().raycastTarget = false;
+
+            Button button = next.gameObject.AddComponent<Button>();
+            button.targetGraphic = next.GetComponent<Image>();
+
+            // On the canvas and not on the group: the group goes away with the pause, and the rig still has
+            // to be told that nobody is looking back any more.
+            ViewControls controls = canvas.gameObject.AddComponent<ViewControls>();
+            UnityEditor.Events.UnityEventTools.AddPersistentListener(button.onClick, controls.NextView);
+
+            HoldButton(group.transform, "LookBack", box, TouchHoldButton.Action.LookBack, Glyphs.LookBack,
+                new Vector2(0f, 0f), new Vector2(95f, 470f), new Vector2(120f, 120f));
 
             return group;
         }
