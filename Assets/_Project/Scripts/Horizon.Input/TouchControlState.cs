@@ -62,6 +62,9 @@ namespace Horizon.Input
         /// <summary>The horn, while it is held.</summary>
         public static bool Horn { get; set; }
 
+        /// <summary>The bottle, held open.</summary>
+        public static bool Nitro { get; set; }
+
         /// <summary>
         /// Clears everything.
         ///
@@ -81,6 +84,7 @@ namespace Horizon.Input
             Handbrake = false;
             LookBack = false;
             Horn = false;
+            Nitro = false;
         }
     }
 }

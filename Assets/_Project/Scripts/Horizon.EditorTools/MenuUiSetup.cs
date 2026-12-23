@@ -110,6 +110,7 @@ namespace Horizon.EditorTools
                 serialized.FindProperty("quietHudLabel").objectReferenceValue = settings.QuietValue;
                 serialized.FindProperty("languageLabel").objectReferenceValue = settings.LanguageValue;
                 serialized.FindProperty("driftHelpLabel").objectReferenceValue = settings.DriftValue;
+                serialized.FindProperty("gearboxLabel").objectReferenceValue = settings.GearsValue;
                 serialized.FindProperty("hapticsLabel").objectReferenceValue = settings.HapticsValue;
                 serialized.FindProperty("ghostLabel").objectReferenceValue = settings.GhostValue;
                 serialized.FindProperty("frameRateLabel").objectReferenceValue = settings.FrameRateValue;
@@ -1901,6 +1902,8 @@ namespace Horizon.EditorTools
             public Text SteeringValue;
             public Text PedalValue;
             public Text DriftValue;
+            public Button Gears;
+            public Text GearsValue;
             public Text LeftHandedValue;
             public Text QuietValue;
             public Text LanguageValue;
@@ -1932,6 +1935,7 @@ namespace Horizon.EditorTools
             page.Sensitivity.maxValue = 1f;
             page.Sensitivity.value = TouchControlState.DefaultSensitivity;
             page.Drift = SummaryRow(tabs[0], box, "Drift help", SettingRow, out page.DriftValue);
+            page.Gears = SummaryRow(tabs[0], box, "Gearbox", SettingRow, out page.GearsValue);
             page.LeftHanded = SummaryRow(tabs[0], box, "Left-handed", SettingRow, out page.LeftHandedValue);
             page.Arrange = SummaryRow(tabs[0], box, "Move the controls", SettingRow, out Text arrange);
             arrange.text = "›";
@@ -2160,6 +2164,7 @@ namespace Horizon.EditorTools
             Bind(page.Steering, menu, nameof(PauseMenu.CycleSteering));
             Bind(page.Pedals, menu, nameof(PauseMenu.CyclePedals));
             Bind(page.Drift, menu, nameof(PauseMenu.ToggleDriftHelp));
+            Bind(page.Gears, menu, nameof(PauseMenu.ToggleGearbox));
             Bind(page.LeftHanded, menu, nameof(PauseMenu.ToggleLeftHanded));
             BindPage(page.Arrange, panels, MenuPage.Layout);
             Bind(page.Recalibrate, menu, nameof(PauseMenu.RecalibrateTilt));

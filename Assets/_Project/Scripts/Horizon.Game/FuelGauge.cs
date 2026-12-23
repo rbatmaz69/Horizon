@@ -90,7 +90,7 @@ namespace Horizon.Game
                 // the world scene, which is still loading for the first frames.
                 if (vehicle == null)
                 {
-                    vehicle = FindFirstObjectByType<VehicleController>();
+                    vehicle = PlayerVehicle.Current;
                 }
 
                 tank = vehicle != null ? vehicle.GetComponent<FuelTank>() : null;

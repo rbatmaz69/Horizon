@@ -36,6 +36,21 @@ namespace Horizon.EditorTools
         private const string PrefabPath = "Assets/_Project/Prefabs/Vehicles/Vehicle_Prototype.prefab";
         private const string ReportPath = "HandlingBench.txt";
 
+        /// <summary>What is measured beside the plain car: nothing, or "Nitro".</summary>
+        public const string KindKey = "Horizon.HandlingBench.Kind";
+
+        private string kind = string.Empty;
+        private NitroSystem nitro;
+
+        private void FixedUpdate()
+        {
+            if (kind == "Nitro" && nitro != null)
+            {
+                nitro.Give(1f);
+                nitro.Wanted = input.Throttle > 0.3f;
+            }
+        }
+
         /// <summary>
         /// How much faster than real time the bench runs.
         ///
@@ -80,6 +95,7 @@ namespace Horizon.EditorTools
         private struct Result
         {
             public string Name;
+            public PerformanceIndex Index;
             public float ZeroToHundred;
             public float TopSpeedKmh;
             public float BrakingDistance;
@@ -162,13 +178,17 @@ namespace Horizon.EditorTools
             vehicle.SetInput(input);
 
             StripCosmetics(car);
+            kind = SessionState.GetString(KindKey, string.Empty);
+            nitro = car.GetComponent<NitroSystem>();
 
             var results = new Result[bodies.BodyCount];
 
-            for (int i = 0; i < bodies.BodyCount; i++)
+            BenchArguments.Range(bodies.BodyCount, out int from, out int to);
+            for (int i = from; i < to; i++)
             {
                 bodies.Select(i, 0);
                 results[i].Name = bodies.NameOf(i);
+                results[i].Index = PerformanceIndex.Of(vehicle.Config);
                 results[i].TipG = vehicle.Config != null ? vehicle.Config.StaticTippingPointG() : float.NaN;
 
                 // A log line rather than a progress bar: EditorUtility's is modal, and a modal window
@@ -184,7 +204,10 @@ namespace Horizon.EditorTools
                 yield return Reverse(results, i);
             }
 
-            Report(results);
+            // A part of the fleet is a part of the table: several editors can then share the work.
+            var measured = new Result[to - from];
+            System.Array.Copy(results, from, measured, 0, measured.Length);
+            Report(measured, kind + BenchArguments.Suffix);
             Finish(wasTimeScale, wasMaximum);
         }
 
@@ -244,6 +267,7 @@ namespace Horizon.EditorTools
             DestroyAll<ExhaustSmoke>(car);
             DestroyAll<VehicleLights>(car);
             DestroyAll<VehicleCover>(car);
+            DestroyAll<NitroAudio>(car);
             DestroyAll<AudioSource>(car);
         }
 
@@ -717,7 +741,7 @@ namespace Horizon.EditorTools
             input.Brake = Mathf.Clamp01(-error * 0.5f);
         }
 
-        private static void Report(Result[] results)
+        private static void Report(Result[] results, string kind)
         {
             var text = new StringBuilder();
             CultureInfo culture = CultureInfo.InvariantCulture;
@@ -847,7 +871,20 @@ namespace Horizon.EditorTools
             text.AppendLine("that circle and is the tyre model's stability test -- anything above about");
             text.AppendLine("0.05 is the force law ringing against the fixed step rather than a car.");
 
-            string path = Path.Combine(Application.dataPath, "..", ReportPath);
+            text.AppendLine();
+            text.AppendLine("Performance index: what the arithmetic says, beside what the car did");
+            text.AppendLine("Car        Index   0-100s     did   Top km/h     did   Skid g     did    PS");
+            for (int i = 0; i < results.Length; i++)
+            {
+                Result r = results[i];
+                text.AppendLine(string.Format(culture, "{0,-10}{1,6}{2,9}{3,8}{4,11}{5,8}{6,9}{7,8}{8,6}",
+                    r.Name, r.Index.Value, Number(r.Index.ToHundred, 2), Number(r.ZeroToHundred, 2),
+                    Number(r.Index.TopKmh, 1), Number(r.TopSpeedKmh, 1),
+                    Number(r.Index.Grip, 2), Number(r.SkidpadG, 2), Number(r.Index.PowerPs, 0)));
+            }
+
+            string file = kind.Length == 0 ? ReportPath : "HandlingBench" + kind + ".txt";
+            string path = Path.Combine(Application.dataPath, "..", file);
             File.WriteAllText(Path.GetFullPath(path), text.ToString());
 
             Debug.Log($"[Horizon] Handling bench:\n{text}");

@@ -1691,6 +1691,8 @@ namespace Horizon.EditorTools
             // On the car and not on the camera, for the one reason that matters: VehicleCover is here.
             // A tunnel has to silence the sky, and the upward ray that already fades the engine's reverb
             // is the answer — see RainAudio. Its level is written by WeatherDirector.
+            AudioSource nitroSource = CreateAudioSource(root.transform, "Audio_Nitro", 0.12f);
+
             RainAudio rainAudio = root.AddComponent<RainAudio>();
             HorizonAssetUtility.Configure(rainAudio, serialized =>
             {
@@ -1783,6 +1785,14 @@ namespace Horizon.EditorTools
             });
 
             HorizonAssetUtility.AssertReferenceAssigned(controller, "config");
+
+            NitroSystem nitro = root.AddComponent<NitroSystem>();
+            NitroAudio nitroAudio = root.AddComponent<NitroAudio>();
+            HorizonAssetUtility.Configure(nitroAudio, serialized =>
+            {
+                serialized.FindProperty("nitro").objectReferenceValue = nitro;
+                serialized.FindProperty("source").objectReferenceValue = nitroSource;
+            });
 
             // The tank, and the two references pointed at each other. The controller asks the tank
             // whether there is fuel before it will accept a throttle command; the tank asks the
@@ -3990,6 +4000,7 @@ namespace Horizon.EditorTools
             // The other half of what the rig is told about the car: ImpactEffects covers being hit,
             // this covers coming back down. Beside it and wired the same way, and for the reason that
             // class gives — the camera cannot ask a car whether its wheels are on the ground.
+            atmosphereObject.AddComponent<DrivingSkills>();
             DriveFeel driveFeel = atmosphereObject.AddComponent<DriveFeel>();
 
             // The phone's own channel. On the Atmosphere object with the other two joins, and it finds
@@ -4161,6 +4172,27 @@ namespace Horizon.EditorTools
                 coastCourse, weissjochCourse, motorwayCourse, linkCourse, ringPath, ringCourse,
                 ringAccessPath, bahcePath, bahceCourse, bahceAccessPath, bahceAccessCourse, circuitShape, towns, waters,
                 spawns, props);
+
+            // The courses and the rivals, from the same roads. After the other players' cars, because the
+            // rivals wear the same bodies and those are written to disk there.
+            var raceRoads = new RaceRoads();
+            foreach ((string name, string pathName, float half) in RacedPaths)
+            {
+                Transform found = worldRoot.transform.Find(pathName);
+                RoadPath raced = found != null ? found.GetComponent<RoadPath>() : null;
+                if (raced != null)
+                {
+                    raceRoads.Roads[name] = (raced, half);
+                }
+            }
+
+            raceRoads.Roads["westbound"] = (westbound, motorwayShape.HalfWidth);
+            raceRoads.Roads["eastbound"] = (eastbound, motorwayShape.HalfWidth);
+            raceRoads.Towns["Talheim"] = talheim;
+            raceRoads.Towns["Hochstadt"] = hochstadt;
+            raceRoads.Towns["Seeburg"] = seeburg;
+            raceRoads.Towns["Yalikoy"] = yalikoy;
+            BuildRaceWorld(worldRoot.transform, raceRoads, materials);
 
             // Last, because it is the only check in this build that asks the *scene* rather than the
             // data — every collider and every tile has to exist before a ray can be cast at one.
@@ -8597,11 +8629,15 @@ namespace Horizon.EditorTools
                 renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 renderer.receiveShadows = false;
 
-                ParticleSystem flame = CreateExhaustFlame(emitterObject.transform, materials);
+                ParticleSystem flame = CreateExhaustFlame(emitterObject.transform, materials, false);
+                ParticleSystem nitroFlame = CreateExhaustFlame(emitterObject.transform, materials, true);
 
                 ExhaustSmoke smoke = emitterObject.AddComponent<ExhaustSmoke>();
                 HorizonAssetUtility.Configure(smoke, serialized =>
-                    serialized.FindProperty("flame").objectReferenceValue = flame);
+                {
+                    serialized.FindProperty("flame").objectReferenceValue = flame;
+                    serialized.FindProperty("nitroFlame").objectReferenceValue = nitroFlame;
+                });
 
                 HorizonAssetUtility.AssertReferenceAssigned(smoke, "flame");
             }
@@ -8618,9 +8654,9 @@ namespace Horizon.EditorTools
         /// lives in world space; a flame lasts a tenth of a second and belongs to the pipe, and in world
         /// space it would smear into a streak at anything above walking pace.</para>
         /// </summary>
-        private static ParticleSystem CreateExhaustFlame(Transform parent, PrototypeMaterials materials)
+        private static ParticleSystem CreateExhaustFlame(Transform parent, PrototypeMaterials materials, bool nitro)
         {
-            var flameObject = new GameObject("Flame");
+            var flameObject = new GameObject(nitro ? "NitroFlame" : "Flame");
             flameObject.transform.SetParent(parent, false);
 
             ParticleSystem particles = flameObject.AddComponent<ParticleSystem>();
@@ -8657,9 +8693,11 @@ namespace Horizon.EditorTools
             burn.SetKeys(
                 new[]
                 {
-                    new GradientColorKey(new Color(1f, 0.95f, 0.75f), 0f),
-                    new GradientColorKey(new Color(1f, 0.55f, 0.12f), 0.45f),
-                    new GradientColorKey(new Color(0.75f, 0.16f, 0.03f), 1f),
+                    // The bottle's flame is coloured where it is lit, so its own ramp only takes light away.
+                    new GradientColorKey(nitro ? Color.white : new Color(1f, 0.95f, 0.75f), 0f),
+                    new GradientColorKey(nitro ? Color.white : new Color(1f, 0.55f, 0.12f), 0.45f),
+                    new GradientColorKey(
+                        nitro ? new Color(0.5f, 0.5f, 0.6f) : new Color(0.75f, 0.16f, 0.03f), 1f),
                 },
                 new[]
                 {

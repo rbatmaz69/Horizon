@@ -58,6 +58,7 @@ namespace Horizon.Game
         [SerializeField] private Slider seatHeightSlider;
         [SerializeField] private Slider seatLensSlider;
         [SerializeField] private Text driftHelpLabel;
+        [SerializeField] private Text gearboxLabel;
         [SerializeField] private GameObject recalibrateButton;
 
         [Header("Start widgets")]
@@ -121,7 +122,7 @@ namespace Horizon.Game
         {
             if (vehicle == null)
             {
-                vehicle = FindFirstObjectByType<VehicleController>();
+                vehicle = PlayerVehicle.Current;
             }
 
             return vehicle;
@@ -763,6 +764,13 @@ namespace Horizon.Game
             GetComponent<UiLocalizer>()?.Apply();
         }
 
+        public void ToggleGearbox()
+        {
+            PlayerChoices.ManualGears = !PlayerChoices.ManualGears;
+            PlayerChoices.Save();
+            RefreshSettings();
+        }
+
         public void ToggleDriftHelp()
         {
             PlayerChoices.DriftHelp = !PlayerChoices.DriftHelp;
@@ -837,6 +845,11 @@ namespace Horizon.Game
             Write(leftHandedLabel, OnOff(PlayerChoices.LeftHanded));
             Write(quietHudLabel, OnOff(PlayerChoices.QuietHud));
             Write(languageLabel, UiText.Of("English"));
+
+            if (gearboxLabel != null)
+            {
+                gearboxLabel.text = UiText.Of(PlayerChoices.ManualGears ? "Manual" : "Automatic");
+            }
 
             if (driftHelpLabel != null)
             {

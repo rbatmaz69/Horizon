@@ -171,7 +171,7 @@ namespace Horizon.EditorTools
             }
 
             var showcase = Object.FindFirstObjectByType<PhotoMode>(FindObjectsInactive.Include);
-            var vehicle = Object.FindFirstObjectByType<VehicleController>(FindObjectsInactive.Include);
+            var vehicle = PlayerVehicle.Find(FindObjectsInactive.Include);
             var stage = Object.FindFirstObjectByType<GarageStage>(FindObjectsInactive.Include);
             var clock = Object.FindFirstObjectByType<TimeOfDayController>(FindObjectsInactive.Include);
             var start = canvas.GetComponent<StartScreen>();
@@ -515,6 +515,7 @@ Object.DestroyImmediate(eyeObject);
             Hide(canvas, "Handbrake");
             Hide(canvas, "PauseButton");
             Hide(canvas, "ViewButtons");
+            Hide(canvas, "Nitro");
             Hide(canvas, "Instruments");
             Hide(canvas, "MinimapRim");
 
@@ -563,6 +564,7 @@ Object.DestroyImmediate(eyeObject);
             Hide(canvas, "Handbrake");
             Hide(canvas, "PauseButton");
             Hide(canvas, "ViewButtons");
+            Hide(canvas, "Nitro");
             Hide(canvas, "Instruments");
             Hide(canvas, "MinimapRim");
 

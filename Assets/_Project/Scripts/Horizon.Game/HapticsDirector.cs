@@ -112,7 +112,7 @@ namespace Horizon.Game
 
                 if (vehicle == null)
                 {
-                    vehicle = FindFirstObjectByType<VehicleController>();
+                    vehicle = PlayerVehicle.Current;
                 }
 
                 if (vehicle != subscribed)
@@ -134,6 +134,7 @@ namespace Horizon.Game
 
             UpdateShift();
             UpdateVerge();
+            UpdateNitro();
         }
 
         private void Unsubscribe()
@@ -169,6 +170,25 @@ namespace Horizon.Game
         }
 
         /// <summary>One knock as the tyres leave the asphalt, not a rumble for as long as they are off it.</summary>
+        private NitroSystem nitro;
+        private bool wasOpen;
+
+        /// <summary>The bottle opening, once. Holding it open is a state, and states belong to sound.</summary>
+        private void UpdateNitro()
+        {
+            if (nitro == null && !subscribed.TryGetComponent(out nitro))
+            {
+                return;
+            }
+
+            if (nitro.Active && !wasOpen)
+            {
+                Pulse(45, 0.7f, "nitro");
+            }
+
+            wasOpen = nitro.Active;
+        }
+
         private void UpdateVerge()
         {
             float roughness = subscribed.SurfaceRoughness;

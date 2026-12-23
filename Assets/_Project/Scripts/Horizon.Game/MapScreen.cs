@@ -92,7 +92,7 @@ namespace Horizon.Game
 
             if (vehicle == null)
             {
-                vehicle = FindFirstObjectByType<VehicleController>();
+                vehicle = PlayerVehicle.Current;
             }
 
             // Opened on the car rather than on the whole world. Somebody who taps a minimap is asking

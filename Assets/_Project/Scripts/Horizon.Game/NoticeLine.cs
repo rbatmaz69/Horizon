@@ -247,7 +247,7 @@ namespace Horizon.Game
         {
             if (vehicle == null)
             {
-                vehicle = FindFirstObjectByType<VehicleController>();
+                vehicle = PlayerVehicle.Current;
             }
 
             tank = vehicle != null ? vehicle.GetComponent<FuelTank>() : null;

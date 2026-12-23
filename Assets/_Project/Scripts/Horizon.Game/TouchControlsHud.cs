@@ -42,6 +42,9 @@ namespace Horizon.Game
         [Tooltip("The camera and look-back buttons. Shown in every scheme.")]
         [SerializeField] private GameObject viewButtons;
 
+        [Tooltip("The bottle and the gear buttons. In every scheme, because it is a gauge as well.")]
+        [SerializeField] private GameObject nitro;
+
         private bool paused;
         private bool arranging;
 
@@ -115,6 +118,7 @@ namespace Horizon.Game
             // rest of the HUD while paused, which is also what keeps it off the start screen.
             Show(instruments, !paused);
             Show(viewButtons, driving);
+            Show(nitro, driving);
         }
 
         private static void Show(GameObject target, bool visible)

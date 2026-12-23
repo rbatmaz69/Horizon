@@ -103,6 +103,7 @@ namespace Horizon.Game
         /// </summary>
         private const string ViewKey = "Horizon.View";
         private const string DriftHelpKey = "Horizon.DriftHelp";
+        private const string ManualGearsKey = "Horizon.ManualGears";
 
         private const string RimKey = "Horizon.Rim";
         private const string CabinKey = "Horizon.Cabin";
@@ -321,6 +322,9 @@ namespace Horizon.Game
         /// <summary>Whether the car adds opposite lock of its own in a slide.</summary>
         public static bool DriftHelp { get; set; } = true;
 
+        /// <summary>The driver changes gear.</summary>
+        public static bool ManualGears { get; set; }
+
         /// <summary>0 is the car's own wheel, n is the wheel of body n - 1.</summary>
         public static int Rim { get; set; }
 
@@ -459,6 +463,7 @@ namespace Horizon.Game
             SeatLens = Mathf.Clamp01(PlayerPrefs.GetFloat(SeatLensKey, 0.5f));
             View = (CameraView)Mathf.Clamp(PlayerPrefs.GetInt(ViewKey, 0), 0, ChaseCamera.ViewCount - 1);
             DriftHelp = PlayerPrefs.GetInt(DriftHelpKey, 1) != 0;
+            ManualGears = PlayerPrefs.GetInt(ManualGearsKey, 0) != 0;
 
             Rim = Mathf.Max(0, PlayerPrefs.GetInt(RimKey, 0));
             Cabin = Mathf.Max(0, PlayerPrefs.GetInt(CabinKey, 0));
@@ -520,6 +525,7 @@ namespace Horizon.Game
             PlayerPrefs.SetFloat(SeatLensKey, SeatLens);
             PlayerPrefs.SetInt(ViewKey, (int)View);
             PlayerPrefs.SetInt(DriftHelpKey, DriftHelp ? 1 : 0);
+            PlayerPrefs.SetInt(ManualGearsKey, ManualGears ? 1 : 0);
             PlayerPrefs.SetInt(RimKey, Rim);
             PlayerPrefs.SetInt(CabinKey, Cabin);
             PlayerPrefs.SetInt(LeftHandedKey, LeftHanded ? 1 : 0);

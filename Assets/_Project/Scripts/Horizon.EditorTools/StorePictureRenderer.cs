@@ -75,7 +75,7 @@ namespace Horizon.EditorTools
             Scene bootstrap = Open(BootstrapPath, out bool bootstrapHere);
 
             var menu = Object.FindFirstObjectByType<PauseMenu>(FindObjectsInactive.Include);
-            var vehicle = Object.FindFirstObjectByType<VehicleController>(FindObjectsInactive.Include);
+            var vehicle = PlayerVehicle.Find(FindObjectsInactive.Include);
             var clock = Object.FindFirstObjectByType<TimeOfDayController>();
             var lights = Object.FindFirstObjectByType<TownLights>();
             VehicleBodySet bodies = vehicle.GetComponentInChildren<VehicleBodySet>(true);

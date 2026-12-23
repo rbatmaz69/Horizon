@@ -47,7 +47,7 @@ namespace Horizon.Game
             // The world loads additively, so these appear a frame or two after we do.
             if (vehicle == null)
             {
-                vehicle = FindFirstObjectByType<VehicleController>();
+                vehicle = PlayerVehicle.Current;
             }
 
             if (governor == null)

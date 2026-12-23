@@ -73,7 +73,7 @@ namespace Horizon.Game
 
         private void OnStarted(LapTiming timing)
         {
-            vehicle = vehicle != null ? vehicle : FindFirstObjectByType<VehicleController>();
+            vehicle = vehicle != null ? vehicle : PlayerVehicle.Current;
             bodies = bodies != null ? bodies : vehicle != null ? vehicle.GetComponent<VehicleBodySet>() : null;
             if (bodies == null)
             {

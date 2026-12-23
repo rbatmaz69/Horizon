@@ -407,6 +407,8 @@ namespace Horizon.Game
                 Advance(i, dt, eye, gaze, count);
             }
 
+            FeelTraffic(eye, gaze, count);
+
             // After Advance, because it shows what each agent decided this step.
             ShowStates(count);
 
@@ -532,6 +534,69 @@ namespace Horizon.Game
 
         private const float HornReach = 45f;
         private const float HurrySeconds = 4f;
+
+        /// <summary>The player has gone past a car with less than a door's width between: how close, 0 to 1, and
+        /// whether it was coming the other way.</summary>
+        public event System.Action<float, bool> NearMissed;
+
+        private const float MissReach = 9f;
+        private const float MissGap = 1.35f;
+        private const float MissSpeed = 8f;
+
+        private bool[] alongside;
+        private float tow;
+
+        /// <summary>0 to 1: how much of the traffic's slipstream the player is in.</summary>
+        public float TowBehind() => tow;
+
+        /// <summary>
+        /// What the traffic does for the player: the tow behind a car, and the moment of going past one. A pass
+        /// counts when the other car goes from ahead to behind and never comes back for it.
+        /// </summary>
+        private void FeelTraffic(Vector3 eye, Vector3 gaze, int count)
+        {
+            tow = 0f;
+            if (viewer == null)
+            {
+                return;
+            }
+
+            if (alongside == null || alongside.Length != agents.Length)
+            {
+                alongside = new bool[agents.Length];
+            }
+
+            float speed = Vector3.Dot(viewerVelocity, gaze);
+            for (int i = 0; i < count; i++)
+            {
+                Vector3 offset = agentAt[i] - eye;
+                float along = Vector3.Dot(offset, gaze);
+                if (along > 45f || along < -MissReach || Mathf.Abs(offset.y) > 4f)
+                {
+                    alongside[i] = false;
+                    continue;
+                }
+
+                tow = Mathf.Max(tow, Slipstream.Behind(
+                    eye, gaze, speed, agentAt[i], agentForward[i], bodies[i].HalfLength + PlayerHalfLength));
+
+                bool ahead = along > 0f;
+                if (alongside[i] && !ahead)
+                {
+                    float side = Mathf.Abs(offset.x * gaze.z - offset.z * gaze.x);
+                    float width = bodies[i].HalfLength > 4f ? 2.35f : 2.0f;
+                    float closing = speed - agents[i].Speed * Vector3.Dot(agentForward[i], gaze);
+                    float gap = side - width;
+                    if (gap < MissGap && closing > MissSpeed && speed > 12f)
+                    {
+                        NearMissed?.Invoke(
+                            1f - Mathf.Clamp01(gap / MissGap), Vector3.Dot(agentForward[i], gaze) < -0.3f);
+                    }
+                }
+
+                alongside[i] = ahead;
+            }
+        }
 
         private float hornHeardAt = -100f;
 
@@ -2051,7 +2116,7 @@ namespace Horizon.Game
                 return;
             }
 
-            VehicleController vehicle = FindFirstObjectByType<VehicleController>();
+            VehicleController vehicle = PlayerVehicle.Current;
             if (vehicle != null)
             {
                 viewer = vehicle.transform;

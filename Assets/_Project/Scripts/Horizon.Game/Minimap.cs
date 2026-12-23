@@ -97,7 +97,7 @@ namespace Horizon.Game
             {
                 // Retried rather than resolved once: this component is in Bootstrap and the car is in
                 // the world scene, which is still loading for the first frames.
-                vehicle = FindFirstObjectByType<VehicleController>();
+                vehicle = PlayerVehicle.Current;
                 if (vehicle == null)
                 {
                     return;

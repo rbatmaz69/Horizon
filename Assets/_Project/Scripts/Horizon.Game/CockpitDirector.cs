@@ -34,7 +34,7 @@ namespace Horizon.Game
             filter = GetComponent<AudioLowPassFilter>();
             filter.enabled = false;
 
-            var vehicle = FindFirstObjectByType<VehicleController>();
+            var vehicle = PlayerVehicle.Current;
             bodies = vehicle != null ? vehicle.GetComponentInChildren<VehicleBodySet>() : null;
             cover = vehicle != null ? vehicle.GetComponentInChildren<VehicleCover>() : null;
             weather = FindFirstObjectByType<WeatherDirector>();

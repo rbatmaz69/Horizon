@@ -43,7 +43,7 @@ namespace Horizon.Game
         {
             if (vehicle == null)
             {
-                vehicle = FindFirstObjectByType<VehicleController>();
+                vehicle = PlayerVehicle.Current;
                 if (vehicle == null)
                 {
                     return;
@@ -66,7 +66,7 @@ namespace Horizon.Game
 
             steerIdle = steers ? 0f : steerIdle + step;
             pedalIdle = pushes ? 0f : pedalIdle + step;
-            buttonIdle = TouchControlState.LookBack || TouchControlState.Horn ? 0f : buttonIdle + step;
+            buttonIdle = TouchControlState.LookBack || TouchControlState.Horn || TouchControlState.Nitro ? 0f : buttonIdle + step;
             boostIdle = engine != null && engine.Boost01 > 0.08f ? 0f : boostIdle + step;
             fuelIdle = drinks || level < PlentyOfFuel ? 0f : fuelIdle + step;
 

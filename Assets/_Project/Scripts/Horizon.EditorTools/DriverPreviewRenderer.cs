@@ -84,7 +84,7 @@ namespace Horizon.EditorTools
             // Inactive included, for the reason CaptureStart records: the car in a saved world scene is
             // switched off until GameBootstrap wakes it, and a search that misses it reports "no car"
             // against a scene that has one.
-            var vehicle = Object.FindFirstObjectByType<VehicleController>(FindObjectsInactive.Include);
+            var vehicle = PlayerVehicle.Find(FindObjectsInactive.Include);
             var chase = Object.FindFirstObjectByType<ChaseCamera>(FindObjectsInactive.Include);
             var post = Object.FindFirstObjectByType<PostProcessing>(FindObjectsInactive.Include);
 

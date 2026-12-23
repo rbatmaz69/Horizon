@@ -1,4 +1,5 @@
 using Horizon.Input;
+using Horizon.Vehicle;
 using UnityEngine;
 using UnityEngine.EventSystems;
 
@@ -31,6 +32,9 @@ namespace Horizon.Game
             Handbrake,
             LookBack,
             Horn,
+            Nitro,
+            ShiftUp,
+            ShiftDown,
         }
 
         [SerializeField] private Action action;
@@ -92,6 +96,17 @@ namespace Horizon.Game
                     break;
                 case Action.Horn:
                     TouchControlState.Horn = value;
+                    break;
+                case Action.Nitro:
+                    TouchControlState.Nitro = value;
+                    break;
+                case Action.ShiftUp:
+                case Action.ShiftDown:
+                    if (value && PlayerVehicle.Current != null)
+                    {
+                        PlayerVehicle.Current.Shift(action == Action.ShiftUp ? 1 : -1);
+                    }
+
                     break;
             }
 
