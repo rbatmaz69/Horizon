@@ -82,6 +82,10 @@ Material:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _Vinyl:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - unity_Lightmaps:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
@@ -129,6 +133,7 @@ Material:
     - _SrcBlend: 1
     - _SrcBlendAlpha: 1
     - _Surface: 0
+    - _VinylOn: 0
     - _WorkflowMode: 1
     - _XRMotionVectorsPass: 1
     - _ZWrite: 1
@@ -136,7 +141,12 @@ Material:
     - _BaseColor: {r: 0.2, g: 0.21, b: 0.23, a: 1}
     - _Color: {r: 0.19999996, g: 0.20999995, b: 0.22999996, a: 1}
     - _EmissionColor: {r: 0, g: 0, b: 0, a: 1}
+    - _Pearl: {r: 1, g: 1, b: 1, a: 0}
     - _RoofColor: {r: 0, g: 0, b: 0, a: 0}
     - _SpecColor: {r: 0.19999996, g: 0.19999996, b: 0.19999996, a: 1}
+    - _Vinyl1: {r: 1, g: 1, b: 1, a: 1}
+    - _Vinyl2: {r: 0, g: 0, b: 0, a: 1}
+    - _Vinyl3: {r: 1, g: 0, b: 0, a: 1}
+    - _VinylFrame: {r: -2, g: 0.25, b: -0.3, a: 0.7}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
