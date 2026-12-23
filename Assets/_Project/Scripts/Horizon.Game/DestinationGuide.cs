@@ -89,7 +89,8 @@ namespace Horizon.Game
             Vector3 car = vehicle.transform.position;
             float away = routed ? MapRoute.Follow(new Vector2(car.x, car.z)) : 0f;
             bool another = !routed || routedTo != Destination.At;
-            if (!another && (away < 60f || Time.unscaledTime < nextSearch))
+            bool lost = away >= 60f || MapRoute.Points.Count < 2;
+            if (!another && (!lost || Time.unscaledTime < nextSearch))
             {
                 return;
             }

@@ -335,6 +335,7 @@ namespace Horizon.Game
         /// </summary>
         public void Leave()
         {
+            RaceDirector.Current?.LeaveShared();
             if (transport != null)
             {
                 if (InRoom)

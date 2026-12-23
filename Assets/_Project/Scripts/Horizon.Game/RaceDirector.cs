@@ -294,6 +294,7 @@ namespace Horizon.Game
             if (vehicle.TryGetComponent(out FuelTank tank))
             {
                 tank.FillFully();
+                tank.Spared = true;
             }
 
             names.Clear();
@@ -686,7 +687,8 @@ namespace Horizon.Game
             };
 
             bool points = Session.Mode == RaceMode.Drift;
-            float seconds = Session.Mode == RaceMode.Highway ? Session.Clock : own.Time;
+            // Whoever is knocked out has no time: it would be the best there ever was.
+            float seconds = own.Out ? 0f : Session.Mode == RaceMode.Highway ? Session.Clock : own.Time;
             var result = new RaceResult
             {
                 Finished = own.Finished && !Session.FalseStart || own.Out,
@@ -741,8 +743,8 @@ namespace Horizon.Game
 
             result.BonusMet = Bonus(result);
             report.Result = result;
-            report.NewBest = !career.Best.ContainsKey(Event.Id)
-                             || (points ? result.Points > career.Best[Event.Id] : seconds < career.Best[Event.Id]);
+            report.NewBest = !own.Out && (!career.Best.ContainsKey(Event.Id)
+                             || (points ? result.Points > career.Best[Event.Id] : seconds < career.Best[Event.Id]));
             report.Pay = CareerRules.Book(career, Event, result);
             report.StarsNow = career.Stars[Event.Id];
             CareerBook.Commit();
@@ -857,6 +859,11 @@ namespace Horizon.Game
                 {
                     vehicle.SetInput(null);
                     autopilot = null;
+                }
+
+                if (vehicle.TryGetComponent(out FuelTank tank))
+                {
+                    tank.Spared = false;
                 }
 
                 if (freeConfig != null)

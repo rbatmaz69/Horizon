@@ -167,6 +167,9 @@ namespace Horizon.Racing
             vehicle.SetConfig(used);
             vehicle.SetInput(driver);
             vehicle.WeatherGrip = wetGrip;
+            // Left over when a race is given up under the lights.
+            vehicle.HeldOnLine = false;
+            vehicle.Slipstream = 0f;
             vehicle.DriftHelp = 0.7f;
             profile = new SpeedProfile(route, used, 0.915f, wetGrip);
             rideHeight = VehicleController.RideHeightOf(used);

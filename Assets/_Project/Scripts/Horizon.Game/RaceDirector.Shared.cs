@@ -69,7 +69,10 @@ namespace Horizon.Game
                 Abandon();
             }
 
-            if (race.Stage == RaceStage.Called && race.Number != raceBegun && race.SlotOf(room.LocalPeerId) >= 0 && Find())
+            // Only somebody still waiting for the lights: a newcomer can have been given the number of a driver who left.
+            int slot = race.SlotOf(room.LocalPeerId);
+            if (race.Stage == RaceStage.Called && race.Number != raceBegun && slot >= 0
+                && race.At(slot).State == RacerState.Called && Find())
             {
                 RaceRoute route = RouteOf(SpecOf(race.Setup, null).Route);
                 raceBegun = race.Number;
@@ -77,6 +80,18 @@ namespace Horizon.Game
                 {
                     BeginShared(SpecOf(race.Setup, route));
                 }
+            }
+        }
+
+        /// <summary>
+        /// The room is being left. Before it gives back the hour and the sky, or the race would then put the
+        /// host's back over them.
+        /// </summary>
+        public void LeaveShared()
+        {
+            if (Shared)
+            {
+                Abandon();
             }
         }
 

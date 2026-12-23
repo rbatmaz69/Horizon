@@ -59,6 +59,8 @@ namespace Horizon.Game
             source.spatialBlend = 0f;
             source.bypassReverbZones = true;
             source.bypassListenerEffects = true;
+            // A purchase and a new level both happen on a paused page.
+            source.ignoreListenerPause = true;
             for (int i = 0; i < CueCount; i++)
             {
                 float[] samples = Build((Cue)i);

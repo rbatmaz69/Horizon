@@ -284,6 +284,7 @@ namespace Horizon.Racing
             int round = Racers - left + 1;
             int across = 0;
             int last = -1;
+            int latest = -1;
             for (int i = 0; i < trackers.Length; i++)
             {
                 if (trackers[i].Out)
@@ -294,6 +295,7 @@ namespace Horizon.Racing
                 if (trackers[i].LapsDone >= round)
                 {
                     across++;
+                    latest = latest < 0 || trackers[i].LapBegan > trackers[latest].LapBegan ? i : latest;
                 }
                 else
                 {
@@ -301,7 +303,9 @@ namespace Horizon.Racing
                 }
             }
 
-            if (across == left - 1 && last >= 0)
+            // The last two in one step: then it is whoever was later over the line.
+            last = across == left ? latest : last;
+            if (across >= left - 1 && last >= 0)
             {
                 trackers[last].KnockOut(Now);
                 Sort();

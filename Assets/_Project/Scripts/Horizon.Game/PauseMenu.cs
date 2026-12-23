@@ -177,7 +177,12 @@ namespace Horizon.Game
             bool home = panels != null && (panels.Current == (int)MenuPage.Paused || panels.Current == (int)MenuPage.RacePaused);
             if (IsPaused && panels != null && panels.IsOpen && !home)
             {
-                panels.PressBack();
+                // The result of a race has nothing behind it but the road.
+                if (!panels.PressBack() && panels.Current == (int)MenuPage.Result)
+                {
+                    Resume();
+                }
+
                 return;
             }
 
