@@ -45,5 +45,21 @@ namespace Horizon.Game
 
         /// <summary>The HUD with its controls ready to be dragged. The whole screen again.</summary>
         Layout = 11,
+
+        /// <summary>The first car. Shown once in a career, and before anything else.</summary>
+        CarChoice = 12,
+
+        /// <summary>All fifty levels and what each one brings.</summary>
+        Ladder = 13,
+
+        /// <summary>The events of a chapter on the left, the chosen one on the right.</summary>
+        Events = 14,
+
+        Result = 15,
+
+        /// <summary>The pause menu while a race is on.</summary>
+        RacePaused = 16,
+
+        Tuning = 17,
     }
 }

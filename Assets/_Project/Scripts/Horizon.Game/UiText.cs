@@ -16,7 +16,7 @@ namespace Horizon.Game
     /// it, and a sentence nobody has translated yet comes out in English rather than as a key. What the
     /// build found without an entry is printed by <c>MenuUiSetup</c>.</para>
     /// </summary>
-    public static class UiText
+    public static partial class UiText
     {
         public static UiLanguage Current { get; private set; } = UiLanguage.English;
 
@@ -30,11 +30,12 @@ namespace Horizon.Game
             return Application.systemLanguage == SystemLanguage.German ? UiLanguage.German : UiLanguage.English;
         }
 
-        public static bool Has(string english) => !string.IsNullOrEmpty(english) && German.ContainsKey(english);
+        public static bool Has(string english) => !string.IsNullOrEmpty(english) && (German.ContainsKey(english) || Career.ContainsKey(english));
 
         public static string Of(string english)
         {
-            if (Current == UiLanguage.German && english != null && German.TryGetValue(english, out string german))
+            if (Current == UiLanguage.German && english != null
+                && (German.TryGetValue(english, out string german) || Career.TryGetValue(english, out german)))
             {
                 return german;
             }
@@ -101,6 +102,7 @@ namespace Horizon.Game
             { "Wire", "Drahtspeiche" },
             { "Locked  ·  1 more discovery", "Gesperrt  ·  noch 1 Entdeckung" },
             { "Locked  ·  {0} more discoveries", "Gesperrt  ·  noch {0} Entdeckungen" },
+            { "Your journal has earned you: {0}", "Dein Tagebuch hat dir etwas verdient: {0}" },
             { "New in your garage: {0}", "Neu in deiner Garage: {0}" },
 
             // Paints

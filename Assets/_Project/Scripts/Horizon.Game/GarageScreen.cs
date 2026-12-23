@@ -1,3 +1,4 @@
+using Horizon.Career;
 using Horizon.Vehicle;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -25,6 +26,10 @@ namespace Horizon.Game
         [SerializeField] private int[] rimOf = new int[0];
         [SerializeField] private Color chosenTint = Color.white;
         [SerializeField] private Color otherTint = Color.white;
+
+        [SerializeField] private Button buy;
+        [SerializeField] private Text buyLabel;
+        [SerializeField] private Button tune;
 
         private CanvasScaler scaler;
 
@@ -59,7 +64,8 @@ namespace Horizon.Game
             }
 
             VehicleConfig config = set.ActiveConfig;
-            title.text = UiText.Of(set.NameOf(set.ActiveBody));
+            int index = PerformanceIndex.Of(config).Value;
+            title.text = UiText.Of(set.NameOf(set.ActiveBody)) + "   " + CarClasses.Of(index) + " " + index;
 
             string axle = config.DrivenAxle == DrivenAxle.All ? "All-wheel drive"
                 : config.DrivenAxle == DrivenAxle.Rear ? "Rear-wheel drive" : "Front-wheel drive";
@@ -89,21 +95,47 @@ namespace Horizon.Game
                 rimRows[i].color = rimOf[i] == set.ActiveRim ? chosenTint : otherTint;
                 if (rimRows[i].TryGetComponent(out CanvasGroup group))
                 {
-                    group.alpha = Rewards.Missing(GiftKind.Rim, rimOf[i]) > 0 ? 0.4f : 1f;
+                    group.alpha = !CareerBook.IsOpen(GiftKind.Rim, rimOf[i]) ? 0.4f : 1f;
                 }
             }
         }
 
-        /// <summary>Says that what is on the car is still to be earned, in place of what drives it.</summary>
-        public void ShowMissing(int discoveries)
+        /// <summary>What a thing that is only being tried on asks for, and the button that buys a car.</summary>
+        public void ShowLock(Lock closed, bool aCar)
         {
-            detail.color = discoveries > 0 ? Destination.Tint : new Color(1f, 1f, 1f, 0.66f);
-            if (discoveries > 0)
+            bool shut = !closed.Open;
+            detail.color = shut ? Destination.Tint : new Color(1f, 1f, 1f, 0.66f);
+            if (buy != null)
             {
-                detail.text = string.Format(
-                    UiText.Of(discoveries == 1 ? "Locked  ·  1 more discovery" : "Locked  ·  {0} more discoveries"),
-                    discoveries);
+                buy.gameObject.SetActive(aCar);
+                tune.gameObject.SetActive(!aCar);
             }
+
+            if (!shut)
+            {
+                return;
+            }
+
+            bool forSale = aCar && closed.Level == 0 && closed.Boss == 0 && closed.Finds == 0;
+            bool gift = forSale && closed.Credits <= 1;
+            int missing = closed.Credits - CareerBook.State.Credits;
+            if (!forSale)
+            {
+                detail.text = UiText.Of("Locked") + "  ·  " + CareerBook.Words(closed);
+            }
+
+            if (!aCar || buy == null)
+            {
+                return;
+            }
+
+            bool affordable = forSale && (gift || missing <= 0);
+            buy.interactable = affordable;
+            buyLabel.text = gift ? UiText.Of("Take it: a gift from your journal")
+                : !forSale ? UiText.Of("Not for sale yet")
+                : affordable ? string.Format(UiText.Of("Buy for {0} credits"), CareerBook.Money(closed.Credits))
+                : string.Format(UiText.Of("{0} credits  ·  {1} short"), CareerBook.Money(closed.Credits),
+                    CareerBook.Money(missing));
         }
 
         private static float Figure(VehicleConfig config, int figure)

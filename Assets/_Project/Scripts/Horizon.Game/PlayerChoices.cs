@@ -133,6 +133,7 @@ namespace Horizon.Game
 
         private const string PhotoCountKey = "Horizon.PhotoCount";
         private const string GhostKey = "Horizon.Ghost";
+        private const string DifficultyKey = "Horizon.Difficulty";
 
         /// <summary>
         /// Where a viewpoint's name is stored, and the one thing that has to survive a launch here.
@@ -196,6 +197,11 @@ namespace Horizon.Game
 
         /// <summary>Whether the best lap drives along on a circuit.</summary>
         public static bool Ghost { get; set; } = true;
+
+        /// <summary>How hard the rivals drive.</summary>
+        public static Horizon.Racing.RaceDifficulty Difficulty { get; set; } = Horizon.Racing.RaceDifficulty.Normal;
+
+        public static readonly string[] DifficultyNames = { "Easy", "Normal", "Hard" };
 
         public static int PhotoCount { get; private set; }
 
@@ -478,6 +484,7 @@ namespace Horizon.Game
             Distance = PlayerPrefs.GetFloat(DistanceKey, 0f);
             PhotoCount = Mathf.Max(0, PlayerPrefs.GetInt(PhotoCountKey, 0));
             Ghost = PlayerPrefs.GetInt(GhostKey, 1) != 0;
+            Difficulty = (Horizon.Racing.RaceDifficulty)Mathf.Clamp(PlayerPrefs.GetInt(DifficultyKey, 1), 0, 2);
             WeatherForNow = null;
 
             visited.Clear();
@@ -532,6 +539,7 @@ namespace Horizon.Game
             PlayerPrefs.SetInt(QuietHudKey, QuietHud ? 1 : 0);
             PlayerPrefs.SetInt(TutorialKey, TutorialDone ? 1 : 0);
             PlayerPrefs.SetInt(GhostKey, Ghost ? 1 : 0);
+            PlayerPrefs.SetInt(DifficultyKey, (int)Difficulty);
             if (Language.HasValue)
             {
                 PlayerPrefs.SetInt(LanguageKey, (int)Language.Value);

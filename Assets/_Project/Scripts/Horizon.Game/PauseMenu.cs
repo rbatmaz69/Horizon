@@ -187,8 +187,9 @@ namespace Horizon.Game
             // Back's fallback follows whoever is showing pages. Without this, Back from a settings page
             // reached through pause would try to return to the start screen, which is not on screen and
             // has no way to leave itself once the game has begun.
-            panels?.SetHome(MenuPage.Paused);
-            panels?.Show(MenuPage.Paused);
+            MenuPage page = RaceDirector.IsRacing ? MenuPage.RacePaused : MenuPage.Paused;
+            panels?.SetHome(page);
+            panels?.Show(page);
         }
 
         public void Resume()
@@ -252,7 +253,7 @@ namespace Horizon.Game
         {
             SetPaused(true);
 
-            panels?.SetHome(MenuPage.Paused);
+            panels?.SetHome(RaceDirector.IsRacing ? MenuPage.RacePaused : MenuPage.Paused);
             panels?.Show(MenuPage.Map);
         }
 

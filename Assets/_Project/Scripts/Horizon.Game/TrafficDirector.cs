@@ -192,7 +192,8 @@ namespace Horizon.Game
             set
             {
                 int count = cars != null ? cars.Length : 0;
-                activeBudget = Mathf.Clamp(value, 0, count);
+                askedBudget = value;
+                activeBudget = Mathf.Clamp(Mathf.RoundToInt(Mathf.Min(value, count) * share), 0, count);
 
                 for (int i = 0; i < count; i++)
                 {
@@ -237,6 +238,43 @@ namespace Horizon.Game
         }
 
         private int activeBudget = int.MaxValue;
+        private int askedBudget = int.MaxValue;
+        private float share = 1f;
+
+        /// <summary>How much of the budget is on the road. A race closes it, or thins it out.</summary>
+        public float Share
+        {
+            get => share;
+            set
+            {
+                share = Mathf.Clamp01(value);
+                ActiveBudget = askedBudget;
+            }
+        }
+
+        /// <summary>Tells the rivals which cars are about, within <paramref name="reach"/> of the player.</summary>
+        public void Describe(Horizon.Racing.RoadPicture road, Vector3 eye, float reach)
+        {
+            if (agents == null || agentAt == null)
+            {
+                return;
+            }
+
+            int count = Mathf.Min(agents.Length, activeBudget);
+            for (int i = 0; i < count; i++)
+            {
+                if ((agentAt[i] - eye).sqrMagnitude > reach * reach)
+                {
+                    continue;
+                }
+
+                road.Add(new Horizon.Racing.RoadObstacle
+                {
+                    Position = agentAt[i], Velocity = agentForward[i] * agents[i].Speed,
+                    HalfLength = bodies[i].HalfLength, HalfWidth = bodies[i].HalfLength > 4f ? 1.35f : 1.05f, Racer = -1,
+                });
+            }
+        }
 
         /// <summary>Where a car that is not being simulated is considered to be: nowhere near anything.</summary>
         private static readonly Vector3 Parked = new Vector3(0f, -10000f, 0f);

@@ -111,11 +111,19 @@ namespace Horizon.Game
                 Notices.Post(string.Format(UiText.Of(message), UiText.Of(name)));
             }
 
+            bool drive = key.StartsWith("Drive.", System.StringComparison.Ordinal);
+            bool task = key.StartsWith("Task.", System.StringComparison.Ordinal);
+            CareerBook.PayOnce("Found." + key,
+                drive ? Horizon.Career.CareerPay.DriveReputation : task ? Horizon.Career.CareerPay.TaskReputation
+                    : Horizon.Career.CareerPay.FindReputation,
+                drive ? Horizon.Career.CareerPay.DriveCredits : task ? Horizon.Career.CareerPay.TaskCredits
+                    : Horizon.Career.CareerPay.FindCredits);
+
             for (int i = 0; i < All.Length; i++)
             {
                 if (All[i].At == PlayerChoices.VisitedCount)
                 {
-                    Notices.Post(string.Format(UiText.Of("New in your garage: {0}"), UiText.Of(All[i].Name)));
+                    Notices.Post(string.Format(UiText.Of("Your journal has earned you: {0}"), UiText.Of(All[i].Name)));
                 }
             }
 

@@ -83,12 +83,19 @@ namespace Horizon.Game
 
             Current = page;
 
+            // Off first and on afterwards: two pages that both use the turntable hand it over, and the one that
+            // leaves would otherwise take it away from the one that has just come.
             for (int i = 0; i < panels.Length; i++)
             {
-                if (panels[i] != null)
+                if (panels[i] != null && i != page)
                 {
-                    panels[i].SetActive(i == page);
+                    panels[i].SetActive(false);
                 }
+            }
+
+            if (panels[page] != null)
+            {
+                panels[page].SetActive(true);
             }
         }
 

@@ -137,6 +137,7 @@ namespace Horizon.Game
 
         // Which segments this rebuild has already taken. A segment is enrolled in every grid cell its
         // bounds touch, so without this a road along a cell boundary is drawn twice.
+        private int drawnRoute = -1;
         private int[] stamp;
         private int stampId;
 
@@ -288,6 +289,8 @@ namespace Horizon.Game
 
             // Last of the lines, so it is drawn over the roads that lead to it rather than under them.
             EmitLines(vh, MapLineKind.Circuit, minCircuitWidth);
+
+            EmitRoute(vh, min, max);
 
             if (showMarkers)
             {
@@ -490,6 +493,47 @@ namespace Horizon.Game
             }
 
             return ringMax.x >= min.x && ringMin.x <= max.x && ringMax.y >= min.y && ringMin.y <= max.y;
+        }
+
+        private void Update()
+        {
+            if (drawnRoute != MapRoute.Version)
+            {
+                SetVerticesDirty();
+            }
+        }
+
+        /// <summary>The way to the destination, or the course of a race, laid over the roads it runs along.</summary>
+        private void EmitRoute(VertexHelper vh, Vector2 min, Vector2 max)
+        {
+            drawnRoute = MapRoute.Version;
+            var points = MapRoute.Points;
+            Color32 colour = Destination.Tint;
+            float half = Mathf.Clamp(5f / metresPerUnit, 2.2f, 5f);
+            Vector2 margin = Vector2.one * (20f * metresPerUnit);
+            min -= margin;
+            max += margin;
+            // Far out, several points fall on one unit of the page.
+            float least = metresPerUnit * 2f;
+            int from = MapRoute.From;
+            for (int i = from + 1; i < points.Count && vh.currentVertCount < VertexBudget; i++)
+            {
+                Vector2 a = points[from];
+                Vector2 b = points[i];
+                if (i < points.Count - 1 && (b - a).sqrMagnitude < least * least)
+                {
+                    continue;
+                }
+
+                from = i;
+                if (Mathf.Max(a.x, b.x) < min.x || Mathf.Min(a.x, b.x) > max.x
+                    || Mathf.Max(a.y, b.y) < min.y || Mathf.Min(a.y, b.y) > max.y)
+                {
+                    continue;
+                }
+
+                AddQuad(vh, ToLocal(a), ToLocal(b), half, half * 0.35f, half * 0.35f, colour);
+            }
         }
 
         private void EmitMarkers(VertexHelper vh, Vector2 min, Vector2 max)
