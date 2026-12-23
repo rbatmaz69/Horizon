@@ -55,6 +55,12 @@ namespace Horizon.Game
             /// <summary>Seconds its brake lights stay on for. Above nought is braking.</summary>
             public float Braking;
 
+            /// <summary>Seconds it will still make way for whoever sounded a horn behind it.</summary>
+            public float Hurry;
+
+            /// <summary>How far to the right of its lane it has moved, metres.</summary>
+            public float Aside;
+
             /// <summary>How far round its wheels are, 0 to 1.</summary>
             public float Rolled;
 
@@ -445,6 +451,13 @@ namespace Horizon.Game
                 safe = Mathf.Min(safe, SafeSpeed(remaining, LimitOf(index, agents[index].NextLane)));
             }
 
+            // Making way: a little quicker, and over to the edge where the road is wide enough for that.
+            agents[index].Hurry = Mathf.Max(0f, agents[index].Hurry - dt);
+            bool hurried = agents[index].Hurry > 0f;
+            limit *= hurried ? 1.2f : 1f;
+            bool room = !onConnector && network.KindOf(agents[index].Lane) == TrafficLaneKind.Trunk && toEnd > 40f;
+            agents[index].Aside = Mathf.MoveTowards(agents[index].Aside, hurried && room ? 0.9f : 0f, 0.7f * dt);
+
             float target = limit;
 
             if (gap < stopGap)
@@ -501,6 +514,11 @@ namespace Horizon.Game
 
             network.GetLane(agents[index].Lane, agents[index].Distance, out position, out forward);
 
+            if (agents[index].Aside > 0f)
+            {
+                position += Vector3.Cross(Vector3.up, forward).normalized * agents[index].Aside;
+            }
+
             cars[index].SetPositionAndRotation(position, Quaternion.LookRotation(forward, Vector3.up));
             agentAt[index] = position;
             agentForward[index] = forward;
@@ -511,6 +529,46 @@ namespace Horizon.Game
 
         /// <summary>How far before the end of a connector an agent gives the junction back, metres.</summary>
         private const float JunctionClearance = 5f;
+
+        private const float HornReach = 45f;
+        private const float HurrySeconds = 4f;
+
+        private float hornHeardAt = -100f;
+
+        /// <summary>
+        /// The player has sounded the horn. The nearest car in front, going the same way, makes way. Asked once
+        /// in a few seconds and no more: a road that jumps at every touch is a toy.
+        /// </summary>
+        public void Honk(Vector3 from, Vector3 forward)
+        {
+            if (agents == null || Time.time < hornHeardAt + HurrySeconds)
+            {
+                return;
+            }
+
+            int nearest = -1;
+            float gap = HornReach;
+            for (int i = 0; i < Mathf.Min(agents.Length, activeBudget); i++)
+            {
+                if (Vector3.Dot(forward, agentForward[i]) < 0.5f)
+                {
+                    continue;
+                }
+
+                float ahead = Ahead(from, forward, agentAt[i], bodies[i].HalfLength + PlayerHalfLength, HornReach);
+                if (ahead < gap)
+                {
+                    gap = ahead;
+                    nearest = i;
+                }
+            }
+
+            if (nearest >= 0)
+            {
+                hornHeardAt = Time.time;
+                agents[nearest].Hurry = HurrySeconds;
+            }
+        }
 
         /// <summary>
         /// Tells each car's shader what the car is doing: how far round its wheels are, whether it is
@@ -1318,6 +1376,8 @@ namespace Horizon.Game
         {
             agents[index].Lane = lane;
             agents[index].Distance = network.LengthOf(lane) * Mathf.Clamp01(fraction);
+            agents[index].Hurry = 0f;
+            agents[index].Aside = 0f;
 
             // At the new lane's own limit rather than at whatever it was doing on the old one. A car
             // recycled from the pass onto a town street would otherwise arrive there at 70 km/h and brake

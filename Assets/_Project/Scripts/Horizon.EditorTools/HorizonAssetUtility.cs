@@ -1120,6 +1120,23 @@ namespace Horizon.EditorTools
                     return Mathf.Max(Mathf.Max(body, reels), lens);
                 }
 
+                // A bulb horn from the side: the bell to the right, and what comes out of it.
+                case "horn":
+                {
+                    float bell = Mathf.Clamp01(
+                        Mathf.Min(Mathf.Min(u + 0.50f, 0.16f - u), 0.13f + Mathf.Max(0f, u + 0.26f) * 0.95f - Mathf.Abs(v))
+                        / pixel);
+                    float back = Bar(u + 0.52f, v, 0.12f, 0.24f, 0f, pixel);
+                    float waves = 0f;
+                    for (int i = 0; i < 2; i++)
+                    {
+                        waves = Mathf.Max(waves, Ring(u + 0.10f, v, 0.60f + i * 0.26f, 0.49f + i * 0.26f, pixel));
+                    }
+
+                    float cone = Mathf.Clamp01((u - 0.24f - Mathf.Abs(v) * 0.55f) / pixel);
+                    return Mathf.Max(Mathf.Max(bell, back), Mathf.Min(waves, cone));
+                }
+
                 // An arrow that turns round and comes back down.
                 case "lookback":
                 {

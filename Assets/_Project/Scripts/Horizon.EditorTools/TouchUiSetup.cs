@@ -75,6 +75,7 @@ namespace Horizon.EditorTools
             public Sprite Pause;
             public Sprite Camera;
             public Sprite LookBack;
+            public Sprite Horn;
             public Sprite Fuel;
             public Sprite Turbo;
         }
@@ -155,6 +156,7 @@ namespace Horizon.EditorTools
                 Turbo = HorizonAssetUtility.LoadOrCreateGlyphSprite($"{SpriteFolder}/UI_Turbo.png", "turbo"),
                 Camera = HorizonAssetUtility.LoadOrCreateGlyphSprite($"{SpriteFolder}/UI_Camera.png", "camera"),
                 LookBack = HorizonAssetUtility.LoadOrCreateGlyphSprite($"{SpriteFolder}/UI_LookBack.png", "lookback"),
+                Horn = HorizonAssetUtility.LoadOrCreateGlyphSprite($"{SpriteFolder}/UI_Horn.png", "horn"),
                 Pause = HorizonAssetUtility.LoadOrCreateGlyphSprite($"{SpriteFolder}/UI_Pause.png", "pause"),
             };
 
@@ -170,6 +172,7 @@ namespace Horizon.EditorTools
             GameObject handbrake = BuildHandbrake(safe, box);
 
             GameObject viewButtons = BuildViewButtons(safe, box, canvas, out GameObject lookBack);
+            GameObject signals = BuildSignals(viewButtons.transform, box, canvas, out GameObject horn);
             GameObject pauseButton = BuildPauseButton(safe, box);
             GameObject instruments = BuildInstruments(safe, map, out Button minimapButton);
 
@@ -202,6 +205,8 @@ namespace Horizon.EditorTools
                 Movable(slider, 1f, new Vector2(150f, PrimaryRowY), new Vector2(130f, 440f), null),
                 Movable(handbrake, 1f, new Vector2(365f, HandbrakeRowY), new Vector2(200f, 130f), null),
                 Movable(lookBack, 0f, new Vector2(95f, 470f), new Vector2(120f, 120f), null),
+                Movable(signals, 0f, new Vector2(285f, 470f), new Vector2(230f, 100f), null),
+                Movable(horn, 1f, new Vector2(365f, 470f), new Vector2(110f, 110f), null),
             }, inner.ToArray());
             EditorUtility.SetDirty(layout);
 
@@ -460,6 +465,44 @@ namespace Horizon.EditorTools
             HoldButton(lookBack.transform, "LookBack", box, TouchHoldButton.Action.LookBack, Glyphs.LookBack,
                 new Vector2(0f, 0f), new Vector2(95f, 470f), new Vector2(120f, 120f));
 
+            return group;
+        }
+
+        /// <summary>
+        /// The indicators beside the look back and the horn over the pedals: each a thumb's stretch from where
+        /// the thumb already is.
+        /// </summary>
+        private static GameObject BuildSignals(Transform parent, Sprite box, Canvas canvas, out GameObject horn)
+        {
+            GameObject group = Group((RectTransform)parent, "Signals");
+            SignalControls controls = canvas.gameObject.AddComponent<SignalControls>();
+            var images = new Image[2];
+
+            for (int i = 0; i < 2; i++)
+            {
+                RectTransform rect = Panel(group.transform, i == 0 ? "IndicateLeft" : "IndicateRight", box, ControlTint,
+                    new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(105f, 100f), new Vector2(i == 0 ? 226f : 344f, 470f));
+                RectTransform icon = Panel(rect, "Icon", i == 0 ? Glyphs.Left : Glyphs.Right, GlyphTint,
+                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(46f, 46f), Vector2.zero);
+                icon.GetComponent<Image>().type = Image.Type.Simple;
+                icon.GetComponent<Image>().raycastTarget = false;
+
+                images[i] = rect.GetComponent<Image>();
+                Button button = rect.gameObject.AddComponent<Button>();
+                button.transition = Selectable.Transition.None;
+                UnityEditor.Events.UnityEventTools.AddPersistentListener(
+                    button.onClick, i == 0 ? controls.Left : (UnityEngine.Events.UnityAction)controls.Right);
+            }
+
+            HorizonAssetUtility.Configure(controls, serialized =>
+            {
+                serialized.FindProperty("left").objectReferenceValue = images[0];
+                serialized.FindProperty("right").objectReferenceValue = images[1];
+            });
+
+            horn = Group((RectTransform)parent, "HornSpot");
+            HoldButton(horn.transform, "Horn", box, TouchHoldButton.Action.Horn, Glyphs.Horn,
+                new Vector2(1f, 0f), new Vector2(-365f, 470f), new Vector2(110f, 110f));
             return group;
         }
 

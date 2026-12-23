@@ -59,6 +59,9 @@ namespace Horizon.Input
         /// <summary>Held to look behind. Read by the camera and by nothing in the car.</summary>
         public static bool LookBack { get; set; }
 
+        /// <summary>The horn, while it is held.</summary>
+        public static bool Horn { get; set; }
+
         /// <summary>
         /// Clears everything.
         ///
@@ -77,6 +80,7 @@ namespace Horizon.Input
             Brake = 0f;
             Handbrake = false;
             LookBack = false;
+            Horn = false;
         }
     }
 }

@@ -40,6 +40,13 @@ namespace Horizon.Vehicle
 
         [SerializeField] private float reverseOffGlow = 0.55f;
 
+        [Tooltip("Submesh index of the left indicator; the right one is after it. Only a modelled car has them.")]
+        [SerializeField] private int indicatorMaterialIndex = 9;
+
+        [SerializeField] private Color indicatorColor = new Color(1f, 0.42f, 0.03f);
+        [SerializeField] private float indicatorGlow = 3.0f;
+        [SerializeField] private float indicatorOffGlow = 0.42f;
+
         [Tooltip("Submesh index of the tail light panels.")]
         [SerializeField] private int taillightMaterialIndex = 3;
 
@@ -87,6 +94,10 @@ namespace Horizon.Vehicle
         private float reverseAmount;
         private MaterialPropertyBlock reverseBlock;
         private float headlightAmount;
+        private MaterialPropertyBlock indicatorBlock;
+        private VehicleSignals signals;
+        private float leftAmount;
+        private float rightAmount;
 
         /// <summary>True while the headlights are lit.</summary>
         public bool HeadlightsOn { get; private set; }
@@ -105,6 +116,8 @@ namespace Horizon.Vehicle
             {
                 controller = GetComponentInParent<VehicleController>();
             }
+
+            signals = GetComponentInParent<VehicleSignals>();
         }
 
         private void Update()
@@ -156,7 +169,18 @@ namespace Horizon.Vehicle
             float reversing = controller != null && controller.IsReversing ? 1f : 0f;
             reverseAmount = Mathf.MoveTowards(reverseAmount, reversing, 8f * Time.deltaTime);
 
+            // A filament takes a moment to come and to go.
+            int side = signals != null && signals.Lit ? signals.Indicating : 0;
+            leftAmount = Mathf.MoveTowards(leftAmount, side < 0 ? 1f : 0f, 14f * Time.deltaTime);
+            rightAmount = Mathf.MoveTowards(rightAmount, side > 0 ? 1f : 0f, 14f * Time.deltaTime);
+
             PushLampGlow();
+        }
+
+        private void PushIndicator(int slot, float amount)
+        {
+            indicatorBlock.SetColor(BaseColorId, indicatorColor * Mathf.Lerp(indicatorOffGlow, indicatorGlow, amount));
+            bodyRenderer.SetPropertyBlock(indicatorBlock, slot);
         }
 
         /// <summary>
@@ -178,6 +202,7 @@ namespace Horizon.Vehicle
             headlightBlock ??= new MaterialPropertyBlock();
             taillightBlock ??= new MaterialPropertyBlock();
             reverseBlock ??= new MaterialPropertyBlock();
+            indicatorBlock ??= new MaterialPropertyBlock();
 
             float tailGlow = Mathf.Lerp(taillightIdleGlow, taillightBrakeGlow, smoothedBrake);
             taillightBlock.SetColor(BaseColorId, taillightColor * tailGlow);
@@ -190,13 +215,35 @@ namespace Horizon.Vehicle
             // Guarded on the slot count, because a body that folded its lamps away has no such slot —
             // and SetPropertyBlock past the end of the materials array throws. Every player body is
             // built uncompacted so this is always true today; the guard is for the day one is not.
-            if (reverseMaterialIndex < bodyRenderer.sharedMaterials.Length)
+            int slots = SlotCount();
+            if (indicatorMaterialIndex + 1 < slots)
+            {
+                PushIndicator(indicatorMaterialIndex, leftAmount);
+                PushIndicator(indicatorMaterialIndex + 1, rightAmount);
+            }
+
+            if (reverseMaterialIndex < slots)
             {
                 float reverseLevel = Mathf.Lerp(reverseOffGlow, reverseGlow, reverseAmount);
                 reverseBlock.SetColor(BaseColorId, reverseColor * reverseLevel);
                 bodyRenderer.SetPropertyBlock(reverseBlock, reverseMaterialIndex);
             }
         }
+
+        /// <summary>Counted once a body: sharedMaterials hands out a new array each time it is asked.</summary>
+        private int SlotCount()
+        {
+            if (counted != bodyRenderer)
+            {
+                counted = bodyRenderer;
+                slotCount = bodyRenderer.sharedMaterials.Length;
+            }
+
+            return slotCount;
+        }
+
+        private Renderer counted;
+        private int slotCount;
 
         /// <summary>
         /// Points the lamps at a different body — the renderer whose lens submeshes to glow, and the
