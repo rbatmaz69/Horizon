@@ -77,6 +77,25 @@ STYLES = {
                      wheel=(3, 0.168, "strip"), open=True, under=0.048),
     "Saloon": dict(width=0.40, pods="wide", strip=(0.33, 0.17, 0.08), seat=(0.13, 0.17, 0.27), insert=(0.18, 0.23, 0.35), door=(0.14, 0.17, 0.25),
                    lining=(0.62, 0.62, 0.62), carpet=(0.07, 0.09, 0.14), console="high", shifter="gate", extra=("beads",), wheel=(4, 0.182, "leather")),
+    # Red cloth, a small wheel and a lever that comes to meet the hand.
+    "Compact": dict(width=0.39, pods="hood", seat=(0.11, 0.11, 0.12), insert=(0.48, 0.07, 0.07), door=(0.13, 0.13, 0.14), strip=(0.34, 0.35, 0.37),
+                    lining=(0.46, 0.46, 0.47), carpet=(0.34, 0.05, 0.05), console="low", shifter="golf", extra=("stitch",), bucket=True, under=0.044,
+                    reach=0.0, room=0.70, wheel=(3, 0.164, "leather")),
+    # Everything black but the instruments, and three more of those than it needs.
+    "Rotary": dict(width=0.39, pods="tubes", wrap=0.11, seat=(0.10, 0.10, 0.11), insert=(0.17, 0.16, 0.17), strip=(0.13, 0.13, 0.14), door=(0.12, 0.12, 0.13),
+                   lining=(0.36, 0.36, 0.38), carpet=(0.07, 0.07, 0.08), console="high", shifter="stick", extra=("triple", "stitch"), bucket=True,
+                   under=0.040, reach=0.0, room=0.72, wheel=(3, 0.166, "leather")),
+    # Five dials in a row and tan leather.
+    "Boxer": dict(width=0.40, pods="wide", top=(0.12, 0.10, 0.09), lower=(0.32, 0.20, 0.12), strip=(0.20, 0.16, 0.13), seat=(0.50, 0.30, 0.17),
+                  insert=(0.42, 0.25, 0.14), door=(0.40, 0.24, 0.14), lining=(0.62, 0.57, 0.50), carpet=(0.18, 0.12, 0.08), console="low", shifter="stick",
+                  extra=("stitch",), under=0.066, reach=0.0, room=0.70, wheel=(3, 0.170, "leather")),
+    "Supersport": dict(width=0.42, pods="hood", wrap=0.09, top=(0.09, 0.09, 0.10), lower=(0.14, 0.14, 0.15), strip=(0.62, 0.30, 0.04), seat=(0.10, 0.10, 0.11),
+                       insert=(0.62, 0.30, 0.04), door=(0.12, 0.12, 0.13), lining=(0.22, 0.22, 0.24), carpet=(0.06, 0.06, 0.07), console="high", shifter="gate",
+                       extra=("stitch",), bucket=True, under=0.036, reach=0.0, room=0.80, wheel=(3, 0.160, "leather")),
+    # Bare metal, a cage and a row of switches.
+    "Prototype": dict(width=0.40, pods="rally", seat=(0.09, 0.09, 0.10), insert=(0.10, 0.22, 0.52), door=(0.13, 0.13, 0.14), lining=(0.16, 0.16, 0.18),
+                      carpet=(0.12, 0.12, 0.13), lower=(0.10, 0.10, 0.11), strip=(0.12, 0.12, 0.13), belt=(0.10, 0.24, 0.60), console="none", shifter="tall",
+                      extra=("switches",), bucket=True, under=0.036, reach=0.0, room=0.80, wheel=(3, 0.156, "leather")),
     # A workplace: paper on the dash, a cup, a wheel lying flat.
     "Van": dict(width=0.50, pods="flat", upright=True, top=(0.17, 0.18, 0.20), lower=(0.26, 0.28, 0.31), strip=(0.20, 0.22, 0.25), seat=(0.17, 0.21, 0.29),
                 insert=(0.23, 0.29, 0.40), door=(0.27, 0.29, 0.32), lining=(0.62, 0.63, 0.63), console="none", shifter="dash", extra=("papers", "cup"),
@@ -502,9 +521,11 @@ class Cockpit:
         end = c.cabin[0] + 0.05
         if rear - end > 0.08 and not k.open:
             rs = [rear + (end - rear) * i / 5 for i in range(6)]
-            k.sheet([[(-c.base(l) + 0.02, max(c.belt(l), c.deck(l)) + 0.022, l) for l in rs],
-                     [(0, max(c.belt(l), c.deck(l)) + 0.030, l) for l in rs],
-                     [(c.base(l) - 0.02, max(c.belt(l), c.deck(l)) + 0.022, l) for l in rs]], "carpet")
+            # No higher at the sides than the bodywork is there, or it comes out of the car past the glass.
+            up = lambda l: max(c.belt(l), c.deck(l))
+            side = lambda l: min(up(l) + 0.022, c.belt(l) + 0.050)
+            k.sheet([[(x * c.base(l) * u - x * 0.02, side(l) if u == 1 else up(l) + (0.022 if x else 0.030), l) for l in rs]
+                     for x, u in ((-1, 1), (-1, 0.74), (0, 0), (1, 0.74), (1, 1))], "carpet")
 
     def ring_side(k, sg, W, h, l):
         """A loudspeaker in the door."""

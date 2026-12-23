@@ -282,6 +282,7 @@ namespace Horizon.Vehicle
         private const float AccelerationSmoothing = 12f;
 
         /// <summary>Set on every car that is not the player's, before it is switched on. See <see cref="PlayerVehicle"/>.</summary>
+        [field: SerializeField, HideInInspector]
         public bool IsRival { get; set; }
 
         /// <summary>

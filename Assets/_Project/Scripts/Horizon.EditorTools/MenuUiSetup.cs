@@ -1755,7 +1755,8 @@ namespace Horizon.EditorTools
             { "Original", "" }, { "Star", "Fastback" }, { "Five-spoke", "Hatchback" }, { "Six-spoke", "Liftback" },
             { "Ten-spoke", "Coupe" }, { "Turbine", "Estate" }, { "Mesh", "Notchback" }, { "Disc", "Saloon" },
             { "Steel", "Van" }, { "Off-road", "Offroader" }, { "Moon", "Camper" }, { "Eight-spoke", "Rally" },
-            { "Wire", "Roadster" },
+            { "Wire", "Roadster" }, { "Three-spoke", "Compact" }, { "Blade", "Rotary" }, { "Petal", "Boxer" },
+            { "Y-spoke", "Supersport" }, { "Centre-lock", "Prototype" },
         };
 
         private static GaragePage BuildGaragePage(
@@ -1807,6 +1808,7 @@ namespace Horizon.EditorTools
             int rims = RimTable.GetLength(0);
             page.Rims = new Button[rims];
             page.RimOf = new int[rims];
+            RectTransform wheels = TouchUiSetup.ScrollList(tabs[2], "Rims", (rims + 2) / 3, SettingRow);
             for (int from = 0; from < rims; from += 3)
             {
                 int across = Mathf.Min(3, rims - from);
@@ -1817,7 +1819,7 @@ namespace Horizon.EditorTools
                     pairs[i * 2 + 1] = RimTable[from + i, 0];
                 }
 
-                Button[] line = ButtonRow(tabs[2], box, SettingRow, pairs);
+                Button[] line = ButtonRow(wheels, box, SettingRow, pairs);
                 line.CopyTo(page.Rims, from);
                 FillRow((RectTransform)line[0].transform.parent, box, 3 - across);
             }

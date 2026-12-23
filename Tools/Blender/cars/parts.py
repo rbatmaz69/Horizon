@@ -270,14 +270,22 @@ class Fitter:
         for i, build in enumerate((one, two, three)):
             f.add(f"Rear{i + 1}", build)
 
+    def edge(f):
+        """Where the boot ends. A tail that falls away all the way down has it further forward than the bumper."""
+        l = f.back + 0.05
+        if f.height(0.2, l + 0.30) - f.height(0.2, l) > 0.12:
+            while f.height(0.2, l + 0.05) - f.height(0.2, l) > 0.025 and l < f.back + 0.5:
+                l += 0.01
+        return l
+
     def stand(f):
         """Where a wing goes: (l, half width, on the roof or not)."""
         a, b = f.height(0.3, f.back + 0.12), f.height(0.3, f.back + 0.42)
         bed = f.height(0.3, f.back + 0.7) < a - 0.15
         if bed:
             return f.back + 0.42, 0.80, "bed"
-        if b - a < 0.13 and a < f.top - 0.25:
-            return f.back + 0.17, 0.62, "boot"
+        if b - a < 0.16 and a < f.top - 0.15:
+            return f.edge() + 0.12, 0.62, "boot"
         l = f.back + 0.05
         while f.height(0.0, l) < f.top - 0.075 and l < 0.5:
             l += 0.02
@@ -285,7 +293,7 @@ class Fitter:
 
     def spoilers(f):
         l, half, kind = f.stand()
-        edge = f.back + 0.05 if kind != "roof" else l - 0.08
+        edge = f.edge() if kind == "boot" else f.back + 0.05 if kind == "bed" else l - 0.08
         xs = []
         x = 0.0
         while x < 1.2 and f.height(x, edge + 0.02) > f.height(0, edge + 0.02) - 0.07:

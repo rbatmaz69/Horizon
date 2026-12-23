@@ -93,6 +93,13 @@ namespace Horizon.EditorTools
             ("Camper", SettingsFolder + "/VehicleConfig_Camper.asset"),
             ("Rally", SettingsFolder + "/VehicleConfig_Rally.asset"),
             ("Roadster", SettingsFolder + "/VehicleConfig_Roadster.asset"),
+            ("Compact", SettingsFolder + "/VehicleConfig_Compact.asset"),
+            ("Rotary", SettingsFolder + "/VehicleConfig_Rotary.asset"),
+            ("Boxer", SettingsFolder + "/VehicleConfig_Boxer.asset"),
+            ("Supersport", SettingsFolder + "/VehicleConfig_Supersport.asset"),
+
+            // The fastback has had this one's own name since there was one car.
+            ("Prototype", SettingsFolder + "/VehicleConfig_Champion.asset"),
         };
 
         /// <summary>The asset path for a profile name, or null if it is not one of the ten.</summary>
@@ -772,6 +779,226 @@ namespace Horizon.EditorTools
                         ring: 0.52f, rasp: 0.66f, noise: 0.30f, drive: 2.90f, boom: 0.72f,
                         exhaustLevel: 0.58f, idlePitch: 0.48f, redlinePitch: 3.50f,
                         intakeHz: 360f, intake: 0.80f, crackle: 0.60f, lope: 0.30f);
+                    return;
+
+                case "Compact":
+                    // The least weight and the most revs for the money. It has nothing at the bottom, so it is a car to keep
+                    // above six thousand, and it pulls itself out of a corner by its front wheels.
+                    config.Mass = 900f;
+                    config.FuelCapacityLitres = 42f;
+                    config.CenterOfMass = new Vector3(0f, -0.505f, 0.05f);
+                    config.RollDamping = 2.2f;
+                    config.PitchDamping = 0.9f;
+                    config.AntiRollStiffness = 39800f;
+                    config.DrivenAxle = DrivenAxle.Front;
+                    config.MaxTorqueNm = 212f;
+                    config.IdleRpm = 900f;
+                    config.RedlineRpm = 8400f;
+                    config.UpshiftRpm = 8000f;
+                    config.DownshiftRpm = 3600f;
+                    config.TorqueByRpm = new AnimationCurve(
+                        new Keyframe(0f, 0.50f),
+                        new Keyframe(0.3f, 0.72f),
+                        new Keyframe(0.6f, 0.92f),
+                        new Keyframe(0.84f, 1.00f),
+                        new Keyframe(1f, 0.92f));
+                    config.GearRatios = new[] { 3.60f, 2.40f, 1.75f, 1.36f, 1.10f, 0.92f };
+                    config.PartThrottleUpshiftRpm = 3800f;
+                    config.PartThrottleDownshiftRpm = 1900f;
+                    config.FinalDrive = 5.0f;
+                    config.WheelInertia = 0.54f;
+                    config.LateralGrip = Grip(3.51f, 3.04f, 2.52f);
+                    config.PeakSlipAngle = 6.5f;
+                    config.RearGripBias = 1.03f;
+                    config.PowerOversteer = 0.00f;
+                    config.MaxSteerAngle = 42f;
+                    config.SteerRate = 330f;
+                    config.BrakeForce = 13000f;
+                    config.RollingResistanceN = 36f;
+                    config.AeroDrag = 0.35f;
+                    config.Downforce = 0.8f;
+                    Voice(config, 42f, 4, FiringLayout.Inline, pitchHz: 162f, clatterHz: 1240f,
+                        ring: 0.40f, rasp: 0.90f, noise: 0.32f, drive: 3.05f, boom: 0.42f,
+                        exhaustLevel: 0.52f, idlePitch: 0.48f, redlinePitch: 4.10f,
+                        intakeHz: 520f, intake: 0.90f, crackle: 0.40f, lope: 0.15f);
+                    return;
+
+                case "Rotary":
+                    // No pistons and no patience: it sings to nine thousand, the turbo comes in halfway, and a tail this light
+                    // goes round as soon as it is asked. The easiest car here to hold sideways.
+                    config.Mass = 1240f;
+                    config.FuelCapacityLitres = 56f;
+                    config.CenterOfMass = new Vector3(0f, -0.510f, 0.00f);
+                    config.RollDamping = 2.2f;
+                    config.PitchDamping = 0.95f;
+                    config.AntiRollStiffness = 47600f;
+                    config.MaxTorqueNm = 352f;
+                    config.IdleRpm = 950f;
+                    config.RedlineRpm = 9000f;
+                    config.UpshiftRpm = 8600f;
+                    config.DownshiftRpm = 3800f;
+                    config.TorqueByRpm = new AnimationCurve(
+                        new Keyframe(0f, 0.36f),
+                        new Keyframe(0.28f, 0.58f),
+                        new Keyframe(0.5f, 0.95f),
+                        new Keyframe(0.8f, 1.00f),
+                        new Keyframe(1f, 0.90f));
+                    config.GearRatios = new[] { 3.48f, 2.20f, 1.62f, 1.26f, 1.04f, 0.88f };
+                    config.PartThrottleUpshiftRpm = 4000f;
+                    config.PartThrottleDownshiftRpm = 2000f;
+                    config.FinalDrive = 4.9f;
+                    config.WheelInertia = 0.615f;
+                    config.LateralGrip = Grip(3.56f, 3.09f, 2.56f);
+                    config.PeakSlipAngle = 7.5f;
+                    config.RearGripBias = 1.06f;
+                    config.PowerOversteer = 0.00f;
+                    config.MaxSteerAngle = 42f;
+                    config.SteerRate = 330f;
+                    config.BrakeForce = 16000f;
+                    config.AeroDrag = 0.36f;
+                    config.Downforce = 1.1f;
+                    config.DriftSlipAngle = 18f;
+                    config.DriftYawDamping = 2.0f;
+                    config.CountersteerAuthority = 0.88f;
+                    Voice(config, 52f, 6, FiringLayout.Inline, pitchHz: 176f, clatterHz: 1360f,
+                        ring: 0.26f, rasp: 1.00f, noise: 0.24f, drive: 3.60f, boom: 0.34f,
+                        exhaustLevel: 0.62f, idlePitch: 0.40f, redlinePitch: 4.60f,
+                        intakeHz: 460f, intake: 0.65f, crackle: 1.00f, lope: 0.95f);
+                    Turbo(config, whistle: 0.85f, spoolRevs: 0.32f, spoolRate: 2.6f,
+                        notePitch: 1.32f, blowOff: 0.85f);
+                    return;
+
+                case "Boxer":
+                    // The weight sits over the wheels that drive, so it leaves a corner like nothing else with two of them. Lift
+                    // in the middle of one and the same weight comes round.
+                    config.Mass = 1380f;
+                    config.FuelCapacityLitres = 64f;
+                    config.CenterOfMass = new Vector3(0f, -0.520f, -0.16f);
+                    config.RollDamping = 2.4f;
+                    config.PitchDamping = 1.0f;
+                    config.AntiRollStiffness = 54600f;
+                    config.MaxTorqueNm = 500f;
+                    config.IdleRpm = 850f;
+                    config.RedlineRpm = 7800f;
+                    config.UpshiftRpm = 7400f;
+                    config.DownshiftRpm = 3200f;
+                    config.TorqueByRpm = new AnimationCurve(
+                        new Keyframe(0f, 0.50f),
+                        new Keyframe(0.3f, 0.74f),
+                        new Keyframe(0.55f, 1.00f),
+                        new Keyframe(0.82f, 1.00f),
+                        new Keyframe(1f, 0.88f));
+                    config.GearRatios = new[] { 3.60f, 2.25f, 1.65f, 1.28f, 1.05f, 0.88f };
+                    config.PartThrottleUpshiftRpm = 3600f;
+                    config.PartThrottleDownshiftRpm = 1800f;
+                    config.FinalDrive = 3.95f;
+                    config.WheelInertia = 0.655f;
+                    config.LateralGrip = Grip(3.71f, 3.22f, 2.67f);
+                    config.PeakSlipAngle = 5.5f;
+                    config.RearGripBias = 1.13f;
+                    config.PowerOversteer = 0.00f;
+                    config.MaxSteerAngle = 38f;
+                    config.SteerRate = 310f;
+                    config.BrakeForce = 19500f;
+                    config.AeroDrag = 0.36f;
+                    config.Downforce = 1.8f;
+                    config.DriftSlipAngle = 11f;
+                    config.DriftYawDamping = 2.3f;
+                    config.TurnInAssist = 3.4f;
+                    Voice(config, 40f, 6, FiringLayout.Inline, pitchHz: 118f, clatterHz: 1080f,
+                        ring: 0.50f, rasp: 0.72f, noise: 0.42f, drive: 3.25f, boom: 0.58f,
+                        exhaustLevel: 0.58f, idlePitch: 0.46f, redlinePitch: 4.40f,
+                        intakeHz: 300f, intake: 0.80f, crackle: 0.55f, lope: 0.35f);
+                    return;
+
+                case "Supersport":
+                    // Ten cylinders behind the seats and four driven wheels. It is the car for the end of a long straight, and
+                    // the only one in the shop that asks where the next long one is.
+                    config.Mass = 1420f;
+                    config.FuelCapacityLitres = 80f;
+                    config.CenterOfMass = new Vector3(0f, -0.490f, -0.06f);
+                    config.RollDamping = 2.5f;
+                    config.PitchDamping = 1.1f;
+                    config.AntiRollStiffness = 57500f;
+                    config.SuspensionStiffness = 48000f;
+                    config.SuspensionDamping = 4300f;
+                    config.DrivenAxle = DrivenAxle.All;
+                    config.MaxTorqueNm = 690f;
+                    config.IdleRpm = 950f;
+                    config.RedlineRpm = 8800f;
+                    config.UpshiftRpm = 8400f;
+                    config.DownshiftRpm = 3600f;
+                    config.TorqueByRpm = new AnimationCurve(
+                        new Keyframe(0f, 0.48f),
+                        new Keyframe(0.3f, 0.72f),
+                        new Keyframe(0.6f, 0.96f),
+                        new Keyframe(0.8f, 1.00f),
+                        new Keyframe(1f, 0.92f));
+                    config.GearRatios = new[] { 3.30f, 2.20f, 1.66f, 1.31f, 1.07f, 0.90f };
+                    config.PartThrottleUpshiftRpm = 4000f;
+                    config.PartThrottleDownshiftRpm = 2000f;
+                    config.FinalDrive = 3.75f;
+                    config.ShiftTime = 0.2f;
+                    config.WheelInertia = 0.7f;
+                    config.LateralGrip = Grip(3.92f, 3.40f, 2.82f);
+                    config.PeakSlipAngle = 5.0f;
+                    config.RearGripBias = 1.10f;
+                    config.PowerOversteer = 0.00f;
+                    config.MaxSteerAngle = 36f;
+                    config.SteerRate = 300f;
+                    config.BrakeForce = 22000f;
+                    config.AeroDrag = 0.34f;
+                    config.Downforce = 2.4f;
+                    config.DriftYawDamping = 3.0f;
+                    Voice(config, 46f, 10, FiringLayout.Inline, pitchHz: 138f, clatterHz: 1180f,
+                        ring: 0.34f, rasp: 0.94f, noise: 0.24f, drive: 3.45f, boom: 0.50f,
+                        exhaustLevel: 0.64f, idlePitch: 0.42f, redlinePitch: 5.00f,
+                        intakeHz: 380f, intake: 0.75f, crackle: 0.90f, lope: 0.20f);
+                    return;
+
+                case "Prototype":
+                    // What the champion drives. It weighs what the compact does with the supersport's engine in it, and above
+                    // 150 km/h the air holds it down harder than its own weight does.
+                    config.Mass = 980f;
+                    config.FuelCapacityLitres = 75f;
+                    config.CenterOfMass = new Vector3(0f, -0.500f, -0.04f);
+                    config.RollDamping = 2.6f;
+                    config.PitchDamping = 1.2f;
+                    config.AntiRollStiffness = 58500f;
+                    config.SuspensionStiffness = 50000f;
+                    config.SuspensionDamping = 4400f;
+                    config.MaxTorqueNm = 560f;
+                    config.IdleRpm = 1100f;
+                    config.RedlineRpm = 9200f;
+                    config.UpshiftRpm = 8800f;
+                    config.DownshiftRpm = 4200f;
+                    config.TorqueByRpm = new AnimationCurve(
+                        new Keyframe(0f, 0.50f),
+                        new Keyframe(0.3f, 0.74f),
+                        new Keyframe(0.6f, 0.97f),
+                        new Keyframe(0.8f, 1.00f),
+                        new Keyframe(1f, 0.92f));
+                    config.GearRatios = new[] { 3.20f, 2.25f, 1.74f, 1.40f, 1.15f, 0.97f };
+                    config.PartThrottleUpshiftRpm = 4400f;
+                    config.PartThrottleDownshiftRpm = 2200f;
+                    config.FinalDrive = 4.1f;
+                    config.ShiftTime = 0.15f;
+                    config.WheelInertia = 0.68f;
+                    config.LateralGrip = Grip(4.08f, 3.54f, 2.93f);
+                    config.PeakSlipAngle = 4.8f;
+                    config.RearGripBias = 1.12f;
+                    config.PowerOversteer = 0.00f;
+                    config.MaxSteerAngle = 35f;
+                    config.SteerRate = 310f;
+                    config.BrakeForce = 21000f;
+                    config.RollingResistanceN = 38f;
+                    config.AeroDrag = 0.44f;
+                    config.Downforce = 4.2f;
+                    config.DriftYawDamping = 3.2f;
+                    Voice(config, 50f, 8, FiringLayout.FlatPlaneV8, pitchHz: 146f, clatterHz: 1300f,
+                        ring: 0.30f, rasp: 1.00f, noise: 0.36f, drive: 3.60f, boom: 0.44f,
+                        exhaustLevel: 0.68f, idlePitch: 0.44f, redlinePitch: 4.70f,
+                        intakeHz: 420f, intake: 0.85f, crackle: 1.00f, lope: 0.45f);
                     return;
 
                 case "Offroader":

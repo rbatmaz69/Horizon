@@ -749,7 +749,7 @@ namespace Horizon.EditorTools
             float wider = model.size.x - hull.size.x;
             // The camper carries its bed and two boards on the roof, and they are not what it collides with.
             bool fits = front > 0f && rear < 0f && Mathf.Abs(longer) < 0.35f && Mathf.Abs(wider) < 0.15f
-                        && Mathf.Abs(model.max.y - hull.max.y) < (profile.Name == "Camper" ? 0.40f : 0.12f) && Mathf.Abs(side) < 0.1f;
+                        && Mathf.Abs(model.max.y - hull.max.y) < (profile.Name is "Camper" or "Prototype" ? 0.40f : 0.12f) && Mathf.Abs(side) < 0.1f;
 
             string line = $"[Horizon] Car model {profile.Name}: {mesh.triangles.Length / 3} triangles, "
                           + $"{mesh.vertexCount} vertices, {longer * 100f:+0;-0} cm in length and "

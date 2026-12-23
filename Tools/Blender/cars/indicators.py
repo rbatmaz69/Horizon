@@ -11,7 +11,7 @@ from horizon_car import HEAD, TAIL, SLOTS, materials
 
 LEFT, RIGHT = len(SLOTS), len(SLOTS) + 1
 NAMES = [("09_IndicatorLeft", (0.8, 0.25, 0.01), 0.0, 0.3), ("10_IndicatorRight", (0.8, 0.25, 0.01), 0.0, 0.3)]
-ROUND = ("Coupe", "Liftback", "Roadster")
+ROUND = ("Coupe", "Liftback", "Roadster", "Rotary")
 # Across, up, wide and tall, for a nose with nothing to cut one from.
 LENS = {"Notchback": (0.66, -0.150, 0.17, 0.045), "Roadster": (0.62, -0.130, 0.09, 0.045)}
 

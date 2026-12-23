@@ -1876,6 +1876,193 @@ namespace Horizon.EditorTools
             tyreWidth: 0.185f, flareWidth: 0.045f,
             archGap: 0.08f, rim: RimStyle.Mesh, rimFraction: 0.64f);
 
+        private static readonly Station[] CompactStations =
+        {
+            new Station(-1.93f, 0.70f, 0.18f, 0.27f, 0.60f, -0.42f),
+            new Station(-1.86f, 0.76f, 0.20f, 0.33f, 0.66f, -0.48f),
+            new Station(-1.70f, 0.785f, 0.22f, 0.37f, 0.66f, -0.53f),
+            new Station(-1.21f, 0.807f, 0.24f, 0.44f, 0.60f, -0.55f),
+            new Station(-0.70f, 0.785f, 0.21f, 0.50f, 0.54f, -0.55f),
+            new Station(-0.10f, 0.775f, 0.20f, 0.52f, 0.53f, -0.55f),
+            new Station(0.20f, 0.775f, 0.20f, 0.51f, 0.53f, -0.55f),
+            new Station(0.78f, 0.785f, 0.22f, 0.28f, 0.64f, -0.55f),
+            new Station(1.21f, 0.807f, 0.245f, 0.29f, 0.65f, -0.55f),
+            new Station(1.50f, 0.79f, 0.22f, 0.26f, 0.63f, -0.55f),
+            new Station(1.75f, 0.745f, 0.18f, 0.22f, 0.58f, -0.52f),
+            new Station(1.87f, 0.69f, 0.14f, 0.18f, 0.52f, -0.47f),
+            new Station(1.93f, 0.63f, 0.11f, 0.15f, 0.47f, -0.42f),
+        };
+
+        /// <summary>
+        /// A short, low hatchback of the kind everybody started with: the roof runs out flat over a chopped tail, the
+        /// wheels stand at the corners and there is nothing behind them.
+        /// </summary>
+        public static readonly CarProfile Compact = new CarProfile(
+            "Compact", CompactStations, new[] { -0.10f, 0.20f, 0.78f },
+            wheelbase: 2.42f,
+            trackFront: 1.45f, trackRear: 1.45f,
+            windscreenFrom: 0.20f, windscreenTo: 0.78f,
+            rearWindowFrom: -1.80f, rearWindowTo: -0.90f,
+            cabin: new[] { -0.90f, -0.45f, -0.35f, 0.20f },
+            noseZ: 1.94f, tailZ: -1.94f,
+            tailLamps: TailLampStyle.Blocks, tailLampCount: 1,
+            tailLampInner: 0.40f, tailLampOuter: 0.90f, tailLampHalfHeight: 0.07f,
+            headLamps: HeadLampStyle.Slim, grilleSpan: 0.50f,
+            exhaustCount: 1, exhaustRadius: 0.055f, exhaustSpread: 0.36f,
+            wheelRadius: 0.295f, suspensionRestLength: 0.42f,
+            tyreWidth: 0.195f, flareWidth: 0.05f,
+            archGap: 0.08f, rim: RimStyle.SixSpoke, rimFraction: 0.66f);
+
+        private static readonly Station[] RotaryStations =
+        {
+            new Station(-2.145f, 0.62f, 0.15f, 0.24f, 0.52f, -0.42f),
+            new Station(-2.08f, 0.70f, 0.18f, 0.29f, 0.58f, -0.49f),
+            new Station(-1.90f, 0.755f, 0.21f, 0.31f, 0.62f, -0.54f),
+            new Station(-1.55f, 0.785f, 0.25f, 0.33f, 0.62f, -0.57f),
+            new Station(-1.21f, 0.798f, 0.27f, 0.38f, 0.58f, -0.57f),
+            new Station(-0.80f, 0.775f, 0.23f, 0.46f, 0.53f, -0.57f),
+            new Station(-0.30f, 0.755f, 0.19f, 0.50f, 0.49f, -0.57f),
+            new Station(0.15f, 0.75f, 0.18f, 0.49f, 0.49f, -0.57f),
+            new Station(0.75f, 0.765f, 0.20f, 0.25f, 0.60f, -0.57f),
+            new Station(1.21f, 0.798f, 0.24f, 0.27f, 0.63f, -0.57f),
+            new Station(1.55f, 0.78f, 0.21f, 0.24f, 0.61f, -0.56f),
+            new Station(1.85f, 0.73f, 0.16f, 0.19f, 0.56f, -0.53f),
+            new Station(2.05f, 0.66f, 0.10f, 0.14f, 0.50f, -0.47f),
+            new Station(2.145f, 0.59f, 0.06f, 0.10f, 0.44f, -0.42f),
+        };
+
+        /// <summary>
+        /// A small sports car without a straight line on it: the lowest nose of its kind, a cabin like a drop and a tail
+        /// with one dark band across it.
+        /// </summary>
+        public static readonly CarProfile Rotary = new CarProfile(
+            "Rotary", RotaryStations, new[] { -0.30f, 0.15f, 0.75f },
+            wheelbase: 2.425f,
+            trackFront: 1.46f, trackRear: 1.46f,
+            windscreenFrom: 0.15f, windscreenTo: 0.75f,
+            rearWindowFrom: -1.55f, rearWindowTo: -0.80f,
+            cabin: new[] { -0.80f, -0.55f, -0.45f, 0.15f },
+            noseZ: 2.15f, tailZ: -2.15f,
+            tailLamps: TailLampStyle.Round, tailLampCount: 2,
+            tailLampInner: 0.36f, tailLampOuter: 0.86f, tailLampHalfHeight: 0.07f,
+            headLamps: HeadLampStyle.Slim, grilleSpan: 0.44f,
+            exhaustCount: 2, exhaustRadius: 0.075f, exhaustSpread: 0.30f,
+            wheelRadius: 0.315f, suspensionRestLength: 0.415f,
+            tyreWidth: 0.235f, flareWidth: 0.085f,
+            archGap: 0.05f, rim: RimStyle.FiveSpoke, rimFraction: 0.70f);
+
+        private static readonly Station[] BoxerStations =
+        {
+            new Station(-2.22f, 0.64f, 0.10f, 0.20f, 0.54f, -0.40f),
+            new Station(-2.14f, 0.72f, 0.15f, 0.26f, 0.60f, -0.48f),
+            new Station(-1.90f, 0.775f, 0.21f, 0.33f, 0.63f, -0.54f),
+            new Station(-1.55f, 0.81f, 0.27f, 0.40f, 0.62f, -0.57f),
+            new Station(-1.21f, 0.8275f, 0.29f, 0.45f, 0.58f, -0.58f),
+            new Station(-0.75f, 0.79f, 0.24f, 0.52f, 0.54f, -0.58f),
+            new Station(-0.25f, 0.765f, 0.21f, 0.55f, 0.51f, -0.58f),
+            new Station(0.20f, 0.76f, 0.21f, 0.54f, 0.51f, -0.58f),
+            new Station(0.78f, 0.775f, 0.23f, 0.29f, 0.62f, -0.58f),
+            new Station(1.21f, 0.815f, 0.27f, 0.29f, 0.64f, -0.58f),
+            new Station(1.55f, 0.80f, 0.25f, 0.27f, 0.62f, -0.57f),
+            new Station(1.85f, 0.755f, 0.20f, 0.22f, 0.57f, -0.54f),
+            new Station(2.06f, 0.69f, 0.17f, 0.19f, 0.50f, -0.48f),
+            new Station(2.15f, 0.62f, 0.14f, 0.155f, 0.44f, -0.42f),
+        };
+
+        /// <summary>
+        /// A sports car with its engine behind the rear axle, and shaped by it: round lamps on the front wings, one line
+        /// from the windscreen to the bumper, and hips.
+        /// </summary>
+        public static readonly CarProfile Boxer = new CarProfile(
+            "Boxer", BoxerStations, new[] { -0.25f, 0.20f, 0.78f },
+            wheelbase: 2.42f,
+            trackFront: 1.51f, trackRear: 1.51f,
+            windscreenFrom: 0.20f, windscreenTo: 0.78f,
+            rearWindowFrom: -1.55f, rearWindowTo: -0.75f,
+            cabin: new[] { -0.75f, -0.50f, -0.40f, 0.20f },
+            noseZ: 2.16f, tailZ: -2.23f,
+            tailLamps: TailLampStyle.Strip,
+            tailLampInner: 0.10f, tailLampOuter: 0.86f, tailLampHalfHeight: 0.05f,
+            headLamps: HeadLampStyle.Oval, grilleSpan: 0.50f,
+            exhaustCount: 2, exhaustRadius: 0.070f, exhaustSpread: 0.46f,
+            wheelRadius: 0.325f, suspensionRestLength: 0.42f,
+            tyreWidth: 0.255f, flareWidth: 0.09f,
+            archGap: 0.05f, rim: RimStyle.FiveSpoke, rimFraction: 0.70f);
+
+        private static readonly Station[] SupersportStations =
+        {
+            new Station(-2.26f, 0.80f, 0.20f, 0.26f, 0.70f, -0.34f),
+            new Station(-2.18f, 0.86f, 0.22f, 0.30f, 0.74f, -0.42f),
+            new Station(-1.90f, 0.905f, 0.235f, 0.32f, 0.76f, -0.50f),
+            new Station(-1.31f, 0.9325f, 0.25f, 0.36f, 0.70f, -0.54f),
+            new Station(-0.80f, 0.90f, 0.22f, 0.41f, 0.60f, -0.54f),
+            new Station(-0.25f, 0.87f, 0.18f, 0.435f, 0.54f, -0.54f),
+            new Station(0.15f, 0.865f, 0.17f, 0.425f, 0.54f, -0.54f),
+            new Station(0.95f, 0.875f, 0.18f, 0.215f, 0.68f, -0.54f),
+            new Station(1.31f, 0.915f, 0.215f, 0.235f, 0.72f, -0.54f),
+            new Station(1.60f, 0.90f, 0.19f, 0.21f, 0.70f, -0.53f),
+            new Station(1.90f, 0.85f, 0.13f, 0.15f, 0.64f, -0.50f),
+            new Station(2.15f, 0.78f, 0.06f, 0.09f, 0.56f, -0.45f),
+            new Station(2.26f, 0.71f, 0.01f, 0.05f, 0.50f, -0.41f),
+        };
+
+        /// <summary>
+        /// A wedge with ten cylinders in the middle of it: the cabin stands between the front wheels, and everything
+        /// behind it is engine.
+        /// </summary>
+        public static readonly CarProfile Supersport = new CarProfile(
+            "Supersport", SupersportStations, new[] { -0.25f, 0.15f, 0.95f },
+            wheelbase: 2.62f,
+            trackFront: 1.66f, trackRear: 1.66f,
+            windscreenFrom: 0.15f, windscreenTo: 0.95f,
+            rearWindowFrom: -1.31f, rearWindowTo: -0.80f,
+            cabin: new[] { -0.80f, -0.50f, -0.40f, 0.15f },
+            noseZ: 2.27f, tailZ: -2.27f,
+            tailLamps: TailLampStyle.Blocks, tailLampCount: 1,
+            tailLampInner: 0.44f, tailLampOuter: 0.90f, tailLampHalfHeight: 0.04f,
+            headLamps: HeadLampStyle.Slim, grilleSpan: 0.50f,
+            exhaustCount: 2, exhaustRadius: 0.085f, exhaustSpread: 0.40f,
+            wheelRadius: 0.335f, suspensionRestLength: 0.38f,
+            tyreWidth: 0.275f, flareWidth: 0.07f,
+            archGap: 0.04f, rim: RimStyle.MultiSpoke, rimFraction: 0.73f);
+
+        private static readonly Station[] PrototypeStations =
+        {
+            new Station(-2.36f, 0.86f, 0.21f, 0.24f, 0.78f, -0.30f),
+            new Station(-2.28f, 0.91f, 0.22f, 0.26f, 0.80f, -0.38f),
+            new Station(-2.00f, 0.95f, 0.235f, 0.28f, 0.80f, -0.46f),
+            new Station(-1.40f, 0.97f, 0.26f, 0.33f, 0.74f, -0.53f),
+            new Station(-0.80f, 0.93f, 0.22f, 0.38f, 0.58f, -0.53f),
+            new Station(-0.20f, 0.90f, 0.17f, 0.42f, 0.50f, -0.53f),
+            new Station(0.20f, 0.89f, 0.16f, 0.42f, 0.50f, -0.53f),
+            new Station(1.05f, 0.90f, 0.175f, 0.20f, 0.70f, -0.53f),
+            new Station(1.40f, 0.95f, 0.23f, 0.245f, 0.76f, -0.53f),
+            new Station(1.70f, 0.935f, 0.21f, 0.225f, 0.74f, -0.53f),
+            new Station(2.00f, 0.89f, 0.14f, 0.155f, 0.68f, -0.50f),
+            new Station(2.25f, 0.82f, 0.05f, 0.08f, 0.60f, -0.46f),
+            new Station(2.36f, 0.75f, 0.00f, 0.04f, 0.54f, -0.42f),
+        };
+
+        /// <summary>
+        /// A racing car with number plates: wings over the wheels, a cabin just wide enough for two and a tail as long
+        /// as the bonnet.
+        /// </summary>
+        public static readonly CarProfile Prototype = new CarProfile(
+            "Prototype", PrototypeStations, new[] { -0.20f, 0.20f, 1.05f },
+            wheelbase: 2.80f,
+            trackFront: 1.68f, trackRear: 1.68f,
+            windscreenFrom: 0.20f, windscreenTo: 1.05f,
+            rearWindowFrom: -1.40f, rearWindowTo: -0.80f,
+            cabin: new[] { -0.80f, -0.50f, -0.40f, 0.20f },
+            noseZ: 2.37f, tailZ: -2.37f,
+            tailLamps: TailLampStyle.Stack, tailLampCount: 2,
+            tailLampInner: 0.76f, tailLampOuter: 0.94f, tailLampHalfHeight: 0.10f,
+            headLamps: HeadLampStyle.Stacked, grilleSpan: 0.50f,
+            exhaustCount: 2, exhaustRadius: 0.080f, exhaustSpread: 0.16f,
+            wheelRadius: 0.335f, suspensionRestLength: 0.36f,
+            tyreWidth: 0.31f, flareWidth: 0.06f,
+            archGap: 0.03f, rim: RimStyle.MultiSpoke, rimFraction: 0.74f);
+
         /// <summary>
         /// Every shape the player may drive.
         ///
@@ -1889,6 +2076,7 @@ namespace Horizon.EditorTools
             Fastback, Estate, Van, Pickup, Hatchback,
             Coupe, Liftback, Saloon, Notchback, Offroader,
             Camper, Rally, Roadster,
+            Compact, Rotary, Boxer, Supersport, Prototype,
         };
 
         /// <summary>

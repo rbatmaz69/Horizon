@@ -59,7 +59,7 @@ namespace Horizon.Career
             new CarOffer("Roadster", 395, 0, 8, CarSource.Journal, 40),
             new CarOffer("Compact", 455, 28000, 10),
             new CarOffer("Rotary", 565, 84000, 26),
-            new CarOffer("Rear Engine", 665, 165000, 34),
+            new CarOffer("Boxer", 665, 165000, 34),
             new CarOffer("Supersport", 790, 320000, 42),
             new CarOffer("Prototype", 860, 0, 50, CarSource.Boss),
         };

@@ -251,7 +251,7 @@ namespace Horizon.Game
             { "Nitro flame", "Nitroflamme" },
             { "Compact", "Kompakt-Coupé" },
             { "Rotary", "Kreiskolben" },
-            { "Rear Engine", "Heckmotor" },
+            { "Boxer", "Boxer" },
             { "Supersport", "Supersportler" },
             { "Prototype", "Prototyp" },
             { "First gear", "Erster Gang" },
