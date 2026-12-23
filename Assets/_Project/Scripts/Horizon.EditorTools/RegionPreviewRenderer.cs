@@ -123,6 +123,14 @@ namespace Horizon.EditorTools
                 {
                     Shoot(camera, clock, eye, 14f, 0f, $"{folder}/DirectionPreview_{name}.png");
                 }
+                else if (name.StartsWith("Spot_") || name.StartsWith("Meeting"))
+                {
+                    Shoot(camera, clock, eye, 14f, 0f, $"{folder}/OpenPreview_{name}.png");
+                    if (name.StartsWith("Meeting"))
+                    {
+                        Shoot(camera, clock, eye, 22.5f, 0f, $"{folder}/OpenPreview_{name}_Night.png");
+                    }
+                }
             }
 
             Object.DestroyImmediate(camera.gameObject);

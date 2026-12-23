@@ -4292,6 +4292,7 @@ namespace Horizon.EditorTools
             raceRoads.Towns["Hochstadt"] = hochstadt;
             raceRoads.Towns["Seeburg"] = seeburg;
             raceRoads.Towns["Yalikoy"] = yalikoy;
+            BuildPaddockJumps(worldRoot.transform, materials);
             BuildRaceWorld(worldRoot.transform, raceRoads, materials);
 
             // Last, because it is the only check in this build that asks the *scene* rather than the

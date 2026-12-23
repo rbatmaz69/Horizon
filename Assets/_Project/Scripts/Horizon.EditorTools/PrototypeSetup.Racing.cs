@@ -609,7 +609,12 @@ namespace Horizon.EditorTools
                 world = root.GetComponentInChildren<RoadPath>(true) != null && root != scratch ? root : world;
             }
 
-            BuildRaceWorld(world.transform, roads, new PrototypeMaterials());
+            var materials = new PrototypeMaterials();
+            UnityEngine.Object.DestroyImmediate(GameObject.Find("Jump6"));
+            UnityEngine.Object.DestroyImmediate(GameObject.Find("Jump7"));
+            BuildPaddockJumps(world.transform, materials);
+
+            BuildRaceWorld(world.transform, roads, materials);
             UnityEngine.Object.DestroyImmediate(scratch);
             EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
             EditorSceneManager.SaveOpenScenes();
@@ -644,7 +649,9 @@ namespace Horizon.EditorTools
             var holder = new GameObject("RaceWorld");
             holder.transform.SetParent(parent, false);
             RaceWorld world = holder.AddComponent<RaceWorld>();
-            world.SetParts(BuildRaceRoutes(roads), BuildRivalCars(holder.transform, materials));
+            world.SetParts(BuildRaceRoutes(roads), BuildRivalCars(holder.transform, materials),
+                BuildDressing(holder.transform, materials));
+            BuildOpenWorld(holder.transform, roads, materials);
             EditorUtility.SetDirty(world);
         }
     }

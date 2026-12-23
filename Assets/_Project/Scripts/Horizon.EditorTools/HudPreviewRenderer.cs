@@ -217,6 +217,13 @@ namespace Horizon.EditorTools
             race.Pretend("Wrong way");
             Take(camera, directory, "Race");
             race.StopPretending();
+            FreeHud free = canvas.GetComponentInChildren<FreeHud>(true);
+            free.Pose(UiText.Of("Summit swing"), "3.450", UiText.Of("Next star") + "  5.600", 3, false, null);
+            Take(camera, directory, "Challenge");
+            free.Pose("Mira", "+215 m", UiText.Of("400 m in front wins"), 0, true, UiText.Of("Challenge"));
+            Take(camera, directory, "Duel");
+            free.Pose(string.Empty, string.Empty, string.Empty, 0, false, null);
+            free.transform.GetChild(0).gameObject.SetActive(false);
         }
 
         private static void Take(Camera camera, string directory, string name)

@@ -203,6 +203,7 @@ namespace Horizon.EditorTools
 
             // --- The menu, in its own file.
             var inner = new List<RectTransform>();
+            GameObject call = FreeHudSetup.BuildCall(safe, box);
             HudLayout layout = safe.gameObject.AddComponent<HudLayout>();
             layout.SetUnits(new[]
             {
@@ -217,6 +218,7 @@ namespace Horizon.EditorTools
                 Movable(horn, 1f, new Vector2(450f, 485f), new Vector2(110f, 110f), null),
                 Movable(nitro.transform.Find("NitroSpot").gameObject, 1f, new Vector2(300f, 485f), new Vector2(150f, 150f), null),
                 Movable(gears, 1f, new Vector2(195f, 630f), new Vector2(290f, 110f), inner),
+                Movable(call, 0f, new Vector2(190f, 610f), new Vector2(280f, 96f), null),
             }, inner.ToArray());
             EditorUtility.SetDirty(layout);
 

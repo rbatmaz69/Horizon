@@ -103,6 +103,7 @@ namespace Horizon.EditorTools
             BuildTuningPage(safe, box, stage, start, panels, panelList);
             BuildLookPage(safe, box, stage, start, panels, panelList);
             RaceHudSetup.Build(safe, box, race, safe.Find("ViewButtons").Find("Signals").gameObject);
+            FreeHudSetup.Build(safe, box, Star, hud, menu, panels, events);
 
             HorizonAssetUtility.Configure(panels, serialized =>
                 HorizonAssetUtility.SetObjectArray(serialized, "panels", panelList.ToArray()));
