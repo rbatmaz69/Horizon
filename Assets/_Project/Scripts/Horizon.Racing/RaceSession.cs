@@ -333,10 +333,13 @@ namespace Horizon.Racing
             return 1f - band * Mathf.Clamp(ahead / 220f, -1f, 1f);
         }
 
-        /// <summary>Turns an event's 0.66 to 0.92 into the share of the car's best a rival drives at.</summary>
+        /// <summary>
+        /// Turns an event's 0.66 to 0.92 into the share of the car's best a rival drives at: from 0.79, which
+        /// somebody new to a touch screen can beat, to 0.99, which has to be driven for.
+        /// </summary>
         public static float ShareOf(float pace, RaceDifficulty difficulty) =>
-            Mathf.Clamp(0.84f + (pace - 0.66f) * 0.577f
+            Mathf.Clamp(0.79f + (pace - 0.66f) * 0.77f
                         + (difficulty == RaceDifficulty.Easy ? -0.055f : difficulty == RaceDifficulty.Hard ? 0.035f : 0f),
-                0.74f, 1.01f);
+                0.70f, 1.01f);
     }
 }
