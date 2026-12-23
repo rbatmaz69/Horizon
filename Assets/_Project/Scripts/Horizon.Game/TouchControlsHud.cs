@@ -43,6 +43,15 @@ namespace Horizon.Game
         [SerializeField] private GameObject viewButtons;
 
         private bool paused;
+        private bool arranging;
+
+        /// <summary>Shows the controls behind the page they are moved on, although the game is paused.</summary>
+        public void SetArranging(bool value)
+        {
+            arranging = value;
+            Refresh();
+        }
+
 
         private void Awake()
         {
@@ -84,22 +93,27 @@ namespace Horizon.Game
                 return;
             }
 
-            bool driving = !paused;
+            bool driving = !paused || arranging;
 
-            Show(wheel, driving && router.Steering == SteeringMethod.Wheel);
+            // On a desktop there is nothing to move, so the page shows what a phone would have.
+            bool sample = arranging && router.Steering != SteeringMethod.Wheel
+                          && router.Steering != SteeringMethod.Arrows;
+            bool samplePedals = arranging && router.Pedals == PedalMethod.KeyboardGamepad;
+
+            Show(wheel, driving && (sample || router.Steering == SteeringMethod.Wheel));
             Show(arrows, driving && router.Steering == SteeringMethod.Arrows);
 
-            Show(pedals, driving && router.Pedals == PedalMethod.Pedals);
+            Show(pedals, driving && (samplePedals || router.Pedals == PedalMethod.Pedals));
             Show(slider, driving && router.Pedals == PedalMethod.Slider);
             Show(autoPedals, driving && router.Pedals == PedalMethod.Auto);
 
             // No handbrake on the keyboard layout: there is a space bar, and a button hanging in the
             // corner of a desktop screen with nothing to press it is just clutter.
-            Show(handbrake, driving && router.Pedals != PedalMethod.KeyboardGamepad);
+            Show(handbrake, driving && (samplePedals || router.Pedals != PedalMethod.KeyboardGamepad));
 
             // No scheme test: the dial says nothing about how you steer. It still goes away with the
             // rest of the HUD while paused, which is also what keeps it off the start screen.
-            Show(instruments, driving);
+            Show(instruments, !paused);
             Show(viewButtons, driving);
         }
 
