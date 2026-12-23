@@ -60,7 +60,7 @@ namespace Horizon.EditorTools
 
                     if (lights != null)
                     {
-                        lights.Refresh();
+                        TownLights.RefreshAll();
                     }
 
                     if (!night)
@@ -129,7 +129,7 @@ namespace Horizon.EditorTools
 
                 if (lights != null)
                 {
-                    lights.Refresh();
+                    TownLights.RefreshAll();
                 }
 
                 if (openedHere)

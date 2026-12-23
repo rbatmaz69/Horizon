@@ -31,16 +31,22 @@ Where the work stands. The branch is `release/1.0`; `main` is untouched until th
 - 0.9.1, the start: heaviest tile 25,224 triangles, 12.76 M of vegetation, 448 / 568 / 634 material slots on Low /
   Balanced / High, tree line 160 m, APK 251.9 MB.
 - Nitro on all thirteen cars: no wheel lifts, nothing tips.
-- `Measure Rivals`, 32 courses, 191 drives: all arrive, 178 without being put back once.
 - `Drive the Career Flow`: first car, seven kinds of race, a part, a second car, a boss and a race left half way, all through the pages.
 - Career simulator: 12.7 to 14.7 hours to the final, no dead end.
-- `Measure Rivals` has to be driven again over the new roads, and the two rings and the mountain wait at 91 % clean against a target of 95.
 - With both rings closed, the city ring, the yard and the airfield: heaviest tile 25,224 as before, 14.93 M of vegetation, 484 / 645 / 727 slots,
   tree line 160 m, 419 signs and none on a carriageway.
 - Looks: 285 parts, 24 vinyls, 13.7 MB as an asset before compression.
-- Rivals over every course, 235 drives: all arrive, 230 without being put back once (97.9 %). `Measure Rivals`.
+- Rivals over every course, 235 drives: all arrive, 226 without being put back once (96.2 %). `Measure Rivals`.
 - Career, simulated: weak 14.9 h, ordinary 13.2 h, strong 12.3 h to level 50. No race driven twice for money.
 - `Validate Career`: 90 events, 40 challenges, no faults.
 - Race tunes: -20 to -22 dB, 3 to 4 dB over the country's tunes. No gaps in the music over eleven races.
 - `Validate Shared Races`: 200 pairs of races between eight devices with a fifth to two fifths of all packets lost: every device has the same
   result, green is agreed on to 16 ms. `Drive a Shared Race`: a full room as host and as guest through the pages, 0 wrong.
+- A race on the frame: 2 to 7 ms of the game's own work and 0 to 33 bytes of garbage, in the editor and with a full field.
+- `Measure Handling`, all eighteen cars: index, 0-100, top speed and skid pad as worked out, nothing tips.
+
+## Left out, or not known
+
+- No police. It would be a game of its own.
+- Races in a room pay nothing, because they could be given away between friends.
+- Nobody has driven this on a real phone. Frame rate, heat, touch, vibration and two phones in one network are open.

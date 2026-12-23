@@ -490,7 +490,7 @@ namespace Horizon.EditorTools
                 // call.
                 if (lights != null)
                 {
-                    lights.Refresh();
+                    TownLights.RefreshAll();
                     Debug.Log($"[Horizon] Night: windows lit {lights.IsGroupLit(LitGroup.Windows)}, "
                               + $"lamps lit {lights.IsGroupLit(LitGroup.Lamps)}, sun intensity "
                               + $"{(RenderSettings.sun != null ? RenderSettings.sun.intensity : 0f):0.00}. "
@@ -564,7 +564,7 @@ namespace Horizon.EditorTools
 
                 if (lights != null)
                 {
-                    lights.Refresh();
+                    TownLights.RefreshAll();
                 }
 
                 if (openedHere)
@@ -980,7 +980,7 @@ namespace Horizon.EditorTools
 
                     if (lights != null)
                     {
-                        lights.Refresh();
+                        TownLights.RefreshAll();
                     }
 
                     CaptureStrait(camera, kalkgrat, meerenge, directory, suffix);
@@ -999,7 +999,7 @@ namespace Horizon.EditorTools
 
                 if (lights != null)
                 {
-                    lights.Refresh();
+                    TownLights.RefreshAll();
                 }
 
                 if (openedHere)
@@ -1077,7 +1077,7 @@ namespace Horizon.EditorTools
 
                     if (lights != null)
                     {
-                        lights.Refresh();
+                        TownLights.RefreshAll();
                     }
 
                     CaptureAnadolu(camera, yalikoy, directory, suffix);
@@ -1096,7 +1096,7 @@ namespace Horizon.EditorTools
 
                 if (lights != null)
                 {
-                    lights.Refresh();
+                    TownLights.RefreshAll();
                 }
 
                 if (openedHere)
@@ -1266,7 +1266,7 @@ namespace Horizon.EditorTools
 
                     if (lights != null)
                     {
-                        lights.Refresh();
+                        TownLights.RefreshAll();
                     }
 
                     CaptureStadtfeld(camera, stadtfeld, ebental, directory, suffix);
@@ -1285,7 +1285,7 @@ namespace Horizon.EditorTools
 
                 if (lights != null)
                 {
-                    lights.Refresh();
+                    TownLights.RefreshAll();
                 }
 
                 if (openedHere)
@@ -1469,7 +1469,7 @@ namespace Horizon.EditorTools
 
                     if (lights != null)
                     {
-                        lights.Refresh();
+                        TownLights.RefreshAll();
                     }
 
                     CaptureWeissjoch(camera, weissjoch, motorway, directory, suffix);
@@ -1488,7 +1488,7 @@ namespace Horizon.EditorTools
 
                 if (lights != null)
                 {
-                    lights.Refresh();
+                    TownLights.RefreshAll();
                 }
 
                 if (openedHere)
@@ -1883,7 +1883,7 @@ namespace Horizon.EditorTools
 
                     if (lights != null)
                     {
-                        lights.Refresh();
+                        TownLights.RefreshAll();
                     }
 
                     CaptureWeissjochring(camera, ring, access, directory, suffix);
@@ -1902,7 +1902,7 @@ namespace Horizon.EditorTools
 
                 if (lights != null)
                 {
-                    lights.Refresh();
+                    TownLights.RefreshAll();
                 }
 
                 if (openedHere)
@@ -2060,7 +2060,7 @@ namespace Horizon.EditorTools
 
                     if (lights != null)
                     {
-                        lights.Refresh();
+                        TownLights.RefreshAll();
                     }
 
                     CaptureBahceRing(camera, ring, access, directory, suffix);
@@ -2079,7 +2079,7 @@ namespace Horizon.EditorTools
 
                 if (lights != null)
                 {
-                    lights.Refresh();
+                    TownLights.RefreshAll();
                 }
 
                 if (openedHere)
@@ -2314,7 +2314,7 @@ namespace Horizon.EditorTools
 
                     if (lights != null)
                     {
-                        lights.Refresh();
+                        TownLights.RefreshAll();
                     }
 
                     // --- The three forks. A branch arrives, the road it joins carries on both ways.
@@ -2380,7 +2380,7 @@ namespace Horizon.EditorTools
 
                 if (lights != null)
                 {
-                    lights.Refresh();
+                    TownLights.RefreshAll();
                 }
 
                 if (openedHere)
@@ -2627,7 +2627,7 @@ namespace Horizon.EditorTools
 
                     // In the same frame as the capture and with no Update between, which is what Refresh
                     // is for — see the note in RenderNight.
-                    lights?.Refresh();
+                    TownLights.RefreshAll();
 
                     for (int i = 0; i < stations.Count; i++)
                     {
@@ -2724,7 +2724,7 @@ namespace Horizon.EditorTools
                     clock.TimeOfDayHours = hoursWere;
                     clock.Running = runningWas;
                     clock.Apply();
-                    lights?.Refresh();
+                    TownLights.RefreshAll();
                 }
 
                 Object.DestroyImmediate(cameraObject);
@@ -3129,7 +3129,7 @@ namespace Horizon.EditorTools
 
                     if (lights != null)
                     {
-                        lights.Refresh();
+                        TownLights.RefreshAll();
                     }
 
                     CaptureSigns(camera, pass, passCourse, weissjoch, yalikoy, directory, suffix);
@@ -3148,7 +3148,7 @@ namespace Horizon.EditorTools
 
                 if (lights != null)
                 {
-                    lights.Refresh();
+                    TownLights.RefreshAll();
                 }
 
                 if (openedHere)
