@@ -92,6 +92,7 @@ namespace Horizon.Vehicle
         [SerializeField] private VehicleController controller;
         [SerializeField] private VehicleLights lights;
         [SerializeField] private BoxCollider hull;
+        [SerializeField] private ContactShade shade;
 
         /// <summary>
         /// Told to re-synthesise its drone after the config changes, because a diesel and a
@@ -162,6 +163,12 @@ namespace Horizon.Vehicle
         /// <summary>...and the one behind its windscreen.</summary>
         public Vector3 ActiveDriverView =>
             ActiveBody >= 0 && ActiveBody < BodyCount ? bodies[ActiveBody].DriverView : default;
+
+        /// <summary>From a wheel's middle to the road.</summary>
+        public float ActiveWheelRadius =>
+            ActiveBody >= 0 && ActiveBody < BodyCount && bodies[ActiveBody].Config != null
+                ? bodies[ActiveBody].Config.WheelRadius
+                : 0.42f;
 
         public string NameOf(int bodyIndex)
         {
@@ -276,6 +283,11 @@ namespace Horizon.Vehicle
                             body.Config.WheelAnchorLocal(i) - new Vector3(0f, drop, 0f);
                     }
                 }
+            }
+
+            if (shade != null)
+            {
+                shade.Place();
             }
 
             if (lights != null)

@@ -348,6 +348,8 @@ def wheels(part, r, half_width, rim, axles):
                 for q, m in (([inner[i], inner[j], tread[j], tread[i]], TYRE), ([tread[i], tread[j], edge[j], edge[i]], TYRE),
                              ([edge[i], edge[j], hub], RIM if i % 2 else TYRE)):
                     part.quad(q if sg > 0 else q[::-1], m)
+            # The side towards the car. Under a tall one the far wheels are seen from there, and were half a tyre.
+            part.quad(inner[::-1] if sg > 0 else inner, TYRE)
 
 
 def car(name, specs):

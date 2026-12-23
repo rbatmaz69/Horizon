@@ -44,6 +44,14 @@ def finished(self, name, slots, sharp=32):
         back = [f for f in self.bm.faces if f.calc_center_median().x < 0 and (f.material_index == 1 or max(
             v.co.yz.length for v in f.verts) < 0.8 * max(v.co.yz.length for v in self.bm.verts))]
         bmesh.ops.delete(self.bm, geom=back, context='FACES')
+        # One dark disc behind it. Under a tall car the far wheels are seen from inside, and were half a tyre.
+        rim = [e for e in self.bm.edges if e.is_boundary and max(v.co.x for v in e.verts) < 0]
+        tyre = next(f.material_index for f in self.bm.faces
+                    if max(v.co.yz.length for v in f.verts) > 0.99 * max(v.co.yz.length for v in self.bm.verts))
+        for f in bmesh.ops.edgeloop_fill(self.bm, edges=rim, mat_nr=tyre)['faces']:
+            f.normal_update()
+            if f.normal.x > 0:
+                f.normal_flip()
     return to_object(self, name, slots, sharp)
 
 
