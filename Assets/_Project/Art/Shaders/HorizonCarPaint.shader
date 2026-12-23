@@ -14,6 +14,15 @@ Shader "Horizon/CarPaint"
         _Smoothness("Smoothness", Range(0,1)) = 0.3
         _Metallic("Metallic", Range(0,1)) = 0
         _Coat("Clear Coat", Range(0,1)) = 0.8
+        // What the paint turns into where it is seen from the side. Alpha is how much of it.
+        _Pearl("Pearl (alpha: how much)", Color) = (1,1,1,0)
+        [NoScaleOffset] _Vinyl("Vinyl", 2D) = "black" {}
+        _Vinyl1("Vinyl first colour", Color) = (1,1,1,1)
+        _Vinyl2("Vinyl second colour", Color) = (0,0,0,1)
+        _Vinyl3("Vinyl third colour", Color) = (1,0,0,1)
+        // The tail and one over the length, the sill and one over the height.
+        _VinylFrame("Vinyl frame", Vector) = (-2,0.25,-0.3,0.7)
+        _VinylOn("Vinyl: one over the width, or none", Float) = 0
         [Enum(UnityEngine.Rendering.BlendMode)] _SrcBlend("Source Blend", Float) = 1
         [Enum(UnityEngine.Rendering.BlendMode)] _DstBlend("Destination Blend", Float) = 0
         [Toggle] _ZWrite("Depth Write", Float) = 1
@@ -49,6 +58,35 @@ Shader "Horizon/CarPaint"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "HorizonCarLit.hlsl"
 
+            TEXTURE2D(_Vinyl);
+            SAMPLER(sampler_Vinyl);
+
+            // A vinyl is a picture of the car from the side, over a picture of it from above. It is laid on by where
+            // on the car a point is, so a bumper bolted on later carries it as well. Red, green and blue are its
+            // three colours, and alpha is a number: that one has to be read, so it is turned round on the left.
+            half3 HorizonVinyl(half3 paint, float3 at, half3 normal)
+            {
+                float2 side = float2(at.z - _VinylFrame.x, at.y - _VinylFrame.z) * _VinylFrame.yw;
+                float2 plan = float2(side.x, at.x * _VinylOn + 0.5);
+                half3 n = abs(normal);
+                bool above = n.x < max(n.y, n.z) * 0.95h;
+                float2 uv = above ? plan : side;
+                float2 dx = above ? ddx(plan) : ddx(side);
+                float2 dy = above ? ddy(plan) : ddy(side);
+                float2 half2y = float2(1.0, 0.5);
+                float2 shift = float2(0.0, above ? 0.0 : 0.5);
+                float2 low = float2(0.004, above ? 0.004 : 0.504);
+                float2 high = float2(0.996, above ? 0.496 : 0.996);
+                float2 turned = float2(!above && at.x < 0.0 ? 1.0 - uv.x : uv.x, uv.y);
+                half3 mask = SAMPLE_TEXTURE2D_GRAD(_Vinyl, sampler_Vinyl, clamp(uv * half2y + shift, low, high), dx * half2y, dy * half2y).rgb;
+                half number = SAMPLE_TEXTURE2D_GRAD(_Vinyl, sampler_Vinyl, clamp(turned * half2y + shift, low, high), dx * half2y, dy * half2y).a;
+                mask = smoothstep(0.36h, 0.64h, mask);
+                paint = lerp(paint, _Vinyl1.rgb, mask.r);
+                paint = lerp(paint, _Vinyl2.rgb, mask.g);
+                paint = lerp(paint, _Vinyl3.rgb, mask.b);
+                return lerp(paint, _Vinyl2.rgb, smoothstep(0.36h, 0.64h, number));
+            }
+
             struct Attributes
             {
                 float4 positionOS : POSITION;
@@ -65,6 +103,8 @@ Shader "Horizon/CarPaint"
                 half3  ambient    : TEXCOORD2;
                 float  fogFactor  : TEXCOORD3;
                 float  roof       : TEXCOORD4;
+                float3 positionOS : TEXCOORD5;
+                half3  normalOS   : TEXCOORD6;
                 UNITY_VERTEX_OUTPUT_STEREO
             };
 
@@ -79,6 +119,8 @@ Shader "Horizon/CarPaint"
                 output.positionCS = TransformWorldToHClip(output.positionWS);
                 output.ambient = SampleSH(output.normalWS);
                 output.roof = input.roof.x;
+                output.positionOS = input.positionOS.xyz;
+                output.normalOS = input.normalOS;
                 output.fogFactor = ComputeFogFactor(output.positionCS.z);
                 return output;
             }
@@ -87,8 +129,17 @@ Shader "Horizon/CarPaint"
             {
                 // Half is the edge, wherever in a triangle that falls, and it is one pixel wide.
                 half roof = _RoofColor.a * saturate((input.roof - 0.5) / max(fwidth(input.roof), 1e-4) + 0.5);
-                HorizonCarSurface surface = { lerp(_BaseColor.rgb, _RoofColor.rgb, roof), _Smoothness, _Metallic, _Coat };
-                half4 lit = HorizonCarLit(surface, input.positionWS, SafeNormalize(input.normalWS), input.ambient);
+                half3 normal = SafeNormalize(input.normalWS);
+                half3 paint = lerp(_BaseColor.rgb, _RoofColor.rgb, roof);
+                half away = 1.0h - saturate(dot(normal, GetWorldSpaceNormalizeViewDir(input.positionWS)));
+                paint = lerp(paint, _Pearl.rgb, _Pearl.a * saturate(away * away * 1.6h + away * 0.25h));
+                if (_VinylOn > 0.0)
+                {
+                    paint = HorizonVinyl(paint, input.positionOS, input.normalOS);
+                }
+
+                HorizonCarSurface surface = { paint, _Smoothness, _Metallic, _Coat };
+                half4 lit = HorizonCarLit(surface, input.positionWS, normal, input.ambient);
 
                 // What glass reflects it does not let through, so a glancing windscreen closes up.
                 half alpha = saturate(_BaseColor.a + lit.a);

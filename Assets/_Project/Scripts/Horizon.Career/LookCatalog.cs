@@ -36,6 +36,26 @@ namespace Horizon.Career
             "Exhaust", "Finish", "Vinyl", "Underglow", "Window tint", "Headlight colour", "Nitro flame",
         };
 
+        private static readonly string[] Pieces = { "Stock", "Street", "Sport", "Race", "Track" };
+
+        private static readonly string[][] Others =
+        {
+            new[] { "Gloss", "Metallic", "Matt", "Pearl", "Chrome" },
+            new[]
+            {
+                "None", "Twin stripes", "Broad stripe", "Sill stripe", "Wedge", "Flames", "Tribal", "Splinters", "Start number",
+                "Chequers", "Lightning", "Wave", "Two-tone", "Rally bars", "Halftone", "Camouflage", "Circuit board", "Claws", "Arrows",
+                "Wings", "Rising sun", "Honeycomb", "Splashes", "Stars", "Champion",
+            },
+            new[] { "None", "Pink", "Cyan", "Blue", "Green", "Red", "Orange", "Violet", "White" },
+            new[] { "Clear", "Smoked", "Dark", "Black" },
+            new[] { "Stock", "Xenon", "Ice", "Amber", "Violet" },
+            new[] { "Blue", "Orange", "Green", "Pink", "Violet" },
+        };
+
+        public static string NameOf(LookKind kind, int index) =>
+            (int)kind < BodyKinds ? Pieces[index] : Others[(int)kind - BodyKinds][index];
+
         private static readonly int[][] Levels =
         {
             new[] { 0, 3, 12, 22 },

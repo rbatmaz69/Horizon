@@ -94,6 +94,9 @@ namespace Horizon.Vehicle
         [SerializeField] private BoxCollider hull;
         [SerializeField] private ContactShade shade;
 
+        [Tooltip("Parts, vinyls and neon. Empty on a car that is only ever what the works made.")]
+        [SerializeField] private CarDresser dresser;
+
         /// <summary>
         /// Told to re-synthesise its drone after the config changes, because a diesel and a
         /// turbocharged six are different notes rather than one note at two pitches. Optional: a body
@@ -327,6 +330,11 @@ namespace Horizon.Vehicle
             }
 
             materials[CarBodySubmesh] = paints[paintIndex];
+            if (dresser != null)
+            {
+                Body body = bodies[ActiveBody];
+                dresser.Dress(ActiveBody, ActiveConfig, body.Root, body.Renderer, materials);
+            }
 
             MeshRenderer renderer = bodies[ActiveBody].Renderer;
             if (renderer != null)
@@ -363,6 +371,23 @@ namespace Horizon.Vehicle
 
         public Mesh WheelMeshOf(int bodyIndex) =>
             bodyIndex >= 0 && bodyIndex < BodyCount ? bodies[bodyIndex].WheelMesh : null;
+
+        public CarDresser Dresser => dresser;
+
+        /// <summary>Dresses the car as it stands.</summary>
+        public void Wear(CarLook look)
+        {
+            if (dresser == null)
+            {
+                return;
+            }
+
+            dresser.Take(look);
+            if (ActiveBody >= 0)
+            {
+                SetPaint(ActivePaint);
+            }
+        }
 
         public void SetRim(int rim)
         {

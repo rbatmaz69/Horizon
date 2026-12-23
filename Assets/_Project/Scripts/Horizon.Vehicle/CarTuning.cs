@@ -15,16 +15,16 @@ namespace Horizon.Vehicle
         public const int Parts = 9;
         public const int Sliders = 6;
 
-        private static readonly float[] EngineTorque = { 0f, 0.07f, 0.15f, 0.25f, 0.30f };
-        private static readonly float[] TurboTorque = { 0f, 0.06f, 0.14f, 0.24f, 0.30f };
-        private static readonly float[] EcuTorque = { 0f, 0.03f, 0.06f, 0.10f, 0.13f };
-        private static readonly float[] EcuRevs = { 0f, 0.02f, 0.04f, 0.07f, 0.08f };
+        private static readonly float[] EngineTorque = { 0f, 0.05f, 0.10f, 0.155f, 0.195f };
+        private static readonly float[] TurboTorque = { 0f, 0.045f, 0.10f, 0.165f, 0.205f };
+        private static readonly float[] EcuTorque = { 0f, 0.02f, 0.04f, 0.07f, 0.09f };
+        private static readonly float[] EcuRevs = { 0f, 0.015f, 0.03f, 0.05f, 0.06f };
         private static readonly float[] ShiftShare = { 1f, 0.75f, 0.50f, 0.30f, 0.25f };
-        private static readonly float[] TyreGrip = { 0f, 0.035f, 0.075f, 0.12f, 0.145f };
+        private static readonly float[] TyreGrip = { 0f, 0.020f, 0.042f, 0.063f, 0.080f };
         private static readonly float[] BrakeForce = { 0f, 0.08f, 0.16f, 0.25f, 0.30f };
         private static readonly float[] Stiffness = { 0f, 0.08f, 0.16f, 0.26f, 0.28f };
-        private static readonly float[] ChassisGrip = { 0f, 0.008f, 0.018f, 0.030f, 0.038f };
-        private static readonly float[] Lightness = { 0f, 0.035f, 0.075f, 0.12f, 0.14f };
+        private static readonly float[] ChassisGrip = { 0f, 0.006f, 0.012f, 0.020f, 0.026f };
+        private static readonly float[] Lightness = { 0f, 0.025f, 0.05f, 0.08f, 0.095f };
         private static readonly float[] NitroSize = { 1f, 1.2f, 1.45f, 1.75f, 2f };
         private static readonly float[] NitroStrength = { 1f, 1.12f, 1.28f, 1.45f, 1.55f };
 
@@ -62,6 +62,9 @@ namespace Horizon.Vehicle
                 Stiffen(car, 1f + 0.18f * Setting(settings, 1));
                 float height = 0.035f * Setting(settings, 2);
                 car.SuspensionRestLength += height;
+
+                // A car set higher keeps its weight where it was, or it would go over in the first hairpin.
+                car.CenterOfMass.y -= Mathf.Max(0f, height);
                 car.RearGripBias = Mathf.Clamp(car.RearGripBias - 0.035f * Setting(settings, 3), 0.95f, 1.2f);
                 float wing = Setting(settings, 4);
                 car.Downforce *= 1f + 0.45f * wing;

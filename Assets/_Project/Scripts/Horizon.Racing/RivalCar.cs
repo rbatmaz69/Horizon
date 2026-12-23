@@ -72,13 +72,14 @@ namespace Horizon.Racing
         /// <summary>Brings the car to its place on the grid. <paramref name="config"/> is the car as it races.</summary>
         public void Enter(
             RaceRoute newRoute, int bodyIndex, int paint, int rim, VehicleConfig config, RivalStyle newStyle, int racer,
-            float at, float across, float wetGrip)
+            float at, float across, float wetGrip, CarLook look = null)
         {
             gameObject.SetActive(true);
             route = newRoute;
             style = newStyle;
             driver = new RivalDriver(style, racer);
             vehicle.IsRival = true;
+            bodies.Dresser?.Take(look);
             bodies.Select(bodyIndex, paint);
             bodies.SetRim(rim);
             VehicleConfig used = config != null ? config : bodies.ConfigOf(bodyIndex);

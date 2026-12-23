@@ -102,6 +102,23 @@ namespace Horizon.Vehicle
         /// <summary>True while the headlights are lit.</summary>
         public bool HeadlightsOn { get; private set; }
 
+        /// <summary>What the headlamps are filled with: the lens and the light it throws.</summary>
+        public Color LampColour
+        {
+            get => headlightColor;
+            set
+            {
+                headlightColor = value;
+                foreach (Light beam in headlights)
+                {
+                    if (beam != null)
+                    {
+                        beam.color = value;
+                    }
+                }
+            }
+        }
+
         private void Awake()
         {
             headlightBlock = new MaterialPropertyBlock();
