@@ -548,8 +548,7 @@ namespace Horizon.EditorTools
 
             foreach ((string name, (IRoadPath path, float half)) in roads.Roads)
             {
-                if (name != "apron" && name != "freightyard"
-                    && path.GetPositionAtDistance(NearestDistanceOn(path, at)).FlatDistance(at) < half + MeetHalfWide + 4f)
+                if (path.GetPositionAtDistance(NearestDistanceOn(path, at)).FlatDistance(at) < half + MeetHalfWide + 4f)
                 {
                     return true;
                 }

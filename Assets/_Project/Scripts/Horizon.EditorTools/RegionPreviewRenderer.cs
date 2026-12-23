@@ -119,7 +119,7 @@ namespace Horizon.EditorTools
             foreach (Transform eye in Object.FindObjectsByType<Transform>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
             {
                 string name = eye.name == PrototypeSetup.PropEyeName ? eye.parent.name : string.Empty;
-                if (name.StartsWith("Direction") || name.StartsWith("Jump"))
+                if (name.StartsWith("Direction") || name.StartsWith("Jump") || name.StartsWith("SlipRoad"))
                 {
                     Shoot(camera, clock, eye, 14f, 0f, $"{folder}/DirectionPreview_{name}.png");
                 }

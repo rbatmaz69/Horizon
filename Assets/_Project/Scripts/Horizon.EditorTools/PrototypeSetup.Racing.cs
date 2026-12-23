@@ -651,8 +651,60 @@ namespace Horizon.EditorTools
             RaceWorld world = holder.AddComponent<RaceWorld>();
             world.SetParts(BuildRaceRoutes(roads), BuildRivalCars(holder.transform, materials),
                 BuildDressing(holder.transform, materials));
+            BuildSlipRoads(holder.transform, world.Routes, materials);
             BuildOpenWorld(holder.transform, roads, materials);
+            BuildWetSurfaces(parent, materials, parent.GetComponentInChildren<Horizon.Game.WetSurfaces>(true));
             EditorUtility.SetDirty(world);
+            ValidateCoursesClear(world.Routes);
+        }
+
+        /// <summary>
+        /// Runs a box as big as a car along the line of every course. Everything that is built after a course has
+        /// to keep off it, and the courses over open yards look like empty ground to whatever is looking for some.
+        /// </summary>
+        private static void ValidateCoursesClear(RaceRouteSet routes)
+        {
+            Physics.SyncTransforms();
+            var hits = new Collider[24];
+            var found = new SortedDictionary<string, string>();
+            for (int r = 0; r < routes.Count; r++)
+            {
+                RaceRoute route = routes[r];
+                // A drift uses all of the yard it is given and not only its line.
+                bool yard = route.Id == "airfield_drift" || route.Id == "freight_yard";
+                for (int side = yard ? -1 : 0; side <= (yard ? 1 : 0); side++)
+                for (float d = 0f; d < route.Length; d += 2.5f)
+                {
+                    float across = side == 0 ? route.LineAt(d) : side * (route.HalfAt(d) - 1.5f);
+                    Vector3 at = route.PointAt(d, across) + Vector3.up * 1.35f;
+                    int count = Physics.OverlapBoxNonAlloc(at, new Vector3(1.4f, 0.55f, 1.3f), hits,
+                        Quaternion.LookRotation(route.ForwardAt(d), Vector3.up), ~0, QueryTriggerInteraction.Ignore);
+                    for (int i = 0; i < count; i++)
+                    {
+                        if (hits[i].attachedRigidbody != null)
+                        {
+                            continue;
+                        }
+
+                        Transform thing = hits[i].transform;
+                        string key = $"{route.Id}: {thing.name} of {(thing.parent != null ? thing.parent.name : "nothing")}";
+                        if (!found.ContainsKey(key))
+                        {
+                            Vector3 off = at - AirfieldCourse.RunwayStart;
+                            string field = route.Id == "airfield_drift"
+                                ? $", {Vector3.Dot(off, AirfieldCourse.Forward):0} along and {Vector3.Dot(off, AirfieldCourse.Right):0} across the runway" : "";
+                            found.Add(key, $"{d:0} m along at {at:0}{field}, {hits[i].bounds.center:0} {hits[i].bounds.size:0}");
+                        }
+                    }
+                }
+            }
+
+            foreach (KeyValuePair<string, string> thing in found)
+            {
+                Debug.LogError($"[Horizon] In the way of {thing.Key}, {thing.Value}.");
+            }
+
+            Debug.Log($"[Horizon] Courses clear: {routes.Count} looked along, {found.Count} things in the way.");
         }
     }
 }

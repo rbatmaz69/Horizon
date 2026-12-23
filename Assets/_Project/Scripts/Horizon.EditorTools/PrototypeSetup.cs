@@ -8364,7 +8364,8 @@ namespace Horizon.EditorTools
         /// which is the same call the Weissjochring's missing snow got. Until then a shower darkens the
         /// carriageways and leaves the towns dry.</para>
         /// </summary>
-        private static WetSurfaces BuildWetSurfaces(Transform worldRoot, PrototypeMaterials materials)
+        private static WetSurfaces BuildWetSurfaces(Transform worldRoot, PrototypeMaterials materials,
+            WetSurfaces surfaces = null)
         {
             Material[] dry = materials.WetRoadMaterials;
             Material[] wet = materials.RoadWet;
@@ -8411,10 +8412,13 @@ namespace Horizon.EditorTools
                 });
             }
 
-            var holder = new GameObject("WetSurfaces");
-            holder.transform.SetParent(worldRoot, false);
+            if (surfaces == null)
+            {
+                var holder = new GameObject("WetSurfaces");
+                holder.transform.SetParent(worldRoot, false);
+                surfaces = holder.AddComponent<WetSurfaces>();
+            }
 
-            WetSurfaces surfaces = holder.AddComponent<WetSurfaces>();
             surfaces.SetGroups(groups.ToArray());
             EditorUtility.SetDirty(surfaces);
 

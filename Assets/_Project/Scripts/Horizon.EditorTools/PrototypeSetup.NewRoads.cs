@@ -233,7 +233,7 @@ namespace Horizon.EditorTools
             float level = AirfieldCourse.RunwayStart.y + RoadShape.Runway.SurfaceLift;
             Line(DriftCourse.ApronPath, DriftCourse.Build(
                 AirfieldCourse.At((AirfieldCourse.ApronFrom + AirfieldCourse.ApronTo) * 0.5f,
-                    RoadShape.Runway.HalfWidth + AirfieldCourse.ApronDepth * 0.5f),
+                    RoadShape.Runway.HalfWidth + AirfieldCourse.ApronDepth * 0.5f - 14f),
                 AirfieldCourse.Heading, 1.2f, _ => level));
 
             void Line(string name, Vector3[] points)
@@ -374,10 +374,33 @@ namespace Horizon.EditorTools
                 YardMeshes.AddPlane(buildings, Facing(960f + i * 17f, far - 14f, 24f, 1u), marks[i % 3]);
             }
 
+            Vector3[] line = DriftCourse.Build(On((AirfieldCourse.ApronFrom + AirfieldCourse.ApronTo) * 0.5f,
+                edge + AirfieldCourse.ApronDepth * 0.5f - 14f), AirfieldCourse.Heading, 1.2f, _ => level);
             for (int i = 0; i < 5; i++)
             {
                 float along = Mathf.Lerp(AirfieldCourse.ApronFrom + 25f, AirfieldCourse.ApronTo - 25f, i / 4f);
-                YardMeshes.AddFloodlight(buildings, Facing(along, far - 38f, 0f, 1u), 16f, 38f, 0.03f, NeonMeshes.Ice);
+
+                // The mast stands clear of the line a drift is judged along, which swings right across here.
+                float across = far - 26f, most = 0f;
+                float about = along;
+                for (float a = about - 24f; a <= about + 24f; a += 4f)
+                {
+                    for (float c = edge + 14f; c < far - 25f; c += 3f)
+                    {
+                        float off = 999f;
+                        foreach (Vector3 on in line)
+                        {
+                            off = Mathf.Min(off, on.FlatDistance(On(a, c)));
+                        }
+
+                        if (Mathf.Min(off, 24f) > most)
+                        {
+                            (most, across, along) = (Mathf.Min(off, 24f), c, a);
+                        }
+                    }
+                }
+
+                YardMeshes.AddFloodlight(buildings, Facing(along, across, 0f, 1u), 16f, 38f, 0.03f, NeonMeshes.Ice);
             }
 
             GameObject stand = FinishSketch(parent, "AirfieldBuildings", buildings, materials, lit);

@@ -318,7 +318,7 @@ namespace Horizon.EditorTools
             {
                 (Field(AirfieldCourse.ApronFrom + 30f, near + 7f), field, 13f, 1.7f),
                 (Field(AirfieldCourse.ApronTo - 30f, far - 52f), field * Quaternion.Euler(0f, 180f, 0f), 16f, 2.5f),
-                (Field((AirfieldCourse.ApronFrom + AirfieldCourse.ApronTo) * 0.5f - 90f, far - 52f), field, 16f, 2.5f),
+                (Field((AirfieldCourse.ApronFrom + AirfieldCourse.ApronTo) * 0.5f - 90f, far - 35f), field, 16f, 2.5f),
                 (Field(AirfieldCourse.ApronTo - 12f, near + 30f), field, 11f, 1.3f),
                 Free(town), Free(town * Quaternion.Euler(0f, 180f, 0f)),
             };
@@ -333,18 +333,27 @@ namespace Horizon.EditorTools
                     line = path.name == DriftCourse.YardPath ? path : line;
                 }
 
-                for (float across = 618f; across < 766f; across += 6f)
+                for (int k = 0; k < 4; k++)
                 {
-                    for (float along = 600f; along < 1000f; along += 12f)
+                    Quaternion way = turn * Quaternion.Euler(0f, k * 45f, 0f);
+                    for (float across = 610f; across < 772f; across += 4f)
                     {
-                        Vector3 at = Yard(along, across);
-                        Vector3 middle = at + turn * new Vector3(0f, 3.4f, 8f);
-                        bool taken = found.Exists(f => f.FlatDistance(at) < 60f);
-                        float off = line == null ? 99f : line.GetPositionAtDistance(NearestDistanceOn(line, at)).FlatDistance(at);
-                        if (!taken && off > 16f && !Physics.CheckBox(middle, new Vector3(5f, 2.4f, 52f), turn))
+                        for (float along = 590f; along < 1010f; along += 6f)
                         {
-                            found.Add(at);
-                            return (at, turn, 13f, 1.7f);
+                            Vector3 at = Yard(along, across);
+                            bool room = !found.Exists(f => f.FlatDistance(at) < 60f);
+                            for (float d = -36f; d <= 56f && room && line != null; d += 7f)
+                            {
+                                Vector3 on = at + way * Vector3.forward * d;
+                                room = line.GetPositionAtDistance(NearestDistanceOn(line, on)).FlatDistance(on)
+                                       > DriftCourse.HalfWidth + (d > -1f && d < 16f ? 4.5f : 1f);
+                            }
+
+                            if (room && !Physics.CheckBox(at + way * new Vector3(0f, 3.4f, 10f), new Vector3(4.4f, 2.4f, 46f), way))
+                            {
+                                found.Add(at);
+                                return (at, way, 13f, 1.7f);
+                            }
                         }
                     }
                 }
