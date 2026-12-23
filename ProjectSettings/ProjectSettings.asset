@@ -422,8 +422,81 @@ PlayerSettings:
   - m_BuildTarget: Android
     m_Icons:
     - m_Textures:
+      - {fileID: 2800000, guid: 93bc390079a7b49e3959887445ebdee8, type: 3}
+      m_Width: 192
+      m_Height: 192
+      m_Kind: 1
+      m_SubKind: 
+    - m_Textures:
+      - {fileID: 2800000, guid: 93bc390079a7b49e3959887445ebdee8, type: 3}
+      m_Width: 144
+      m_Height: 144
+      m_Kind: 1
+      m_SubKind: 
+    - m_Textures:
+      - {fileID: 2800000, guid: 93bc390079a7b49e3959887445ebdee8, type: 3}
+      m_Width: 96
+      m_Height: 96
+      m_Kind: 1
+      m_SubKind: 
+    - m_Textures:
+      - {fileID: 2800000, guid: 93bc390079a7b49e3959887445ebdee8, type: 3}
+      m_Width: 72
+      m_Height: 72
+      m_Kind: 1
+      m_SubKind: 
+    - m_Textures:
+      - {fileID: 2800000, guid: 93bc390079a7b49e3959887445ebdee8, type: 3}
+      m_Width: 48
+      m_Height: 48
+      m_Kind: 1
+      m_SubKind: 
+    - m_Textures:
+      - {fileID: 2800000, guid: 93bc390079a7b49e3959887445ebdee8, type: 3}
+      m_Width: 36
+      m_Height: 36
+      m_Kind: 1
+      m_SubKind: 
+    - m_Textures:
+      - {fileID: 2800000, guid: 93bc390079a7b49e3959887445ebdee8, type: 3}
+      m_Width: 192
+      m_Height: 192
+      m_Kind: 0
+      m_SubKind: 
+    - m_Textures:
+      - {fileID: 2800000, guid: 93bc390079a7b49e3959887445ebdee8, type: 3}
+      m_Width: 144
+      m_Height: 144
+      m_Kind: 0
+      m_SubKind: 
+    - m_Textures:
+      - {fileID: 2800000, guid: 93bc390079a7b49e3959887445ebdee8, type: 3}
+      m_Width: 96
+      m_Height: 96
+      m_Kind: 0
+      m_SubKind: 
+    - m_Textures:
+      - {fileID: 2800000, guid: 93bc390079a7b49e3959887445ebdee8, type: 3}
+      m_Width: 72
+      m_Height: 72
+      m_Kind: 0
+      m_SubKind: 
+    - m_Textures:
+      - {fileID: 2800000, guid: 93bc390079a7b49e3959887445ebdee8, type: 3}
+      m_Width: 48
+      m_Height: 48
+      m_Kind: 0
+      m_SubKind: 
+    - m_Textures:
+      - {fileID: 2800000, guid: 93bc390079a7b49e3959887445ebdee8, type: 3}
+      m_Width: 36
+      m_Height: 36
+      m_Kind: 0
+      m_SubKind: 
+    - m_Textures:
       - {fileID: 2800000, guid: 43a323ffc2b464558a94525555620f22, type: 3}
       - {fileID: 2800000, guid: bce49b365cee34a258be8276c25b68fa, type: 3}
+      - {fileID: 2800000, guid: d61685b7f88a44e54969dba9e365c577, type: 3}
       m_Width: 432
       m_Height: 432
       m_Kind: 2
@@ -431,6 +504,7 @@ PlayerSettings:
     - m_Textures:
       - {fileID: 2800000, guid: 43a323ffc2b464558a94525555620f22, type: 3}
       - {fileID: 2800000, guid: bce49b365cee34a258be8276c25b68fa, type: 3}
+      - {fileID: 2800000, guid: d61685b7f88a44e54969dba9e365c577, type: 3}
       m_Width: 324
       m_Height: 324
       m_Kind: 2
@@ -438,6 +512,7 @@ PlayerSettings:
     - m_Textures:
       - {fileID: 2800000, guid: 43a323ffc2b464558a94525555620f22, type: 3}
       - {fileID: 2800000, guid: bce49b365cee34a258be8276c25b68fa, type: 3}
+      - {fileID: 2800000, guid: d61685b7f88a44e54969dba9e365c577, type: 3}
       m_Width: 216
       m_Height: 216
       m_Kind: 2
@@ -445,6 +520,7 @@ PlayerSettings:
     - m_Textures:
       - {fileID: 2800000, guid: 43a323ffc2b464558a94525555620f22, type: 3}
       - {fileID: 2800000, guid: bce49b365cee34a258be8276c25b68fa, type: 3}
+      - {fileID: 2800000, guid: d61685b7f88a44e54969dba9e365c577, type: 3}
       m_Width: 162
       m_Height: 162
       m_Kind: 2
@@ -452,6 +528,7 @@ PlayerSettings:
     - m_Textures:
       - {fileID: 2800000, guid: 43a323ffc2b464558a94525555620f22, type: 3}
       - {fileID: 2800000, guid: bce49b365cee34a258be8276c25b68fa, type: 3}
+      - {fileID: 2800000, guid: d61685b7f88a44e54969dba9e365c577, type: 3}
       m_Width: 108
       m_Height: 108
       m_Kind: 2
@@ -459,103 +536,42 @@ PlayerSettings:
     - m_Textures:
       - {fileID: 2800000, guid: 43a323ffc2b464558a94525555620f22, type: 3}
       - {fileID: 2800000, guid: bce49b365cee34a258be8276c25b68fa, type: 3}
+      - {fileID: 2800000, guid: d61685b7f88a44e54969dba9e365c577, type: 3}
       m_Width: 81
       m_Height: 81
       m_Kind: 2
       m_SubKind: 
     - m_Textures:
-      - {fileID: 2800000, guid: 93bc390079a7b49e3959887445ebdee8, type: 3}
-      m_Width: 192
-      m_Height: 192
-      m_Kind: 1
-      m_SubKind: 
-    - m_Textures:
-      - {fileID: 2800000, guid: 93bc390079a7b49e3959887445ebdee8, type: 3}
-      m_Width: 144
-      m_Height: 144
-      m_Kind: 1
-      m_SubKind: 
-    - m_Textures:
-      - {fileID: 2800000, guid: 93bc390079a7b49e3959887445ebdee8, type: 3}
-      m_Width: 96
-      m_Height: 96
-      m_Kind: 1
-      m_SubKind: 
-    - m_Textures:
-      - {fileID: 2800000, guid: 93bc390079a7b49e3959887445ebdee8, type: 3}
-      m_Width: 72
-      m_Height: 72
-      m_Kind: 1
-      m_SubKind: 
-    - m_Textures:
-      - {fileID: 2800000, guid: 93bc390079a7b49e3959887445ebdee8, type: 3}
-      m_Width: 48
-      m_Height: 48
-      m_Kind: 1
-      m_SubKind: 
-    - m_Textures:
-      - {fileID: 2800000, guid: 93bc390079a7b49e3959887445ebdee8, type: 3}
-      m_Width: 36
-      m_Height: 36
-      m_Kind: 1
-      m_SubKind: 
-    - m_Textures:
-      - {fileID: 2800000, guid: 93bc390079a7b49e3959887445ebdee8, type: 3}
-      m_Width: 192
-      m_Height: 192
-      m_Kind: 0
-      m_SubKind: 
-    - m_Textures:
-      - {fileID: 2800000, guid: 93bc390079a7b49e3959887445ebdee8, type: 3}
-      m_Width: 144
-      m_Height: 144
-      m_Kind: 0
-      m_SubKind: 
-    - m_Textures:
-      - {fileID: 2800000, guid: 93bc390079a7b49e3959887445ebdee8, type: 3}
-      m_Width: 96
-      m_Height: 96
-      m_Kind: 0
-      m_SubKind: 
-    - m_Textures:
-      - {fileID: 2800000, guid: 93bc390079a7b49e3959887445ebdee8, type: 3}
-      m_Width: 72
-      m_Height: 72
-      m_Kind: 0
-      m_SubKind: 
-    - m_Textures:
-      - {fileID: 2800000, guid: 93bc390079a7b49e3959887445ebdee8, type: 3}
-      m_Width: 48
-      m_Height: 48
-      m_Kind: 0
-      m_SubKind: 
-    - m_Textures:
-      - {fileID: 2800000, guid: 93bc390079a7b49e3959887445ebdee8, type: 3}
-      m_Width: 36
-      m_Height: 36
-      m_Kind: 0
-      m_SubKind: 
-    - m_Textures: []
+      - {fileID: 2800000, guid: 43a323ffc2b464558a94525555620f22, type: 3}
+      - {fileID: 2800000, guid: bce49b365cee34a258be8276c25b68fa, type: 3}
       m_Width: 640
       m_Height: 360
       m_Kind: 3
       m_SubKind: 
-    - m_Textures: []
+    - m_Textures:
+      - {fileID: 2800000, guid: 43a323ffc2b464558a94525555620f22, type: 3}
+      - {fileID: 2800000, guid: bce49b365cee34a258be8276c25b68fa, type: 3}
       m_Width: 480
       m_Height: 270
       m_Kind: 3
       m_SubKind: 
-    - m_Textures: []
+    - m_Textures:
+      - {fileID: 2800000, guid: 43a323ffc2b464558a94525555620f22, type: 3}
+      - {fileID: 2800000, guid: bce49b365cee34a258be8276c25b68fa, type: 3}
       m_Width: 320
       m_Height: 180
       m_Kind: 3
       m_SubKind: 
-    - m_Textures: []
+    - m_Textures:
+      - {fileID: 2800000, guid: 43a323ffc2b464558a94525555620f22, type: 3}
+      - {fileID: 2800000, guid: bce49b365cee34a258be8276c25b68fa, type: 3}
       m_Width: 240
       m_Height: 135
       m_Kind: 3
       m_SubKind: 
-    - m_Textures: []
+    - m_Textures:
+      - {fileID: 2800000, guid: 43a323ffc2b464558a94525555620f22, type: 3}
+      - {fileID: 2800000, guid: bce49b365cee34a258be8276c25b68fa, type: 3}
       m_Width: 160
       m_Height: 90
       m_Kind: 3
@@ -599,7 +615,7 @@ PlayerSettings:
       m_SubKind: 
   m_BuildTargetBatching:
   - m_BuildTarget: Android
-    m_StaticBatching: 1
+    m_StaticBatching: 0
     m_DynamicBatching: 0
   m_UseLegacyStaticBatchingDefault: 1
   m_BuildTargetShaderSettings: []

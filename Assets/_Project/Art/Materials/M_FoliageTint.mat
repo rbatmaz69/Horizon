@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: M_FoliageTint
-  m_Shader: {fileID: 4800000, guid: 9a8e4c3d6b8514dd4a366cb7932f44cf, type: 3}
+  m_Shader: {fileID: 4800000, guid: 92ef560cb535c48aba4e61a120fa0fae, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
