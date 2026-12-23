@@ -30,6 +30,7 @@ namespace Horizon.Racing
         private SpeedProfile profile;
         private RivalDriver driver;
         private RivalStyle style;
+        private float waited;
         private float rideHeight;
         private float stuck;
         private float railSpeed;
@@ -156,6 +157,7 @@ namespace Horizon.Racing
             Cruise = float.MaxValue;
             route = newRoute;
             style = newStyle;
+            waited = 0f;
             driver = new RivalDriver(style, racer);
             vehicle.IsRival = true;
             bodies.Dresser?.Take(look);
@@ -275,6 +277,13 @@ namespace Horizon.Racing
             if (OnRails)
             {
                 Ride(dt, finished);
+                return;
+            }
+
+            if (waited < style.Reaction)
+            {
+                waited += dt;
+                driver.Rest(true);
                 return;
             }
 
