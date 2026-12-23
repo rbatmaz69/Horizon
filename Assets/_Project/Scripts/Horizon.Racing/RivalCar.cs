@@ -1,0 +1,246 @@
+using Horizon.Vehicle;
+using UnityEngine;
+
+namespace Horizon.Racing
+{
+    /// <summary>
+    /// A rival's car. Near the player it is a car like the player's own, on the same tyres and springs; far
+    /// away, where there may be no road loaded under it, it runs along the racing line on rails at the pace it
+    /// was driving. Nobody can see the difference from a hundred and fifty metres.
+    /// </summary>
+    public sealed class RivalCar : MonoBehaviour
+    {
+        [SerializeField] private VehicleController vehicle;
+        [SerializeField] private VehicleBodySet bodies;
+        [SerializeField] private NitroSystem nitro;
+        [SerializeField] private Rigidbody body;
+        [SerializeField] private BoxCollider hull;
+
+        /// <summary>For the bench, which keeps the whole world under its cars: nobody goes on rails.</summary>
+        public static bool NeverOnRails { get; set; }
+
+        /// <summary>Beyond this it goes on rails, and nearer than the second it comes off them.</summary>
+        private const float RailsBeyond = 170f;
+        private const float WheelsWithin = 140f;
+
+        /// <summary>A car on rails does not brake late. This is what it is slower by, from the bench.</summary>
+        private const float RailShare = 0.965f;
+
+        private RaceRoute route;
+        private SpeedProfile profile;
+        private RivalDriver driver;
+        private RivalStyle style;
+        private float rideHeight;
+        private float stuck;
+        private float railSpeed;
+        private float railSide;
+
+        public VehicleController Vehicle => vehicle;
+        public VehicleBodySet Bodies => bodies;
+        public NitroSystem Nitro => nitro;
+        public RivalDriver Driver => driver;
+        public bool OnRails { get; private set; }
+
+        /// <summary>Metres along the course, and to the right of its centre.</summary>
+        public float At { get; private set; }
+        public float Across { get; private set; }
+
+        public float Speed => OnRails ? railSpeed : vehicle.ForwardSpeed;
+
+        /// <summary>How often it had to be put back on the road since the start.</summary>
+        public int Rescues { get; private set; }
+
+        /// <summary>Where and why the last time was. For the bench.</summary>
+        public string LastRescue { get; private set; }
+
+        /// <summary>How often it left the tarmac by more than a car's width.</summary>
+        public int Excursions { get; private set; }
+
+        private bool outside;
+
+        public void SetParts(
+            VehicleController newVehicle, VehicleBodySet newBodies, NitroSystem newNitro, Rigidbody newBody,
+            BoxCollider newHull)
+        {
+            vehicle = newVehicle;
+            bodies = newBodies;
+            nitro = newNitro;
+            body = newBody;
+            hull = newHull;
+        }
+
+        /// <summary>Brings the car to its place on the grid. <paramref name="config"/> is the car as it races.</summary>
+        public void Enter(
+            RaceRoute newRoute, int bodyIndex, int paint, int rim, VehicleConfig config, RivalStyle newStyle, int racer,
+            float at, float across, float wetGrip)
+        {
+            gameObject.SetActive(true);
+            route = newRoute;
+            style = newStyle;
+            driver = new RivalDriver(style, racer);
+            vehicle.IsRival = true;
+            bodies.Select(bodyIndex, paint);
+            bodies.SetRim(rim);
+            VehicleConfig used = config != null ? config : bodies.ConfigOf(bodyIndex);
+            vehicle.SetConfig(used);
+            vehicle.SetInput(driver);
+            vehicle.WeatherGrip = wetGrip;
+            vehicle.DriftHelp = 0.7f;
+            profile = new SpeedProfile(route, used, 0.915f, wetGrip);
+            rideHeight = VehicleController.RideHeightOf(used);
+            Rescues = Excursions = 0;
+            LastRescue = null;
+            stuck = 0f;
+            outside = false;
+            SetRails(false);
+            Place(at, across, 0f);
+            nitro.Restart(1f);
+        }
+
+        public void Leave()
+        {
+            vehicle.SetInput(null);
+            gameObject.SetActive(false);
+        }
+
+        public void Place(float at, float across, float speed)
+        {
+            At = route.Wrap(at);
+            Across = across;
+            Vector3 forward = route.ForwardAt(At);
+            Vector3 spot = route.PointAt(At, across) + Vector3.up * (rideHeight + 0.12f);
+            var facing = Quaternion.LookRotation(forward, Vector3.up);
+            if (OnRails)
+            {
+                transform.SetPositionAndRotation(spot, facing);
+                body.position = spot;
+                body.rotation = facing;
+                railSpeed = speed;
+                railSide = across;
+            }
+            else
+            {
+                vehicle.PlaceRolling(spot, facing, speed);
+            }
+        }
+
+        private void SetRails(bool on)
+        {
+            OnRails = on;
+            hull.enabled = !on;
+            if (on)
+            {
+                body.linearVelocity = Vector3.zero;
+                body.angularVelocity = Vector3.zero;
+            }
+
+            body.isKinematic = on;
+            vehicle.enabled = !on;
+        }
+
+        /// <summary>One physics step. <paramref name="eye"/> is where the player is.</summary>
+        public void Drive(float dt, Vector3 eye, RoadPicture road, bool racing, bool finished)
+        {
+            Vector3 offset = transform.position - eye;
+            float far = offset.sqrMagnitude;
+            if (!OnRails && !NeverOnRails && far > RailsBeyond * RailsBeyond && racing)
+            {
+                float speed = Mathf.Max(0f, vehicle.ForwardSpeed);
+                float side = Across;
+                SetRails(true);
+                Place(At, side, speed);
+            }
+            else if (OnRails && far < WheelsWithin * WheelsWithin && HasRoad())
+            {
+                float speed = railSpeed;
+                float side = railSide;
+                SetRails(false);
+                Place(At, side, speed);
+            }
+
+            if (!racing)
+            {
+                driver.Rest(true);
+                return;
+            }
+
+            if (OnRails)
+            {
+                Ride(dt, finished);
+                return;
+            }
+
+            At = route.Project(transform.position, At, 45f, out float across);
+            Across = across;
+            bool nowOutside = Mathf.Abs(across) > route.HalfAt(At) + 1.5f;
+            if (nowOutside && !outside)
+            {
+                Excursions++;
+            }
+
+            outside = nowOutside;
+            driver.Push = Push;
+            driver.Ceiling = finished ? RollOut() : float.MaxValue;
+            driver.Think(dt, route, profile, vehicle, body, nitro, At, across, road);
+
+            bool lost = Mathf.Abs(across) > route.HalfAt(At) + 14f
+                        || Vector3.Dot(transform.up, Vector3.up) < 0.35f
+                        || transform.position.y < route.CentreAt(At).y - 9f;
+            if (finished)
+            {
+                // Home. Wherever it comes to rest is where it stands.
+                stuck = 0f;
+                return;
+            }
+
+            stuck = Mathf.Abs(vehicle.ForwardSpeed) < 1.6f || lost ? stuck + dt : Mathf.Max(0f, stuck - 2f * dt);
+            if (stuck > (lost ? 1.2f : 3f))
+            {
+                stuck = 0f;
+                Rescues++;
+                LastRescue = $"{Touching()} {(lost ? "lost" : "stuck")} at {At:0} m, {across:0.0} across, {transform.position}, "
+                             + $"up {Vector3.Dot(transform.up, Vector3.up):0.00}";
+                Place(At + 6f, Mathf.Clamp(route.LineAt(At + 6f), -4f, 4f), 9f);
+            }
+        }
+
+        /// <summary>The race's own hand on the pace: a little more behind the player, a little less in front.</summary>
+        public float Push { get; set; } = 1f;
+
+        /// <summary>What it may still do after the flag: enough to roll out, and nothing at the end of the course.</summary>
+        private float RollOut() =>
+            route.Loop ? 22f : Mathf.Sqrt(Mathf.Max(0f, 2f * 9f * (route.Length - 6f - At)));
+
+        private void Ride(float dt, bool finished)
+        {
+            float want = profile.PaceAt(At) * style.Pace * Push * RailShare;
+            want = finished ? Mathf.Min(want, RollOut()) : want;
+            railSpeed = Mathf.MoveTowards(railSpeed, want, dt * (want > railSpeed ? 6f : 14f));
+            At = route.Wrap(At + railSpeed * dt);
+            railSide = Mathf.MoveTowards(railSide, route.LineAt(At), 2.5f * dt);
+            Across = railSide;
+            Vector3 spot = route.PointAt(At, railSide) + Vector3.up * rideHeight;
+            Quaternion facing = Quaternion.LookRotation(route.ForwardAt(At), Vector3.up);
+            body.MovePosition(spot);
+            body.MoveRotation(facing);
+        }
+
+        private string Touching()
+        {
+            string names = string.Empty;
+            foreach (Collider other in Physics.OverlapBox(
+                         transform.TransformPoint(hull.center), hull.size * 0.5f + Vector3.one * 0.15f, transform.rotation))
+            {
+                if (other != hull)
+                {
+                    names += other.name + " of " + (other.transform.parent != null ? other.transform.parent.name : "-") + ", ";
+                }
+            }
+
+            return names;
+        }
+
+        private bool HasRoad() =>
+            Physics.Raycast(transform.position + Vector3.up * 2f, Vector3.down, 6f, ~0, QueryTriggerInteraction.Ignore);
+    }
+}
