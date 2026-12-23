@@ -67,7 +67,13 @@ namespace Horizon.World
             /// <summary>A bore begins. An arch.</summary>
             Portal = 2,
 
-            // There is deliberately no direction sign, and it is the one kind a reader will look for.
+            /// <summary>Metres to a braking point: one bar for each fifty.</summary>
+            Countdown = 3,
+
+            // There is no direction sign in this file. A board that points has names on it and looks one way,
+            // so it is PrototypeSetup.Directions, which measures where each road goes. What follows is why it
+            // could not be guessed from the course.
+            //
             // A board that points has to know which way, and which side a branch leaves on is the one
             // thing about a fork that RoadCourse does not record: `AddJunction` takes a name and a
             // reach, and `RoadFeature.Side` — the field that would carry it — is set by filling
@@ -120,6 +126,10 @@ namespace Horizon.World
                     AddOnPost(buffer, foot, forward, outward, 0.46f, 0.66f, 1.02f, Kind.Chevron, hand);
                     break;
 
+                case Kind.Countdown:
+                    AddOnPost(buffer, foot, forward, outward, 0.5f, 0.75f, 1.1f, Kind.Countdown, hand);
+                    break;
+
                 default:
                     AddOnPost(buffer, foot, forward, outward, 0.62f, 0.72f, 1.85f, Kind.Portal, hand);
                     break;
@@ -160,6 +170,15 @@ namespace Horizon.World
 
                     case Kind.Chevron:
                         AddPointer(buffer, at, outward, halfAcross, halfTall, hand);
+                        break;
+
+                    case Kind.Countdown:
+                        for (int bar = 0; bar < Mathf.RoundToInt(hand); bar++)
+                        {
+                            AddBar(buffer, at, forward, outward, 0f, (bar - (hand - 1f) * 0.5f) * 0.4f + 0.12f,
+                                halfAcross * 0.76f, 0.12f);
+                        }
+
                         break;
 
                     default:

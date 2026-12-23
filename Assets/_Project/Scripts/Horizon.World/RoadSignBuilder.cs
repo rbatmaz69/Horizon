@@ -47,7 +47,7 @@ namespace Horizon.World
 
         /// <summary>Corner radius at or below which a bend gets bakes, metres.</summary>
         /// <remarks>
-        /// 48 catches the pass's 20 m hairpins, the Weissjoch's 26–36 and the tighter of the Steilufer's
+        /// 64 catches the Nordabfahrt's, which come down to 56, the pass's 20 m hairpins, the Weissjoch's 26–36 and the tighter of the Steilufer's
         /// 38–70, and leaves the Ebental — nothing under 150 — and the motorway alone. A bake on an open
         /// sweeper is a sign that means nothing, and a road where every corner is marked is a road where
         /// no corner is.
@@ -59,7 +59,7 @@ namespace Horizon.World
         /// make — the alternative is a tool carrying its own copy of the number, which agrees until the
         /// first retune and then photographs bare verge while reporting nothing.
         /// </remarks>
-        public const float BakeRadius = 48f;
+        public const float BakeRadius = 64f;
 
         /// <summary>The window the radius is measured over, metres. The delineators' own.</summary>
         /// <remarks>Public beside <see cref="BakeRadius"/> and for the same caller.</remarks>
@@ -133,6 +133,11 @@ namespace Horizon.World
                 ref places, ref portals, ref dropped);
 
             AddBakes(buffer, path, roadShape, course, posts, nearSide, ref bakes, ref dropped);
+
+            if (path.IsLoop)
+            {
+                AddCountdowns(buffer, path, roadShape, course, posts, ref bakes, ref dropped);
+            }
 
             tally = new Tally(places, bakes, portals, dropped);
 
@@ -259,6 +264,38 @@ namespace Horizon.World
                         at, side, BakeStandoff, -1f, nearSide, posts, ref dropped))
                 {
                     bakes++;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Three boards before every corner a circuit has to be braked for: a hundred and fifty metres, a
+        /// hundred and fifty. A corner counts when nothing in the run up to it was tight.
+        /// </summary>
+        private static void AddCountdowns(VegetationMeshBuffer buffer, IRoadPath path, in RoadShape roadShape,
+            RoadCourse course, List<Vector3> posts, ref int boards, ref int dropped)
+        {
+            float free = 0f;
+            for (float at = -400f; at < path.Length; at += 5f)
+            {
+                float radius = path.GetRadiusAtDistance(path.NormalizeDistance(at), RadiusWindow);
+                if (radius < 130f)
+                {
+                    if (free > 230f && at >= 0f)
+                    {
+                        float side = path.GetSignedCurvatureAtDistance(path.NormalizeDistance(at + 10f), 20f) > 0f ? -1f : 1f;
+                        for (int bar = 3; bar >= 1; bar--)
+                        {
+                            boards += TryPlace(buffer, path, roadShape, course, RoadSignMeshes.Kind.Countdown,
+                                path.NormalizeDistance(at - bar * 50f), side, BakeStandoff, bar, 0f, posts, ref dropped) ? 1 : 0;
+                        }
+                    }
+
+                    free = 0f;
+                }
+                else
+                {
+                    free += 5f;
                 }
             }
         }

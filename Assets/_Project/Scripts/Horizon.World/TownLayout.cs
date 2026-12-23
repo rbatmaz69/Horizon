@@ -174,10 +174,14 @@ namespace Horizon.World
 
         public readonly string Name;
 
-        public TownSquareSpec(string name, int[] nodes)
+        /// <summary>A yard is only paved: no fountain, no market and no town hall.</summary>
+        public readonly bool Yard;
+
+        public TownSquareSpec(string name, int[] nodes, bool yard = false)
         {
             Name = name;
             Nodes = nodes;
+            Yard = yard;
         }
     }
 
@@ -282,6 +286,12 @@ namespace Horizon.World
         public void AddSquare(string name, params int[] nodes)
         {
             Squares.Add(new TownSquareSpec(name, nodes));
+        }
+
+        /// <summary>Paves a ring of streets from kerb to kerb and puts nothing on it.</summary>
+        public void AddYard(string name, params int[] nodes)
+        {
+            Squares.Add(new TownSquareSpec(name, nodes, true));
         }
 
         /// <summary>A set-piece building at a place the table chooses. See <see cref="TownLandmarkSpec"/>.</summary>

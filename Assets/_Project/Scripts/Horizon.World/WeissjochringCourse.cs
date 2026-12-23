@@ -382,6 +382,8 @@ namespace Horizon.World
 
             paddock.y = PaddockElevation;
             PaddockCentre = paddock;
+
+            AppendAccess(new RoadCourseBuilder(WeissjochCourse.EndPoint, WeissjochCourse.EndHeading));
         }
 
         /// <summary>Middle of the paddock apron. See <see cref="PaddockRadius"/> for what it is for.</summary>
@@ -425,6 +427,20 @@ namespace Horizon.World
             var builder = new RoadCourseBuilder(
                 WeissjochCourse.EndPoint, WeissjochCourse.EndHeading);
 
+            AppendAccess(builder);
+            return builder.Build();
+        }
+
+        /// <summary>What the access road falls at along its straight, which is where the Nordabfahrt leaves it.</summary>
+        public const float AccessGrade = -6.6f;
+
+        /// <summary>Where the Nordabfahrt leaves the access road.</summary>
+        public static Vector3 NorthForkPoint { get; private set; }
+
+        public static float NorthForkHeading { get; private set; }
+
+        private static void AppendAccess(RoadCourseBuilder builder)
+        {
             // Two ribbons that touch have to agree about their grade or the join is a step. The col's
             // run-out is near enough level, so this starts near enough level too and only then falls.
             builder.Straight(160f, WeissjochCourse.EndGrade);
@@ -455,7 +471,11 @@ namespace Horizon.World
             // place a car is accelerating. AddJunction's rule that a fork wants level track is not only
             // about the trunk.
             builder.Turn(300f, -90f, -6f);
-            builder.Straight(1000f, -6.6f);
+            builder.Straight(350f, AccessGrade);
+            NorthForkPoint = builder.Position;
+            NorthForkHeading = builder.HeadingDegrees;
+            builder.AddJunction(NordabfahrtCourse.TopName);
+            builder.Straight(650f, AccessGrade);
 
             float before = builder.Distance;
 
@@ -482,8 +502,6 @@ namespace Horizon.World
             // building. Without this the pit road's rails and posts stop only where the road does,
             // which is on the racing line.
             builder.AddJunction(PitName);
-
-            return builder.Build();
         }
 
         /// <summary>

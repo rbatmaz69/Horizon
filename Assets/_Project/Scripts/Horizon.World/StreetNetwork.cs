@@ -353,6 +353,7 @@ namespace Horizon.World
                 {
                     Index = squares.Count,
                     Name = declared.Name,
+                    Yard = declared.Yard,
                     Nodes = declared.Nodes,
                     Edges = new int[declared.Nodes.Length],
                 };
@@ -1013,6 +1014,9 @@ namespace Horizon.World
 
         public int Index;
         public string Name;
+
+        /// <summary>Paved and left empty. See <see cref="TownSquareSpec.Yard"/>.</summary>
+        public bool Yard;
 
         /// <summary>Node indices in ring order, straight off the layout table.</summary>
         public int[] Nodes;

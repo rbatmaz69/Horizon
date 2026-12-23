@@ -74,7 +74,7 @@ namespace Horizon.World
         /// and it is what turns the motorway's traffic from something that U-turns at the end of the
         /// road into something that drives into a city.</para>
         /// </summary>
-        public static int GatewayNode => Along.Length * Across.Length;
+        public static int GatewayNode => Along.Length * Across.Length - CutCorners;
 
         /// <summary>
         /// The east gate's index, where the boulevard runs out and the Stadtfeld road takes over.
@@ -87,6 +87,40 @@ namespace Horizon.World
         /// </summary>
         public static int EastGateNode => GatewayNode + 1;
 
+        /// <summary>The south-east gate, where the Ostschnellstraße begins. Added after the east gate.</summary>
+        public static int SouthEastGateNode => GatewayNode + 2;
+
+        /// <summary>How far out from the arterial the southern half of the ring runs, metres.</summary>
+        public const float SouthRing = 440f;
+
+        /// <summary>
+        /// Three of the grid's corners are not there. The ring goes round them in one sweep instead, and that
+        /// sweep is most of what makes it a lap and not four straights. The fourth, in the south-east, is a
+        /// real crossroads: the way out to the east and the way into the freight yards meet there.
+        /// </summary>
+        private const int CutCorners = 3;
+
+        private static bool IsCut(int a, int c)
+        {
+            int last = Along.Length - 1;
+            int far = Across.Length - 1;
+            return (a == 0 && (c == 0 || c == far)) || (a == last && c == 0);
+        }
+
+        /// <summary>
+        /// How far a corner of the ring bows out. A chord of 256 m cuts the corner at 39 degrees one way and 51
+        /// the other, and this is the bow whose ends face along the streets they run into.
+        /// </summary>
+        private const float CornerBow = 62f;
+
+        /// <summary>The two long sides are not straight either: a swing left and a swing right, metres.</summary>
+        private const float SideBow = 10f;
+
+        /// <summary>The freight yards' two cross streets, further out than the ring, metres.</summary>
+        private const float YardNear = 600f;
+
+        private const float YardFar = 780f;
+
         public static TownNetworkSpec Build()
         {
             var spec = new TownNetworkSpec();
@@ -97,12 +131,16 @@ namespace Horizon.World
             {
                 for (int c = 0; c < Across.Length; c++)
                 {
-                    spec.AddNode(Along[a], Across[c]);
+                    if (!IsCut(a, c))
+                    {
+                        spec.AddNode(Along[a], Across[c]);
+                    }
                 }
             }
 
             int gateway = spec.AddNode(BoulevardStart, 0f, name: "Stadttor");
             int boulevardEnd = spec.AddNode(BoulevardEnd, 0f);
+            int southGate = spec.AddNode(BoulevardEnd, SouthRing, name: "Südosttor");
 
             int centre = System.Array.IndexOf(Across, 0f);
 
@@ -111,6 +149,11 @@ namespace Horizon.World
             {
                 for (int c = 0; c + 1 < Across.Length; c++)
                 {
+                    if (IsCut(a, c) || IsCut(a, c + 1))
+                    {
+                        continue;
+                    }
+
                     float middle = (Across[c] + Across[c + 1]) * 0.5f;
                     bool square = IsSquareCross(a, c);
 
@@ -132,6 +175,11 @@ namespace Horizon.World
 
                 for (int a = 0; a + 1 < Along.Length; a++)
                 {
+                    if (IsCut(a, c) || IsCut(a + 1, c))
+                    {
+                        continue;
+                    }
+
                     float middle = (Along[a] + Along[a + 1]) * 0.5f;
                     bool square = IsSquareLongitudinal(a, c);
 
@@ -139,9 +187,12 @@ namespace Horizon.World
                         Node(a, c),
                         Node(a + 1, c),
                         square ? TownStreetKind.SquareEdge : KindFor(middle, Across[c], true),
-                        square ? TownQuarter.Market : QuarterFor(middle, Across[c]));
+                        square ? TownQuarter.Market : QuarterFor(middle, Across[c]),
+                        SwingOf(a, c));
                 }
             }
+
+            AddRingCorners(spec);
 
             // --- The boulevard, segment by segment. A node is where streets meet and every cross street
             // meets this one, so it cannot be a single edge end to end.
@@ -161,6 +212,8 @@ namespace Horizon.World
                 Node(SquareAlongTo, SquareAcrossFrom),
                 Node(SquareAlongTo, SquareAcrossTo),
                 Node(SquareAlongFrom, SquareAcrossTo));
+
+            AddFreightYards(spec, southGate);
 
             // Four things to steer by, one to each way you can be facing. The station stands at the gate
             // every road from the motorway comes in through, the Horizontturm on the boulevard, the
@@ -190,7 +243,71 @@ namespace Horizon.World
 
         private static int Node(int alongIndex, int acrossIndex)
         {
-            return alongIndex * Across.Length + acrossIndex;
+            int index = 0;
+            for (int i = 0; i < alongIndex * Across.Length + acrossIndex; i++)
+            {
+                index += IsCut(i / Across.Length, i % Across.Length) ? 0 : 1;
+            }
+
+            return index;
+        }
+
+        /// <summary>Which way a segment of the ring's long sides swings. Nothing else in the grid is bent.</summary>
+        private static float SwingOf(int a, int c)
+        {
+            if (c == 0)
+            {
+                return a == 1 ? SideBow : -SideBow;
+            }
+
+            return c == Across.Length - 1 ? (a % 2 == 1 ? -SideBow : SideBow) : 0f;
+        }
+
+        private static void AddRingCorners(TownNetworkSpec spec)
+        {
+            int last = Along.Length - 1;
+            int far = Across.Length - 1;
+
+            spec.AddStreet(Node(0, 1), Node(1, 0), TownStreetKind.Boulevard, TownQuarter.Commercial, -CornerBow);
+            spec.AddStreet(Node(last - 1, 0), Node(last, 1), TownStreetKind.Boulevard, TownQuarter.Commercial,
+                -CornerBow);
+            spec.AddStreet(Node(0, far - 1), Node(1, far), TownStreetKind.Boulevard, TownQuarter.Commercial, CornerBow);
+        }
+
+        /// <summary>
+        /// The freight yards south of the ring: halls along wide streets round one yard of four hundred metres
+        /// by a hundred and eighty, which is paved from kerb to kerb and is where cars are put sideways.
+        /// </summary>
+        private static void AddFreightYards(TownNetworkSpec spec, int southGate)
+        {
+            int far = Across.Length - 1;
+            const TownStreetKind wide = TownStreetKind.CityStreet;
+            const TownStreetKind edge = TownStreetKind.SquareEdge;
+            const TownQuarter yards = TownQuarter.Industry;
+
+            var near = new int[4];
+            for (int i = 0; i < near.Length; i++)
+            {
+                near[i] = spec.AddNode(Along[i + 1], YardNear);
+                spec.AddStreet(Node(i + 1, far), near[i], wide, yards);
+            }
+
+            int west = spec.AddNode(Along[1], YardFar);
+            int middle = spec.AddNode(Along[2], YardFar);
+            int east = spec.AddNode(Along[4], YardFar);
+
+            spec.AddStreet(near[0], near[1], wide, yards);
+            spec.AddStreet(near[1], near[2], edge, yards);
+            spec.AddStreet(near[2], near[3], edge, yards);
+            spec.AddStreet(near[0], west, wide, yards);
+            spec.AddStreet(west, middle, wide, yards);
+            spec.AddStreet(near[1], middle, edge, yards);
+            spec.AddStreet(middle, east, edge, yards);
+            spec.AddStreet(near[3], east, edge, yards);
+
+            spec.AddYard("Güterhof", near[1], near[2], near[3], east, middle);
+
+            spec.AddStreet(Node(Along.Length - 1, far), southGate, TownStreetKind.Boulevard, yards);
         }
 
         /// <summary>
@@ -204,6 +321,15 @@ namespace Horizon.World
             bool spine = longitudinal
                 ? Mathf.Abs(Mathf.Abs(across) - 280f) < 1f
                 : Mathf.Abs(along - 600f) < 1f;
+
+            bool ring = longitudinal
+                ? Mathf.Abs(Mathf.Abs(across) - SouthRing) < 1f
+                : along <= Along[0] + 1f || along >= Along[Along.Length - 1] - 1f;
+
+            if (ring)
+            {
+                return TownStreetKind.Boulevard;
+            }
 
             if (spine || InCore(along, across))
             {
