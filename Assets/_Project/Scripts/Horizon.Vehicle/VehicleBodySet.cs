@@ -140,7 +140,11 @@ namespace Horizon.Vehicle
         /// be visibly wrong on both.</para>
         /// </summary>
         public VehicleConfig ActiveConfig =>
-            ActiveBody >= 0 && ActiveBody < BodyCount ? bodies[ActiveBody].Config : null;
+            built != null ? built
+            : ActiveBody >= 0 && ActiveBody < BodyCount ? bodies[ActiveBody].Config : null;
+
+        /// <summary>The car as its owner has built it, for the body that is on. Null for one as it left the works.</summary>
+        private VehicleConfig built;
 
         /// <summary>
         /// The collider box of the body currently shown, in the car's own space, or an empty box before
@@ -198,7 +202,7 @@ namespace Horizon.Vehicle
         /// <see cref="VehicleController.Teleport"/> so a taller body does not begin the next physics step
         /// with its sills inside the road.</para>
         /// </summary>
-        public void Select(int bodyIndex, int paintIndex)
+        public void Select(int bodyIndex, int paintIndex, VehicleConfig asBuilt = null)
         {
             if (BodyCount == 0)
             {
@@ -206,6 +210,7 @@ namespace Horizon.Vehicle
             }
 
             bodyIndex = Mathf.Clamp(bodyIndex, 0, BodyCount - 1);
+            built = asBuilt;
 
             SelectAppearance(bodyIndex, paintIndex);
 
@@ -219,7 +224,7 @@ namespace Horizon.Vehicle
 
             if (controller != null)
             {
-                controller.SetConfig(body.Config);
+                controller.SetConfig(asBuilt != null ? asBuilt : body.Config);
 
                 // After SetConfig, never before — it reads the config off the controller, and building
                 // the old car's engine one more time is worse than not building it at all.

@@ -75,9 +75,9 @@ namespace Horizon.Career
         public static bool Won(EventSpec spec, RaceResult result) =>
             result.Finished && (spec.HasField ? result.Place == 1 : result.Medal == 0);
 
-        /// <summary>The first star: on the podium of a field, or a medal of any colour.</summary>
+        /// <summary>The first star: on the podium of a field, home in a duel, or a medal of any colour.</summary>
         public static bool Placed(EventSpec spec, RaceResult result) =>
-            result.Finished && (spec.HasField ? result.Place <= (spec.Rivals > 1 ? 3 : 1) : result.Medal <= 2);
+            result.Finished && (spec.HasField ? result.Place <= 3 : result.Medal <= 2);
 
         public static int StarBits(EventSpec spec, RaceResult result) =>
             (Placed(spec, result) ? 1 : 0) | (Won(spec, result) ? 2 : 0) | (result.Finished && result.BonusMet ? 4 : 0);
