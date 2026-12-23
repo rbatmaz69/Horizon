@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.IO;
 using Horizon.Atmosphere;
+using Horizon.Career;
 using Horizon.Game;
 using Horizon.Vehicle;
 using Horizon.World;
@@ -113,6 +114,8 @@ namespace Horizon.EditorTools
                 Take(camera, directory, "Map");
                 Restore();
 
+                CareerBook.Use(SampleCareer());
+                CaptureRace(canvas, camera, directory);
                 Page(canvas, camera, directory, "MultiplayerPanel", "Multiplayer");
                 Page(canvas, camera, directory, "RoomPanel", "Room");
                 Page(canvas, camera, directory, "PhotoPanel", "Photo");
@@ -123,6 +126,7 @@ namespace Horizon.EditorTools
             }
             finally
             {
+                CareerBook.Use(null);
                 Say(canvas, UiLanguage.English);
                 canvas.renderMode = wasMode;
                 canvas.worldCamera = wasCamera;
@@ -130,6 +134,89 @@ namespace Horizon.EditorTools
                 Restore();
                 Object.DestroyImmediate(cameraObject);
             }
+        }
+
+        /// <summary>A career about a third of the way up, so that every state a page can be in is in the picture.</summary>
+        private static CareerState SampleCareer()
+        {
+            var state = new CareerState();
+            CareerRules.Begin(state, CarCatalog.Starters[0]);
+            state.Reputation = LevelCurve.TotalAt(10) + 700;
+            state.LevelShown = 10;
+            state.Credits = 18450;
+            int bits = 0;
+            foreach (EventSpec spec in EventCatalog.All)
+            {
+                if (spec.Chapter == 1 || spec.Chapter == 2 && spec.Level < 10)
+                {
+                    state.Stars[spec.Id] = bits % 3 == 0 ? 7 : bits % 3 == 1 ? 3 : 2;
+                    bits++;
+                }
+            }
+
+            state.Best["c2.harbour"] = 163.4f;
+            state.Current.Bought[(int)PartKind.Engine] = 1;
+            state.Current.Fitted[(int)PartKind.Engine] = 1;
+            state.Current.Bought[(int)PartKind.Tyres] = state.Current.Fitted[(int)PartKind.Tyres] = 1;
+            state.UniqueParts.Add((int)PartKind.Tyres);
+            return state;
+        }
+
+        private static void RefreshHeaders(Canvas canvas)
+        {
+            foreach (CareerHeader header in canvas.GetComponentsInChildren<CareerHeader>(true))
+            {
+                header.Show();
+            }
+        }
+
+        private static void CaptureCareer(Canvas canvas, Camera camera, string directory, string suffix)
+        {
+            RefreshHeaders(canvas);
+            EventsScreen events = canvas.GetComponentInChildren<EventsScreen>(true);
+            ShowMenuPage(canvas, "EventsPanel");
+            events.Select(EventCatalog.Find("c2.coast"));
+            Take(camera, directory, "Events" + suffix);
+            events.Select(EventCatalog.BossOf(2));
+            Take(camera, directory, "EventsBoss" + suffix);
+            Restore();
+            ShowMenuPage(canvas, "LadderPanel");
+            canvas.GetComponentInChildren<LadderScreen>(true).Show();
+            Take(camera, directory, "Ladder" + suffix);
+            Restore();
+            ShowMenuPage(canvas, "ResultPanel");
+            canvas.GetComponentInChildren<ResultScreen>(true).Show(SampleReport());
+            Take(camera, directory, "Result" + suffix);
+            Restore();
+            Page(canvas, camera, directory, "RacePausedPanel", "RacePaused" + suffix);
+        }
+
+        private static RaceReport SampleReport()
+        {
+            var report = new RaceReport
+            {
+                Event = EventCatalog.Find("c2.harbour"),
+                Result = new RaceResult { Finished = true, Place = 1, Field = 6, Seconds = 161.2f, BonusMet = true },
+                StarsBefore = 1, StarsNow = 7, LevelBefore = 9, NewBest = true,
+            };
+            report.Pay.Add(new PayLine("Result", 400, 1580));
+            report.Pay.Add(new PayLine("First win", 200, 790));
+            report.Pay.Add(new PayLine("New stars", 200, 630));
+            string[] names = { "Driver", "Clara", "Emre", "Theo", "Vera", "Otto" };
+            for (int i = 0; i < names.Length; i++)
+            {
+                report.Board.Add((names[i], LapTimer.Format(161.2f + i * 1.7f), i == 0));
+            }
+
+            return report;
+        }
+
+        private static void CaptureRace(Canvas canvas, Camera camera, string directory)
+        {
+            RaceHud race = canvas.GetComponentInChildren<RaceHud>(true);
+            race.Pretend("Wrong way");
+            Take(camera, directory, "Race");
+            race.StopPretending();
         }
 
         private static void Take(Camera camera, string directory, string name)
@@ -205,6 +292,7 @@ namespace Horizon.EditorTools
                 eye.farClipPlane = Mathf.Max(900f, BackdropBuilder.MinimumFarPlane);
 
                 start.ShowFor(bodies);
+                RefreshHeaders(canvas);
 
                 showcase.ShowcaseAt(eye, vehicle.transform, vehicle.transform.eulerAngles.y + 55f);
                 behind = Behind(eye, directory, canvas, out sheet);
@@ -218,11 +306,25 @@ namespace Horizon.EditorTools
                 Tabbed(canvas, camera, directory, "SettingsPanel", "Controls", "Display", "Seat", "Sound");
                 CaptureHands(canvas, camera, directory);
 
+                CaptureCareer(canvas, camera, directory, string.Empty);
                 Say(canvas, UiLanguage.German);
+                CaptureCareer(canvas, camera, directory, "_German");
+                RefreshHeaders(canvas);
                 Page(canvas, camera, directory, "StartPanel", "Start_German");
                 Page(canvas, camera, directory, "PausedPanel", "Paused_German");
                 Tabbed(canvas, camera, directory, "SettingsPanel", "Controls_German", "Display_German");
                 Say(canvas, UiLanguage.English);
+
+                var traffic = Object.FindFirstObjectByType<TrafficDirector>(FindObjectsInactive.Include);
+                bool way = MapRoute.Find(traffic != null ? traffic.Network : null, vehicle.transform.position,
+                    vehicle.transform.forward, new Vector2(11247f, 4456f));
+                Debug.Log($"[Horizon] Way from the start to Yalikoy: {way}, {MapRoute.Points.Count} points, "
+                          + $"{MapRoute.Metres / 1000f:0.0} km.");
+                ShowTheMap(canvas);
+                canvas.GetComponentInChildren<MapScreen>(true).Fit();
+                Take(camera, directory, "MapRaces");
+                Restore();
+                MapRoute.Clear();
 
                 Object.DestroyImmediate(sheet);
                 Object.DestroyImmediate(behind);
@@ -234,6 +336,11 @@ namespace Horizon.EditorTools
                 stage.Place(eye);
                 behind = Behind(eye, directory, canvas, out sheet);
                 Tabbed(canvas, camera, directory, "GaragePanel", "Garage", "Paint", "Wheels", "Seats");
+                CareerState career = CareerBook.State;
+                canvas.GetComponentInChildren<TuningScreen>(true).Show(career, career.Current, bodies.ConfigOf(career.Driving));
+                Tabbed(canvas, camera, directory, "TuningPanel", "Tuning", "Setup");
+                canvas.GetComponentInChildren<StarterScreen>(true).Show();
+                Page(canvas, camera, directory, "StarterPanel", "Starter");
             }
             finally
             {
