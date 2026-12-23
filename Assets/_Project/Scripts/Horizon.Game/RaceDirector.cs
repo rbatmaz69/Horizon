@@ -329,15 +329,17 @@ namespace Horizon.Game
                 };
                 Route.GridSlot(i, out float at, out float across);
                 RivalCar rival = world.Rival(i);
+                names.Add(named ? who.Name : FieldNames[(i * 5 + dice.Next(5)) % FieldNames.Length]);
                 int paint = named ? who.Paint : dice.Next(PaintCount(garage));
-                rival.Enter(Route, car, Mathf.Clamp(paint, 0, garage.PaintCount - 1), 0, config, style, i + 1, at, across, wet);
+                rival.Enter(Route, car, Mathf.Clamp(paint, 0, garage.PaintCount - 1), 0, config, style, i + 1, at, across, wet,
+                    RivalLook.Of(named ? 1000 + Event.Rival : dice.Next(), RivalLookAmount(named),
+                        (named ? who.Name : names[^1]).ToUpperInvariant()));
                 if (mode == RaceMode.Drag)
                 {
                     rival.Driver.Lane = across;
                 }
 
                 Session.PlaceOnGrid(i + 1, at, across);
-                names.Add(named ? who.Name : FieldNames[(i * 5 + dice.Next(5)) % FieldNames.Length]);
             }
         }
 
@@ -346,6 +348,9 @@ namespace Horizon.Game
             "Aylin", "Bruno", "Clara", "Dario", "Emre", "Fenja", "Gustav", "Hanna", "Ilja", "Jonas", "Kaan", "Livia",
             "Malik", "Nora", "Otto", "Pina", "Rasmus", "Sude", "Theo", "Umut", "Vera", "Wim", "Yara", "Zeno", "Arda",
         };
+
+        /// <summary>How far a field has gone with its cars: the class says how far up the ladder this is.</summary>
+        private float RivalLookAmount(bool named) => Mathf.Clamp01(0.18f + 0.19f * (int)Event.Class + (named ? 0.25f : 0f));
 
         private static int PaintCount(VehicleBodySet garage) => Mathf.Min(garage.PaintCount, 20);
 

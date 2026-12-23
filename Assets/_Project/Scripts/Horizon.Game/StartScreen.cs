@@ -211,6 +211,27 @@ namespace Horizon.Game
             RefreshAll();
         }
 
+        /// <summary>
+        /// Shows the car dressed in something that has not been paid for, or in its own things again. Only what is
+        /// seen changes: the car is not set down anew, so it can follow a finger on a slider.
+        /// </summary>
+        public void TryLook(CarLook look)
+        {
+            tryLook = look;
+            if (bodySet == null)
+            {
+                return;
+            }
+
+            bodySet.Wear(look ?? CareerBook.LookOf(CareerBook.CarOf(ShownCar(bodySet.BodyCount))));
+            if (shownIn != null)
+            {
+                shownIn.Show(bodySet);
+            }
+        }
+
+        private CarLook tryLook;
+
         /// <summary>The garage page is up. Its own camera takes over from the one on the front page.</summary>
         public void OpenGarage(GarageStage stage)
         {
@@ -235,6 +256,12 @@ namespace Horizon.Game
 
             shownIn = null;
             fade?.Cut();
+            if (tryLook != null)
+            {
+                tryLook = null;
+                ApplyCar();
+            }
+
             if (tryCar >= 0 || tryPaint >= 0 || tryRim >= 0 || tryCabin >= 0)
             {
                 tryCar = tryPaint = tryRim = tryCabin = -1;
@@ -440,6 +467,9 @@ namespace Horizon.Game
             }
 
             int car = ShownCar(bodySet.BodyCount);
+            CarLook look = tryLook ?? (tryCar >= 0 ? null : CareerBook.LookOf(CareerBook.CarOf(car)));
+            bodySet.Dresser?.Take(look);
+            ExhaustSmoke.NitroColour = CarLook.FlameColours[look != null ? look.Of[CarLook.Flame] : 0];
             bodySet.Select(car, ShownPaint(bodySet.PaintCount), CareerBook.ConfigOf(car, bodySet.ConfigOf(car)));
             FitBottle(car);
             bodySet.SetRim(ShownRim);

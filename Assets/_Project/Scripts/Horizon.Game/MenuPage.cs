@@ -61,5 +61,8 @@ namespace Horizon.Game
         RacePaused = 16,
 
         Tuning = 17,
+
+        /// <summary>Bodywork, paint and everything that glows.</summary>
+        Looks = 18,
     }
 }

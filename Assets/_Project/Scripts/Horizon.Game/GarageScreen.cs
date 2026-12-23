@@ -30,6 +30,7 @@ namespace Horizon.Game
         [SerializeField] private Button buy;
         [SerializeField] private Text buyLabel;
         [SerializeField] private Button tune;
+        [SerializeField] private Button looks;
 
         private CanvasScaler scaler;
 
@@ -109,6 +110,7 @@ namespace Horizon.Game
             {
                 buy.gameObject.SetActive(aCar);
                 tune.gameObject.SetActive(!aCar);
+                looks.gameObject.SetActive(!aCar);
             }
 
             if (!shut)

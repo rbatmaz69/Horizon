@@ -126,6 +126,20 @@ namespace Horizon.Game
             return config;
         }
 
+        /// <summary>How a car of the player's own is dressed.</summary>
+        public static CarLook LookOf(OwnedCar car)
+        {
+            if (car == null)
+            {
+                return null;
+            }
+
+            var look = new CarLook { Custom = car.Custom, Plate = car.Plate };
+            Array.Copy(car.Look, look.Of, CarLook.Kinds);
+            Array.Copy(car.VinylColours, look.VinylColours, look.VinylColours.Length);
+            return look;
+        }
+
         public static float[] SettingsOf(OwnedCar car)
         {
             var settings = new float[OwnedCar.Sliders];
@@ -169,6 +183,7 @@ namespace Horizon.Game
             {
                 case GiftKind.Paint:
                     car.Paint = index;
+                    car.Custom = -1;
                     break;
                 case GiftKind.Rim:
                     car.Rim = index;
