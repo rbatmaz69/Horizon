@@ -1,6 +1,6 @@
 # Road to 1.0.0
 
-Where the work stands. The branch is `release/1.0`; `main` is untouched until the release.
+Where the work stands. The branch is `release/1.0`; merged into `main` for 1.0.0.
 
 | Block | State |
 |---|---|
@@ -17,7 +17,7 @@ Where the work stands. The branch is `release/1.0`; `main` is untouched until th
 | 10 Events and balance | done |
 | 11 Sound | done |
 | 12 LAN races | done |
-| 13 Polish and release | in progress |
+| 13 Polish and release | done |
 
 ## Decisions
 
@@ -50,3 +50,9 @@ Where the work stands. The branch is `release/1.0`; `main` is untouched until th
 - No police. It would be a game of its own.
 - Races in a room pay nothing, because they could be given away between friends.
 - Nobody has driven this on a real phone. Frame rate, heat, touch, vibration and two phones in one network are open.
+
+## The release
+
+- APK 302 MB. In Google's emulator (Android 15, arm64): a fresh install, an update over 0.9.1 with its journal kept, a race, the back key,
+  German, and a career that is still there after the app was killed in the middle of a race.
+- `Measure Flicker`: nought of 6000 pictures.
