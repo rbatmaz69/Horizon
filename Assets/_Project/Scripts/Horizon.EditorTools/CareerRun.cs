@@ -26,6 +26,16 @@ namespace Horizon.EditorTools
             EditorApplication.EnterPlaymode();
         }
 
+        private const string RoomKey = "Horizon.RoomRun.Pending";
+
+        [MenuItem("Tools/Horizon/Drive a Shared Race")]
+        public static void DriveRoom()
+        {
+            EditorSceneManager.OpenScene("Assets/_Project/Scenes/Bootstrap.unity", OpenSceneMode.Single);
+            SessionState.SetBool(RoomKey, true);
+            EditorApplication.EnterPlaymode();
+        }
+
         [InitializeOnLoadMethod]
         private static void Hook() => EditorApplication.playModeStateChanged += change =>
         {
@@ -33,6 +43,12 @@ namespace Horizon.EditorTools
             {
                 SessionState.SetBool(PendingKey, false);
                 new GameObject("CareerRun").AddComponent<CareerRunRunner>();
+            }
+
+            if (change == PlayModeStateChange.EnteredPlayMode && SessionState.GetBool(RoomKey, false))
+            {
+                SessionState.SetBool(RoomKey, false);
+                new GameObject("RoomRun").AddComponent<RoomRunRunner>();
             }
 
             if (change == PlayModeStateChange.EnteredPlayMode && SessionState.GetBool(FreeKey, false))
