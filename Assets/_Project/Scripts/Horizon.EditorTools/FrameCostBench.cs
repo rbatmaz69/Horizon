@@ -147,7 +147,7 @@ namespace Horizon.EditorTools
         /// <c>DriverPreviewRenderer</c>. Returns −1 when no level points at it, which the runner
         /// reports rather than silently measuring the wrong one.</para>
         /// </summary>
-        private static int FindMobileQualityLevel()
+        internal static int FindMobileQualityLevel()
         {
             var mobile = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(
                 PrototypeSetup.MobilePipelinePath);
