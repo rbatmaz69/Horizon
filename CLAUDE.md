@@ -817,15 +817,9 @@ stage-C leg is 300 m of which the straight halves are 143 m each, while a 190 m 
 approach at either end needs 310. `TunnelBuilder` also sweeps its massif 40 m to each side, which the
 26–36 m hairpins here clear comfortably where the pass's 20 m ones barely do.
 
-**Traffic does not use the ramp, and this is now the only road in the world where that is a
-limitation rather than a decision.** `TrafficNetworkBuilder` is written for exactly one interchange —
-scalar parameters, one `bool merging`, one node, and a lane cut that breaks the nearside westbound lane
-into exactly two pieces. `BuildMotorwayMerge` now takes a name so a second wedge does not overwrite the
-first's mesh asset, and the second call throws its out-params away. Cars stream past this exit and none
-of them take it. **`BranchRoad` does not reach it**: that mechanism cuts a *trunk* lane pair, and a
-motorway carriageway is four `Highway` lanes whose nearside one is the only one a diverge may touch —
-which is `AddInterchangeLanes`' problem mirrored, and its own change. The two circuits are deliberately
-empty; this one is not.
+**Traffic drives the climb and joins the motorway at its foot.** `TrafficNetworkBuilder` takes a list of
+`Interchange`s now, and this is the second one. Nobody turns *off* the motorway here: the ramp points the way the
+traffic goes, so a car leaving it would have to turn round on it. The cars going uphill come into being on the climb.
 
 **The mountain is not visible from the motorway, and the stack was turned for nothing.** Its grain was
 aimed south so the wall would face the road that leads to it; the frame taken to check that came back
@@ -1313,12 +1307,18 @@ is now drawn twice over with a seam between: the merged tile meshes are the **fa
 `NearFieldRenderer` draws the plants round the camera **instanced**, from thirty prototypes
 (`NearPlantMeshes`), at 80 m on Balanced.
 
-**One circle decides both halves, per plant.** Every baked vertex carries the way to its own trunk
-(`TEXCOORD0`, two half floats), so the shared shader folds a plant away as a whole when that trunk is
+**One circle decides both halves, per plant.** Every baked vertex carries its own trunk
+(`TEXCOORD0`), so the shared shader folds a plant away as a whole when that trunk is
 inside `_HorizonNearCentre`, and the renderer asks the same question of the same trunk before drawing the
-detailed one. No tile pops and nothing is drawn twice. Anything that is not a plant carries an offset of
-thirty kilometres. `VegetationMeshBuffer.Finish` ends a plant and does all of it: wind, offset, shade and
+detailed one. No tile pops and nothing is drawn twice. Anything that is not a plant says so. `VegetationMeshBuffer.Finish` ends a plant and does all of it: wind, offset, shade and
 the record. **A plant added without it stands inside its own detailed copy.**
+
+**It carries the trunk and never the way to it.** Each corner used to add an offset to its own rounded place, and the
+corners of one plant came out three millimetres apart. Whenever the edge of the circle passed between them, some
+corners folded away and the rest did not, and one triangle lay across the whole screen for one frame. The driver
+reported it as fragments flickering; no still picture could. `ToFarMesh` writes the same bits to every corner,
+`ValidateFarPlants` counts triangles that disagree, and `Tools > Horizon > Measure Flicker` drives a camera through
+three woods and counts what differs from both the frame before and the one after: 29 in 6000 pictures, and then none.
 
 **The record's size is measured off the baked plant, never drawn again from the seed.** Two copies of a
 random sequence agree until one is retuned, and what shows is a tree that changes height as you drive up.
@@ -1339,7 +1339,7 @@ Meshes were nineteen twentieths of the app: 1.3 GB unpacked, and the baked plant
 24 bytes a corner and three corners to every facet. They are 454 MB now, and the pictures are the same. The APK went from 583 MB to 278.
 
 - **`Horizon/FarPlant` works a facet's normal out from the pixels next to it**, so a baked plant carries none and its
-  corners are shared. A corner is 16 bytes: a place as a share of the tile's own box, a colour, the way to its trunk.
+  corners are shared. A corner is 16 bytes: a place as a share of the tile's own box, a colour, its trunk.
   The object is therefore scaled by the box (`VegetationBuilder.BuildTile`'s `frame`). Anything that needs a normal of
   its own does not belong in that mesh.
 - `HorizonAssetUtility.PackNormals` puts every other tile's normals into four bytes. Its places stay whole floats,
@@ -2481,12 +2481,30 @@ cannot hold a picture when the thing in it is a different size.
 - **`TyreMarks` is one ring mesh and `WheelSpray` two emitters.** Puffs are lit by the fog's colour, because the
   particle shader is unlit and smoke glowed at midnight, and are spread over the ground covered since the last
   frame, or at speed they are beads on a string.
-- **The steering wheel is taken out of the modelled body** by what it is, a loose ring in the trim slot
-  (`CarModels.TakeSteeringWheel`), and one that turns stands there. The driver's view is placed off it. Placed
-  off the windscreen it was in front of the dashboard in the two cars whose glass stands upright.
 - **How a control is shaped is `SteerCurve`, per method.** Views are `CameraView`, saved by index: append only.
 
 `CarPreview_View_<body>_{Far,Bonnet,Driver,Back,Lean}.png` come out of `Render Car Drive Preview`.
+
+### The cockpit
+
+- **Every car has its own**, built by `Tools/Blender/cars/cockpit.py` from a style in the car's own script. The body is
+  hollowed out first; it used to be a closed box with a lid at the window line, and that lid was all a driver saw.
+- **The eye is found and not placed.** `cockpit.py` stops with an error unless the road shows from twelve metres, forty-five
+  per cent of the picture is glass and the rim is under the horizon. It writes the eye, the dials and the wipers to
+  `<Car>.cockpit.json`, and `CabinModels` reads them from there.
+- **One mesh and one material** (`Horizon/Cabin`): colour and baked shade in the rgb, what it is made of in the alpha.
+  Between 0.80 and 0.97 the alpha is the shade of cloth, which is what `_HorizonCabinTint` puts another colour on.
+- The hands, the wheel and the wipers are parts of their own, moved by `Cockpit`. `CockpitDirector` tells it whether
+  anybody sits there, how much it rains, and shuts the doors on the sound.
+- Rain on the glass is kept off the dashboard by a stencil the cabin writes.
+- A part shared by all cars still needs an asset per car: `ReplaceAsset` on one path thirteen times took the hands out of
+  the twelve cars before.
+
+### The frame rate
+
+`FrameGovernor` gives things up one at a time while frames come late: grass, plants, traffic, bloom, and the resolution
+last. It waits longer each time a step back up did not hold. **It writes the render scale in a player only**; in the
+editor that is the asset. `DriveDebugOverlay` says how much has been given up.
 
 ## What the phone feels
 
@@ -2641,7 +2659,12 @@ takes `CarPreview_Tail_<body>_Reverse.png` with the two lamp slots swapped to `M
 behind, because the subject is a lens a few centimetres across. A lamp that can only be judged unlit is
 judged wrong.
 
-**Traffic indicates; the player's car does not yet.** The turn is chosen forty-five metres out, or three
+**The player's indicators and horn** are `VehicleSignals`, with `SignalControls` for thumb and keys. The lenses are two
+slots at the end of the player's own bodies, carved out of the lamps by `indicators.py`; a remote car has neither, since
+nothing on the wire says it. One goes off by itself once the car has turned and is straight again, read off its heading.
+The horn makes the nearest car ahead hurry and move over (`TrafficDirector.Honk`), at most once in four seconds.
+
+**Traffic indicates too.** The turn is chosen forty-five metres out, or three
 seconds, and read from the road left to the road joined. Never from the connector's own ends: a turn is cut
 across the junction, so its curve starts and stops at angles of its own.
 
@@ -2724,9 +2747,7 @@ That last pair is what says the new lanes were baked against the right `RoadShap
 `CheckLanesFollowTheTrunkRoad` exists for, on a road that had been in its list, uselessly, since before
 it carried anything.
 
-**One road is still empty as a limitation rather than as a decision**, and it is named where it lives:
-the Weissjoch ramp leaves a motorway carriageway, which is four `Highway` lanes rather than a trunk
-pair, and a diverge may only touch the nearside one. Both circuits are empty on purpose.
+**Both circuits are empty on purpose.** The Weissjoch has its lanes from `Interchange`, not from a fork.
 
 ## The car in its own shadow
 
@@ -4050,6 +4071,9 @@ could never be reached. The stops (`StopAt`, `StopKeyOf`) come from the courses'
 - **Motifs**, one per region: `PhotoMode.MotifInView` asks for it in the frame, within 400 m, with nothing in the way.
 - **Scenic drives** set one `Destination` after another. Taking the pin away ends one, and nothing says so. Their sky
   is `PlayerChoices.WeatherForNow`, which is never saved; **anything that acts on the weather reads `WeatherNow`.**
+- **Tasks** (`DriveTasks`, key `Task.<id>`) are deliveries, clean drives and photo jobs. No clock and no failing: a knock
+  makes a delivery worse and not undone, and a drive that was not clean waits in the journal. The first two run on
+  `ScenicDriveDirector.Follow`. A photo job counts whenever its picture is taken, picked or not.
 - **Gifts** are the table in `Rewards`. Bodies, paints and rims are appended to their own lists and never inserted. What
   was free before the journal stays free. A locked one can be tried on in the garage: `StartScreen.tryCar` and its two
   neighbours are never saved and are taken off when the page closes.
