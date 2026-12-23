@@ -3,6 +3,8 @@ using Horizon.Atmosphere;
 using Horizon.Input;
 using Horizon.Vehicle;
 using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.UI;
 
 namespace Horizon.Game
@@ -110,6 +112,25 @@ namespace Horizon.Game
 
         public bool IsPaused { get; private set; }
 
+        // Taken from the events and not from wasPressedThisFrame. Android has no keyboard until its back key is
+        // pressed, and a back gesture is down and up in one go: the press that brought the keyboard was always lost.
+        private bool backDown;
+        private bool backPressed;
+
+        private void OnEnable() => InputSystem.onEvent += WatchBack;
+
+        private void OnDisable() => InputSystem.onEvent -= WatchBack;
+
+        private void WatchBack(InputEventPtr happened, InputDevice device)
+        {
+            if (device is Keyboard keyboard && keyboard.escapeKey.ReadValueFromEvent(happened, out float value))
+            {
+                bool down = value > 0.5f;
+                backPressed |= down && !backDown;
+                backDown = down;
+            }
+        }
+
         /// <summary>
         /// Finds the player's car, if it has arrived.
         ///
@@ -157,11 +178,12 @@ namespace Horizon.Game
 
             // Escape on desktop, the hardware back button on Android — a phone player reaches for back
             // before they look for a button.
-            if (UnityEngine.InputSystem.Keyboard.current == null
-                || !UnityEngine.InputSystem.Keyboard.current.escapeKey.wasPressedThisFrame)
+            if (!backPressed)
             {
                 return;
             }
+
+            backPressed = false;
 
             // On the start screen it means "back a page", never "resume". Resuming from there would
             // unfreeze the world behind the start screen's opaque backdrop, which is still up until the
