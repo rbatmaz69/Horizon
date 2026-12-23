@@ -73,6 +73,13 @@ namespace Horizon.EditorTools
                 CheckTune((MusicPlace)place);
             }
 
+            for (int i = 0; i < Game.RaceAudio.CueCount; i++)
+            {
+                float[] cue = Game.RaceAudio.Build((Game.RaceAudio.Cue)i);
+                Save(Path.Combine(folder, $"Cue_{(Game.RaceAudio.Cue)i}.wav"), cue, cue.Length, 32000, 1);
+                report.Append($"\n  Cue {(Game.RaceAudio.Cue)i}: {cue.Length / 32000f:0.00} s, {Loudness(cue, cue.Length):0.0} dB");
+            }
+
             report.Append(string.Concat(lines));
             Debug.Log(report.ToString());
         }
@@ -81,6 +88,11 @@ namespace Horizon.EditorTools
         private static void CheckTune(MusicPlace place)
         {
             MusicTheme theme = MusicTheme.For(place);
+            if (theme.IsRace && (theme.Kick.Length != 16 || theme.Snare.Length != 16 || theme.Hat.Length != 16 || theme.BassLine.Length != 16))
+            {
+                Debug.LogError($"[Horizon] A drum line of '{place}' is not sixteen steps long.");
+            }
+
             foreach (int[] phrase in new[] { theme.PhraseA, theme.PhraseB })
             {
                 int eighths = 0;

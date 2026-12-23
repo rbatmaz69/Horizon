@@ -385,6 +385,7 @@ namespace Horizon.Game
             { "Tap a place to drive there", "Tippe auf einen Ort, um ihn als Ziel zu setzen" },
             { "Remove destination", "Ziel entfernen" },
             { "a road", "Straße" },
+            { "Race music", "Rennmusik" },
             { "The Pass", "Passstraße" },
             { "Westmeer", "Westmeer" },
             { "Autobahn", "Autobahn" },

@@ -46,6 +46,9 @@ namespace Horizon.Game
         /// <summary>The meeting point the car is standing at, or -1.</summary>
         public int AtMeeting { get; private set; } = -1;
 
+        /// <summary>The meeting near enough for its music, or -1.</summary>
+        public int MeetingInEarshot { get; private set; } = -1;
+
         /// <summary>For the checks: whether anybody is out there, and where.</summary>
         public RivalCar Roaming => roaming ? world.Rival(Roamer) : null;
         public int Parked { get; private set; } = -1;
@@ -122,7 +125,7 @@ namespace Horizon.Game
 
             roaming = dueling = false;
             InReach = null;
-            Parked = AtMeeting = -1;
+            Parked = AtMeeting = MeetingInEarshot = -1;
             wait = 30f;
             FreeConfigs();
         }
@@ -245,6 +248,8 @@ namespace Horizon.Game
 
             bool standing = nearest >= 0 && best < MeetingReach * MeetingReach && vehicle.SpeedKmh < 5f;
             AtMeeting = standing ? nearest : -1;
+            float earshot = MeetingInEarshot >= 0 ? 130f : 90f;
+            MeetingInEarshot = nearest >= 0 && best < earshot * earshot ? nearest : -1;
         }
 
         private void Fill(int meeting)

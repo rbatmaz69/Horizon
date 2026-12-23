@@ -52,6 +52,8 @@ namespace Horizon.Music
         private bool answering;
         private int turn;
 
+        private int raceSection;
+
         private float highLeft;
         private float highRight;
 
@@ -74,12 +76,29 @@ namespace Horizon.Music
         /// <summary>Drops the tune and begins at once with whatever is asked for next.</summary>
         public void Restart()
         {
+            raceSection = 0;
             voices.Silence();
             theme = null;
             playing = -1;
             silence = 0f;
             fade = 1f;
             fading = false;
+        }
+
+        /// <summary>
+        /// Whether the tune that is wanted has to begin now and not after the old one's fade and the pause: a race
+        /// does not wait for a waltz to end. Called from the thread that renders.
+        /// </summary>
+        public bool TakeCut()
+        {
+            int wanted = asked;
+            if (wanted < 0 || !MusicTheme.For((MusicPlace)(wanted / 16)).IsRace || (playing >= 0 && playing / 16 == wanted / 16))
+            {
+                return false;
+            }
+
+            Restart();
+            return true;
         }
 
         /// <summary>Fills interleaved stereo.</summary>
@@ -158,7 +177,7 @@ namespace Horizon.Music
             // A place that is asked for again is not a new one: only its own pause was in the way.
             playing = wanted;
             theme = MusicTheme.For((MusicPlace)(wanted / 16));
-            hour = (MusicHour)(wanted % 16);
+            hour = theme.IsRace ? MusicHour.Day : (MusicHour)(wanted % 16);
             section = 0;
             bar = 0;
             sections = hour == MusicHour.Night ? 6 : 7 + (int)(Next() * 2.99f);
@@ -180,6 +199,12 @@ namespace Horizon.Music
 
         private void PlayBar()
         {
+            if (theme.IsRace)
+            {
+                PlayRaceBar();
+                return;
+            }
+
             float eighth = EighthLength();
             int length = theme.Bar;
             bool last = section == sections - 1;
@@ -234,6 +259,114 @@ namespace Horizon.Music
             {
                 bar = 0;
                 section++;
+            }
+        }
+
+        /// <summary>
+        /// A bar of a race tune: an opening of drums and bass, the tune, the other half of it, a stretch where the
+        /// drums drop out, and round again for as long as the race is.
+        /// </summary>
+        private void PlayRaceBar()
+        {
+            float eighth = EighthLength();
+            float barLength = eighth * theme.Bar;
+            bool opening = raceSection == 0;
+            int part = opening ? -1 : (raceSection - 1) % 8;
+            bool second = part == 2 || part == 5 || part == 6;
+            bool dropped = part == 3;
+            int[] progression = second ? theme.ChordsB : theme.ChordsA;
+            int root = progression[bar];
+            Voicing(root);
+
+            if (!opening || bar >= 2)
+            {
+                for (int i = 0; i < theme.Voices; i++)
+                {
+                    voices.Start(Instrument.Pad, chord[i], dropped ? 1.1f : 0.62f,
+                        -0.7f + 1.4f * i / Math.Max(1, theme.Voices - 1), 0, (int)barLength);
+                }
+            }
+
+            for (int i = 0; i < theme.Bar; i++)
+            {
+                int which = theme.FigurePattern[i];
+                if (which >= 0 && !(opening && bar < 2) && (part < 0 || dropped || second || i % 2 == 1 || Next() < 0.7f))
+                {
+                    voices.Start(theme.Figure, chord[which % theme.Voices] + (which >= theme.Voices ? 12 : 0),
+                        (dropped ? 0.75f : 0.5f) * (0.85f + 0.3f * Next()), i % 2 == 0 ? -0.45f : 0.45f,
+                        (int)(i * eighth), (int)(eighth * 0.9f));
+                }
+            }
+
+            if (part >= 0 && (!dropped || bar >= 2))
+            {
+                if (bar == 0)
+                {
+                    lead = part == 4 && Next() < 0.6f ? theme.Answer : theme.Lead;
+                }
+
+                PlayPhrase(second ? theme.PhraseB : theme.PhraseA, eighth);
+            }
+
+            PlayBand(root, eighth * 0.5f, dropped);
+
+            toNextBar += barLength;
+            if (++bar == 4)
+            {
+                bar = 0;
+                raceSection = raceSection >= 8 ? 1 : raceSection + 1;
+            }
+        }
+
+        private void PlayBand(int root, float step, bool dropped)
+        {
+            int low = Note(root);
+            while (low > 47)
+            {
+                low -= 12;
+            }
+
+            while (low < 36)
+            {
+                low += 12;
+            }
+
+            bool fill = bar == 3;
+            for (int i = 0; i < 16; i++)
+            {
+                int at = (int)(i * step);
+
+                // Out of the quiet stretch on a roll that gets louder.
+                bool roll = fill && (dropped ? i >= 4 : i >= 12);
+                char snare = roll ? 'x' : theme.Snare[i];
+                if (snare != '.' && (!dropped || roll))
+                {
+                    voices.Start(Instrument.Snare, 60, roll ? 0.35f + 0.6f * i / 15f : snare == 'x' ? 1f : 0.38f, 0.05f, at, 4000);
+                }
+
+                if (dropped && !(fill && i >= 12))
+                {
+                    continue;
+                }
+
+                if (theme.Kick[i] != '.' && !(roll && dropped))
+                {
+                    voices.Start(Instrument.Kick, 36, 1f, 0f, at, 6000);
+                }
+
+                char hat = theme.Hat[i];
+                if (hat != '.')
+                {
+                    voices.Start(hat == 'O' ? Instrument.OpenHat : Instrument.Hat, 60,
+                        (hat == 'o' ? 0.55f : 1f) * (0.85f + 0.3f * Next()), 0.3f, at, hat == 'O' ? 5000 : 1200);
+                }
+
+                char bass = theme.BassLine[i];
+                if (bass != '.')
+                {
+                    int up = bass == '8' ? 12 : bass == '7' ? 10 : bass == '5' ? 7 : 0;
+                    voices.Start(Instrument.Growl, low + up, bass == 'r' ? 1f : 0.85f, 0f, at, (int)(step * 1.7f));
+                }
             }
         }
 

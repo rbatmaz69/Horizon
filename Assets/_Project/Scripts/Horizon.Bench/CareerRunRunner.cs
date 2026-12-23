@@ -177,6 +177,8 @@ namespace Horizon.EditorTools
             yield return Follow(id, mustArrive);
         }
 
+        private int heardTune = -1;
+
         private IEnumerator Follow(string id, bool mustArrive)
         {
             if (!RaceDirector.IsRacing)
@@ -188,7 +190,10 @@ namespace Horizon.EditorTools
             float limit = race.Route.LapLength * session.Laps / 9f + 60f;
             float real = Time.realtimeSinceStartup;
             float stuck = 0f;
-            int resets = 0;
+            int resets = 0, voices = 0;
+            var music = FindFirstObjectByType<MusicDirector>();
+            var rivals = FindFirstObjectByType<RivalVoices>();
+            int before = music.Underruns;
             Time.captureDeltaTime = 0.1f;
             while (RaceDirector.IsRacing && session.Now < limit)
             {
@@ -200,6 +205,8 @@ namespace Horizon.EditorTools
                     resets++;
                 }
 
+                voices = Mathf.Max(voices, rivals.Sounding);
+                heardTune = Mathf.Max(heardTune, music.RaceTune);
                 yield return null;
             }
 
@@ -215,6 +222,8 @@ namespace Horizon.EditorTools
             Check($"{id}: {said}, {resets} resets, {Time.realtimeSinceStartup - real:0} s of real time",
                 home && (!mustArrive || report.Result.Finished) && Time.timeScale == 0f
                 && Get<MenuPanels>().Current == (int)MenuPage.Result);
+            Debug.Log($"[Flow]      heard: race tune {heardTune}, {voices} rival engines at most, {music.Underruns - before} gaps in the music");
+            heardTune = -1;
             if (home && race.Medals[0] > 0f)
             {
                 Debug.Log($"[Flow]      medals {race.Medals[0]:0.0} / {race.Medals[1]:0.0} / {race.Medals[2]:0.0}");

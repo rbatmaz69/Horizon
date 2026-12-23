@@ -82,6 +82,7 @@ namespace Horizon.Game
         private const string VehicleVolumeKey = "Horizon.Volume.Vehicle";
         private const string InterfaceVolumeKey = "Horizon.Volume.Interface";
         private const string MusicVolumeKey = "Horizon.Volume.Music";
+        private const string RaceMusicKey = "Horizon.RaceMusic";
         private const string HapticsKey = "Horizon.Haptics";
         private const string HoldFrameRateKey = "Horizon.HoldFrameRate";
         private const string SeatHeightKey = "Horizon.Seat.Height";
@@ -319,6 +320,9 @@ namespace Horizon.Game
         /// </summary>
         public static bool Haptics { get; set; } = true;
 
+        /// <summary>Whether a race has music of its own. Off, the country's tune plays on.</summary>
+        public static bool RaceMusic { get; set; } = true;
+
         /// <summary>Whether FrameGovernor may draw less than the preset says when the phone falls behind.</summary>
         public static bool HoldFrameRate { get; set; } = true;
 
@@ -477,6 +481,7 @@ namespace Horizon.Game
             InterfaceVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(InterfaceVolumeKey, 1f));
             MusicVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(MusicVolumeKey, DefaultMusicVolume));
             Haptics = PlayerPrefs.GetInt(HapticsKey, 1) != 0;
+            RaceMusic = PlayerPrefs.GetInt(RaceMusicKey, 1) != 0;
             HoldFrameRate = PlayerPrefs.GetInt(HoldFrameRateKey, 1) != 0;
             SeatHeight = Mathf.Clamp01(PlayerPrefs.GetFloat(SeatHeightKey, 0.5f));
             SeatLens = Mathf.Clamp01(PlayerPrefs.GetFloat(SeatLensKey, 0.5f));
@@ -541,6 +546,7 @@ namespace Horizon.Game
             PlayerPrefs.SetFloat(InterfaceVolumeKey, InterfaceVolume);
             PlayerPrefs.SetFloat(MusicVolumeKey, MusicVolume);
             PlayerPrefs.SetInt(HapticsKey, Haptics ? 1 : 0);
+            PlayerPrefs.SetInt(RaceMusicKey, RaceMusic ? 1 : 0);
             PlayerPrefs.SetInt(HoldFrameRateKey, HoldFrameRate ? 1 : 0);
             PlayerPrefs.SetFloat(SeatHeightKey, SeatHeight);
             PlayerPrefs.SetFloat(SeatLensKey, SeatLens);

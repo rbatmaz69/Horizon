@@ -124,6 +124,7 @@ namespace Horizon.EditorTools
                 serialized.FindProperty("languageLabel").objectReferenceValue = settings.LanguageValue;
                 serialized.FindProperty("driftHelpLabel").objectReferenceValue = settings.DriftValue;
                 serialized.FindProperty("gearboxLabel").objectReferenceValue = settings.GearsValue;
+                serialized.FindProperty("raceMusicLabel").objectReferenceValue = settings.RaceMusicValue;
                 serialized.FindProperty("hapticsLabel").objectReferenceValue = settings.HapticsValue;
                 serialized.FindProperty("ghostLabel").objectReferenceValue = settings.GhostValue;
                 serialized.FindProperty("frameRateLabel").objectReferenceValue = settings.FrameRateValue;
@@ -1972,6 +1973,7 @@ namespace Horizon.EditorTools
             public Button Language;
             public Button Hints;
             public Button Haptics;
+            public Button RaceMusic;
             public Button Ghost;
             public Button[] Quality;
             public Text SteeringValue;
@@ -1983,6 +1985,7 @@ namespace Horizon.EditorTools
             public Text QuietValue;
             public Text LanguageValue;
             public Text HapticsValue;
+            public Text RaceMusicValue;
             public Text GhostValue;
             public Button FrameRate;
             public Text FrameRateValue;
@@ -2048,6 +2051,7 @@ namespace Horizon.EditorTools
             Heading(tabs[3], "Music");
             page.Music = BuildVolumeSlider(tabs[3], box, "Music");
             page.Music.value = PlayerChoices.DefaultMusicVolume;
+            page.RaceMusic = SummaryRow(tabs[3], box, "Race music", SettingRow, out page.RaceMusicValue);
             Heading(tabs[3], "Menu");
             page.Interface = BuildVolumeSlider(tabs[3], box, "Interface");
             page.Haptics = SummaryRow(tabs[3], box, "Vibration", SettingRow, out page.HapticsValue);
@@ -2257,6 +2261,7 @@ namespace Horizon.EditorTools
             Bind(page.Quiet, menu, nameof(PauseMenu.ToggleQuietHud));
             Bind(page.Language, menu, nameof(PauseMenu.CycleLanguage));
             Bind(page.Hints, hints, nameof(DriveHints.Again));
+            Bind(page.RaceMusic, menu, nameof(PauseMenu.ToggleRaceMusic));
             Bind(page.Haptics, menu, nameof(PauseMenu.ToggleHaptics));
             Bind(page.Ghost, menu, nameof(PauseMenu.ToggleGhost));
             Bind(page.FrameRate, menu, nameof(PauseMenu.ToggleHoldFrameRate));

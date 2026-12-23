@@ -53,6 +53,7 @@ namespace Horizon.Game
         [SerializeField] private Slider interfaceVolumeSlider;
         [SerializeField] private Slider musicVolumeSlider;
         [SerializeField] private Text hapticsLabel;
+        [SerializeField] private Text raceMusicLabel;
         [SerializeField] private Text ghostLabel;
         [SerializeField] private Text frameRateLabel;
         [SerializeField] private Slider seatHeightSlider;
@@ -708,6 +709,13 @@ namespace Horizon.Game
             RefreshAudio();
         }
 
+        public void ToggleRaceMusic()
+        {
+            PlayerChoices.RaceMusic = !PlayerChoices.RaceMusic;
+            PlayerChoices.Save();
+            RefreshAudio();
+        }
+
         /// <summary>Whether the best lap drives along. LapGhost reads it every frame.</summary>
         public void ToggleGhost()
         {
@@ -900,6 +908,8 @@ namespace Horizon.Game
             {
                 ghostLabel.text = OnOff(PlayerChoices.Ghost);
             }
+
+            Write(raceMusicLabel, OnOff(PlayerChoices.RaceMusic));
 
             if (hapticsLabel != null)
             {

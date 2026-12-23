@@ -6640,6 +6640,10 @@ namespace Horizon.EditorTools
             root.AddComponent<AudioDirector>();
             root.AddComponent<AudioSource>().playOnAwake = false;
             root.AddComponent<MusicDirector>();
+            var raceSounds = new GameObject("RaceSounds");
+            raceSounds.transform.SetParent(root.transform, false);
+            raceSounds.AddComponent<RaceAudio>();
+            raceSounds.AddComponent<RivalVoices>();
 
             // On the Bootstrap object, because what it counts has to survive a zone change and because
             // the car it reads does not exist until the additive load has finished.
