@@ -3637,63 +3637,59 @@ twelve bobbing at a pontoon, and it is its own change.
 
 ## The menu
 
-Three things, and one of them is blocked on a file nobody in this repository can author.
+**Twelve pages, each a column down the left and the world to the right of it.** `MenuUiSetup.Page` draws the shade
+and hands back the column; a page is what is shown, so `Register` takes the column's parent. The title and the way
+back stand in the same place everywhere, which is why Back is not in the column. A column has 880 units, and
+`ValidatePageHeights` lays out every tab in turn to measure it. The map, the photo page and the layout page have
+no column and are measured by nothing; their pictures stand in.
 
-**The start screen was a black rectangle with buttons on it, while the world was already loaded, lit
-and being held at `timeScale` zero behind it.** `BuildBackdrop` put the panel colour at full alpha over
-everything — so the first thing anybody ever saw of this game was the one frame in it with no game in
-it. It is a scrim at 0.45 now. Nothing anybody has to read is any less legible, because every page
-carries its own 0.88 panel; what changed is the surround.
+`MenuTint` is far thinner than `ControlTint`. Blending is linear, so a tenth of a pale colour over a dark page is
+already a light brown, and at 0.30 the lettering was white on beige.
 
-**The car goes to the chosen place when the screen opens, not at Drive.** It has always been moved
-there eventually, and `SelectPlace` has always moved it the moment a different one is picked — so the
-only state that was ever wrong was the first, where the screen opened on whatever corner of the world
-the saved scene happened to be parked in. One call in `Start`, and the start screen becomes a preview
-of the choice rather than a menu in front of one.
+**`Tools > Horizon > Rebuild Menus Only` takes twenty seconds.** It rebuilds Bootstrap over the world as it was last
+built, and reads the start places back out of the scene it replaces. Anything baked into `WorldMap` still needs the
+whole rebuild.
 
-**And the camera orbits it, using `PhotoMode` rather than a second class.** That component already
-does exactly this — take the rig over, orbit the parked car, give it back — and two things flying one
-camera is the second opinion this project keeps refusing. The flag that separates them is
-`useControls`: false is the start screen, and it exists because the photo page's four sliders belong
-to a page nobody has opened, one of them writes the clock, and the hour the player chose would
-otherwise be dragged to that page's default the moment the game started.
+- **A label a unit too low for its font used to vanish.** `Text` truncates by the line, and Barlow is a fifth taller
+  than its size. `TouchUiSetup.Label` lets it overflow. The clock on the trip page was missing for that reason, with
+  the right text in it.
+- **The font is Barlow**, OFL, with its licence beside it. It has every letter of the four languages on the map, and
+  none of the arrows: check `Horizon.ttf` before writing a symbol into a caption.
+- **Switch the object the runtime switches.** The full map's names were built with their holder off, `MapScreen` turned
+  on the label inside it, and no place on that map ever had its name. Only the running page showed it.
+- **The component goes on the group, not on the panel it hides.** `MenuPanels` switches pages off, and a switched-off
+  behaviour is not updated. `GarageScreen` is on its page because it wants exactly that.
 
-**`PhotoMode` was on the panel it belongs to, and that is a bug the preview found.** `MenuPanels`
-switches a page off when another is shown, and a `MonoBehaviour` on a disabled object stops being
-updated — so the start screen's orbit would never have run one frame, and the photo page's would have
-begun only when the page was opened. It is the rule `BuildNoticeLine` already records, one page along:
-**the component goes on the group, not on the panel it hides.** What surfaced it was the new frame
-reporting "no car or no PhotoMode in the scenes" against scenes that had both.
+**The start screen films the place that is chosen.** `PhotoMode.Film` takes turns between an orbit of the car and a
+glide along the nearest traffic lane, with a dip between them, and keeps out of tunnels.
 
-**`HudPreview_Start` is the one frame in that tool not taken against a flat colour.** Every other shot
-there is composited over a grey by an orthographic camera twenty kilometres above the world, which is
-right for judging a HUD and useless for judging a backdrop whose whole change is what shows through
-it. This one uses a perspective camera standing where the showcase stands — asked for through
-`PhotoMode.ShowcaseAt`, which is public for that caller alone, because a tool carrying its own copy of
-the distance, the height, the lens and the sideways bias would photograph a framing the game does not
-use.
+**Two languages, one table.** `UiText` maps the English a caption is written in to German. `BuildLocalizer` sweeps the
+finished canvas for captions it knows and warns about any it does not; a label a screen writes for itself goes
+through `UiText.Of` there. Place names are not translated.
 
-**The palette is the world's own now.** Every surface in this game is warm — cream render, terracotta
-roofs, ochre canopy, red earth — and a menu in neutral grey on blue-black over it reads as a different
-application drawn on top. The four constants in `TouchUiSetup` are still the only place a colour is
-written, and `AccentTint` is untouched: it was already the world's orange.
+### The garage
 
-**`ControlTint` had to go much warmer than looks sensible written down**, and the first attempt at it
-did nothing visible. A control is 30 % of that colour over a panel that is already 88 % of a dark
-brown, so most of what reaches the eye is the brown — and a tint a few points off white composites to
-a neutral grey indistinguishable from the one it replaced. That is the flat-shaded vegetation's lesson
-at another scale: a subtle difference between two tones is no difference at all once something else is
-doing most of the work.
+The car on the turntable is a copy: its shell from `VehicleBodySet.ActiveRoot`, and four wheels hung where the
+springs would hold them. The real one stays parked in the world.
 
-**The font is still Arial, and that is a block rather than a decision.**
-`Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf")` is Unity's built-in face; every alternative
-is a licensed file that has to be committed, and there is no way to author one here. What did change
-is that there were **two** independent fetches of it — this method and the map's forty-eight place
-labels — so the menu and the map were the same typeface by coincidence rather than by decision, and
-dropping a real font in would have meant finding both. `TouchUiSetup.MenuFont` is the one place now,
-and it looks for a file at `Assets/_Project/Art/UI/Horizon.ttf` before falling back. When a typeface
-arrives the whole change is a path. It falls back silently on purpose: a build that refused to run
-without a font nobody has yet is worse than one that looks like it does today.
+- **The room is four kilometres under the world**, so `WorldStreamingDriver.Hold` stops the streamer while the camera
+  is there. Without it every chunk is unloaded and has to come back when the page is closed.
+- **`TimeOfDayController.Studio` is the light**, because that class writes the sun, the ambient and the sky globals,
+  and a second writer would lose to it every frame. The paint reflects those globals, so the light wall and dark
+  ceiling in them are what draws the line down a flank.
+- **A rim is another car's wheel scaled to this car's size.** Nothing about the physics moves. Rims are saved as a
+  body index plus one, so bodies are appended and never inserted.
+
+### What is on the screen while driving
+
+- **`HudLayout` owns where the controls stand**, as offsets from a home, kept separately for each hand. Left-handed
+  mirrors the homes and the order of the buttons inside a unit. A new control is one more `Movable` in
+  `TouchUiSetup`, given the rectangle it takes up; without that it stays put when everything round it moves.
+- **`HudFader` never takes a control away.** It thins what has not been touched for a while and brings it back at a
+  touch. Fuel comes back by itself when it is low.
+- **A destination is a point and not a route.** Tapping the map sets it, and the pin rides the rim of the minimap when
+  the place is off it. `Destination` is static and is not saved.
+- **`DriveHints` is seven lines and leaves by itself.** A step already done is skipped, and it never stops the car.
 
 ## Before it starts
 
@@ -3954,12 +3950,9 @@ new mix. If the level the engine was tuned at is itself too much — and it may 
 separate judgement and it wants driving rather than a number nudged on the strength of one report. The
 control is what makes the question answerable at all.
 
-**The way in is the controls page, and that is arithmetic.** The start screen stands at 988 units
-against about 1000 of usable canvas and its bottom row is already three buttons wide; the controls page
-is where a player already goes to change how the game behaves at them. `ValidatePageHeights` still
-reports `Conditions` as the tallest at 1000, so both pages fit.
+**It is the third tab of the settings page.**
 
-**`HudPreview_Audio` drives its own sliders to three different values before the shot.** The page is
+**`HudPreview_Sound` drives its own sliders to three different values before the shot.** The page is
 built with all three at 1 and `PauseMenu.RefreshAudio` has never run in a saved scene, so left alone the
 frame comes back as three identical full bars — a legitimate state that answers nothing, because it
 cannot show where a handle sits at a middling value, which is the only thing about a slider a picture
@@ -4013,17 +4006,10 @@ and a list that grows as you collect it cannot show you what is left. It is the 
 the map's own accent, which is the rule that key states about itself: a mark that is not the one on the
 map is a second symbol for one thing.
 
-**Five show and the rest scroll.** Sixteen rows of 42 units is 860 on its own, which is most of the
-canvas — the fault the garage page reported on every build for a fortnight. `ScrollList` caps on the
-height a list may take rather than on a count, so what is passed to it is what the page can afford
-rather than what the list holds. At six the page came out **1086 units** against the thousand
-`ValidatePageHeights` allows, and the check said so on the build that introduced it.
+**Seven show and the rest scroll**, because `ScrollList` caps on the height a list may take.
 
-**The lap pool is built active and three deep, and both halves of that are one decision.** Active, so
-the height check measures the pool full and its number is the worst case this page can ever reach
-rather than the case it happens to be in; `JourneyScreen` then hides the spares and the running page is
-always shorter. Three, because four measured full comes to 1022 — and a page that only fits because a
-circuit has not been built yet is a page nothing is measuring.
+**The lap pool is built active and three deep**, so that the height check measures it full. `JourneyScreen` hides
+the spares.
 
 **Hiding a label is not hiding a row, and the first frame of this page is what said so.**
 `TouchUiSetup.Label` parents a child of its own, so `label.transform.parent` is the caption's own
@@ -4052,13 +4038,6 @@ It is written in five-hundred-metre steps rather than continuously, because `Pla
 the disk and doing that sixty times a second in the driving loop is what the performance budget here
 forbids outright. What an app kill costs is the last few hundred metres, which is the right side to be
 wrong on.
-
-**The way in is the pause menu, and it is a row widened rather than a row added.** Map and Together
-became Map, Journey and Together — three across at 273 units each, which is what the front page's own
-bottom row already is. **Not the start screen**, although that is the obvious place: it stands at 988
-units against a thousand, its bottom row is already three wide, and four across at this panel width is
-200 units a button. Its job is also to be the way out of itself. What you have done is what you look at
-when you stop doing it.
 
 **`HudPreview_Journey` seeds every third place rather than all of them.** Both halves of this page are
 states no picture here could otherwise reach — `PlayerChoices.Load` has never run at edit time, so
@@ -4131,31 +4110,9 @@ because the ground there does not fall away. It has 648 triangles of delineator 
 signs (nothing under 48 m, no bore, no village) and no covered section. **The measurement was the
 answer and the reasoning was only what made anybody take it.**
 
-**And the garage page had been over the height limit on every build since the garage reached ten
-cars.** `ValidatePageHeights` reported 1098 units against a thousand — its title and its Back button
-off the screen, on a menu with nothing to scroll with — and the warning named the fix in its own text:
-put the list inside `TouchUiSetup.ScrollList`, the way the place page does.
-
-**Doing that changed nothing, and the number saying so was the same to the unit.** `VisibleRows` is
-five, which is the right number of 96-unit menu rows to give a list; a car row is 120 to hold a
-thumbnail beside its name, and the garage has five lines. It asked for five, was clamped to five, and
-came out exactly as tall as before — a `ScrollRect` that could never scroll, on a page still reporting
-1098. **A page height that does not move after a layout change is the layout change not having
-happened**, and the only thing that said so was that the figure was identical rather than merely
-still too big.
-
-`ScrollList` caps on a **height** now rather than on a row count. What that constant is really about is
-how much of a page a list may take, and expressing it in rows only worked while every row was the same
-height — which stopped being true the moment one list held pictures. Four lines of cars show and the
-fifth is a thumb-flick away; the four lists made of ordinary rows are unchanged to the pixel, because
-for a 96-unit row the new arithmetic returns exactly five.
-
-Not four cars to a line, which was the other candidate: a car row is 590 units wide to hold a 300-wide
-thumbnail, and four of those in a 1200-unit panel is 285 each. The thumbnails would have had to be
-redrawn to fit a layout chosen to avoid a scroll bar.
-
-`HudPreview_Garage` is new, and it is the page that most wanted one: a viewport sized from the wrong
-row height shows two and a half cars, which is a fault no count can report.
+**A page height that does not move after a layout change is the change not having happened.** The garage page stood
+at 1098 units for a fortnight; moving its list into `ScrollList` changed nothing, because the cap was a number of
+rows and that list had exactly so many. It caps on a height now.
 
 ## How long a rebuild takes
 
@@ -4359,11 +4316,11 @@ calls `PlayerChoices.Save`. Without the restore, an evening in somebody else's r
 what this player had chosen, and they find out the next time they launch alone. The clock is nudged rather
 than set: it runs an hour a minute, so a snap once a second would be a visible step in the shadows.
 
-**The conditions page goes read-only for a guest and says why.** A button that silently does nothing is
+**The trip page goes read-only for a guest and says why.** A button that silently does nothing is
 the menu lying about the world, which is the rule rain was held to. The "Weather" heading is rewritten
 rather than a row added, because that costs the page no height.
 
-**Two menu pages and not one, and the reason is measured.** `ValidatePageHeights` allows about a thousand
+**Two menu pages and not one, and the reason is measured.** A page had about a thousand
 units; a single page holding both the join state and the room state comes to thirteen hundred — its top and
 bottom rows off the screen, on a menu with nothing to scroll with. The front page and the pause menu each
 gained an entry by *widening a row that already existed* rather than adding one, for the same reason: both
