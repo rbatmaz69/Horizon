@@ -8,11 +8,11 @@ Where the work stands. The branch is `release/1.0`; `main` is untouched until th
 | 1 Career core: levels, credits, events, saving, simulator | done |
 | 2 Nitro, slipstream, gears by hand, back to the road | done |
 | 3 Race core: courses, racing line, rivals, rules | done |
-| 4 Menus, race HUD, event map, navigation | done; the paint shop page comes with block 7 |
-| 5 Map: north descent, east expressway, city ring, airfield, signs | in progress |
-| 6 Performance tuning | parts, set-up and page done; `Validate Tuning` open |
-| 7 Visual tuning | open |
-| 8 Five new cars | open |
+| 4 Menus, race HUD, event map, navigation | done |
+| 5 Map: north descent, east expressway, city ring, airfield, signs | done |
+| 6 Performance tuning | done |
+| 7 Visual tuning | done |
+| 8 Five new cars | in progress |
 | 9 Living world | open |
 | 10 Events and balance | open |
 | 11 Sound | open |
@@ -34,3 +34,7 @@ Where the work stands. The branch is `release/1.0`; `main` is untouched until th
 - `Measure Rivals`, 32 courses, 191 drives: all arrive, 178 without being put back once.
 - `Drive the Career Flow`: first car, seven kinds of race, a part, a second car, a boss and a race left half way, all through the pages.
 - Career simulator: 12.7 to 14.7 hours to the final, no dead end.
+- `Measure Rivals` has to be driven again over the new roads, and the two rings and the mountain wait at 91 % clean against a target of 95.
+- With both rings closed, the city ring, the yard and the airfield: heaviest tile 25,224 as before, 14.93 M of vegetation, 484 / 645 / 727 slots,
+  tree line 160 m, 419 signs and none on a carriageway.
+- Looks: 285 parts, 24 vinyls, 13.7 MB as an asset before compression.
