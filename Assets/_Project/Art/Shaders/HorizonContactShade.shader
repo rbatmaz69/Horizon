@@ -48,7 +48,13 @@ Shader "Horizon/ContactShade"
             {
                 Varyings output;
                 output.positionCS = TransformObjectToHClip(input.positionOS.xyz);
-                output.place = half3(input.uv * 2 - 1, ComputeFogIntensity(ComputeFogFactor(output.positionCS.z)));
+                // Without fog, as in the garage, the fog's own answer is nought and not one.
+                #if defined(FOG_LINEAR) || defined(FOG_EXP) || defined(FOG_EXP2)
+                half clear = ComputeFogIntensity(ComputeFogFactor(output.positionCS.z));
+                #else
+                half clear = 1;
+                #endif
+                output.place = half3(input.uv * 2 - 1, clear);
                 return output;
             }
 

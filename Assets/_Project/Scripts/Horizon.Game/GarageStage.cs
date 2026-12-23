@@ -210,6 +210,12 @@ namespace Horizon.Game
             body.transform.localRotation = Quaternion.identity;
             Silence(body);
 
+            ContactShade shade = bodySet.Shade;
+            if (shade != null)
+            {
+                shade.LayUnder(copy.transform, deck, config);
+            }
+
             for (int i = 0; i < 4; i++)
             {
                 MeshFilter wheel = bodySet.WheelFilter(i);

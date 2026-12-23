@@ -45,6 +45,19 @@ namespace Horizon.Vehicle
             }
         }
 
+        /// <summary>The same patch under a copy of the car that stands on a level floor, <paramref name="floor"/>.</summary>
+        public void LayUnder(Transform copy, Transform floor, VehicleConfig config)
+        {
+            Vector3 front = config.WheelAnchorLocal(0);
+            Vector3 rear = config.WheelAnchorLocal(2);
+            GameObject laid = Instantiate(patch.gameObject, copy);
+            laid.SetActive(true);
+            Vector3 middle = copy.TransformPoint(new Vector3(0f, 0f, (front.z + rear.z) * 0.5f));
+            middle.y = floor.position.y + Lift;
+            laid.transform.SetPositionAndRotation(middle, copy.rotation);
+            laid.transform.localScale = new Vector3(Mathf.Abs(front.x) * 2f * Wide, 1f, (front.z - rear.z) * Long);
+        }
+
         /// <summary>Public for the previews: nothing here ticks in a saved scene.</summary>
         public void Place()
         {

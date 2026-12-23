@@ -94,6 +94,9 @@ namespace Horizon.Vehicle
         [SerializeField] private BoxCollider hull;
         [SerializeField] private ContactShade shade;
 
+        /// <summary>The dark under this car, or null.</summary>
+        public ContactShade Shade => shade;
+
         [Tooltip("Parts, vinyls and neon. Empty on a car that is only ever what the works made.")]
         [SerializeField] private CarDresser dresser;
 
