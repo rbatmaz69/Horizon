@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
+using Horizon.Atmosphere;
 using Horizon.Game;
 using Horizon.Vehicle;
 using Horizon.World;
@@ -100,91 +101,29 @@ namespace Horizon.EditorTools
                 AimTheMinimap(canvas);
                 LayOutTheDials(canvas);
                 ShowOneScheme(canvas);
+                Take(camera, directory, "Driving");
 
-                Canvas.ForceUpdateCanvases();
-                MapPreviewRenderer.Shoot(camera, Width, Height, Path.Combine(directory, DrivingShot), Msaa);
-
-                Restore();
-
-                // --- The fade, half down over the driving HUD.
-                //
-                // It has to be driven by hand: the sheet is serialized clear and ScreenFade covers it in
-                // Awake, which never runs here. Half rather than full, because a picture of a fully
-                // opaque sheet is a picture of a rectangle and says nothing about what it is covering —
-                // at half it shows the tint, that it reaches past the safe area into the notch, and that
-                // it is over the instruments rather than under them.
-                AimTheMinimap(canvas);
-                LayOutTheDials(canvas);
-                ShowOneScheme(canvas);
+                // Half, because a full one says nothing about what is under it.
                 ShowTheFade(canvas, 0.5f);
-
-                Canvas.ForceUpdateCanvases();
-                MapPreviewRenderer.Shoot(camera, Width, Height, Path.Combine(directory, FadeShot), Msaa);
-
+                Take(camera, directory, "Fade");
                 ShowTheFade(canvas, 0f);
                 Restore();
 
-                // --- The full-screen map, which is the only way to see the key.
                 ShowTheMap(canvas);
-
-                Canvas.ForceUpdateCanvases();
-                MapPreviewRenderer.Shoot(camera, Width, Height, Path.Combine(directory, MapShot), Msaa);
-
+                Take(camera, directory, "Map");
                 Restore();
 
-                // --- Hosting and joining, and the room once you are in one.
-                ShowMenuPage(canvas, "MultiplayerPanel");
-
-                Canvas.ForceUpdateCanvases();
-                MapPreviewRenderer.Shoot(
-                    camera, Width, Height, Path.Combine(directory, MultiplayerShot), Msaa);
-
-                Restore();
-
-                ShowMenuPage(canvas, "RoomPanel");
-
-                Canvas.ForceUpdateCanvases();
-                MapPreviewRenderer.Shoot(camera, Width, Height, Path.Combine(directory, RoomShot), Msaa);
-
-                Restore();
-
-                // --- The photo page's control strip. Over nothing, because this is a saved scene with
-                // no world in it — which is exactly the frame that says whether the strip stands on its
-                // own against whatever is behind it.
-                ShowMenuPage(canvas, "PhotoPanel");
-
-                Canvas.ForceUpdateCanvases();
-                MapPreviewRenderer.Shoot(camera, Width, Height, Path.Combine(directory, PhotoShot), Msaa);
-
-                Restore();
-
-                ShowMenuPage(canvas, "GaragePanel");
-
-                Canvas.ForceUpdateCanvases();
-                MapPreviewRenderer.Shoot(camera, Width, Height, Path.Combine(directory, GarageShot), Msaa);
-
-                Restore();
-
-                ShowMenuPage(canvas, "PaintPanel");
-
-                Canvas.ForceUpdateCanvases();
-                MapPreviewRenderer.Shoot(camera, Width, Height, Path.Combine(directory, PaintShot), Msaa);
-
-                Restore();
-
-                CaptureAudio(canvas, camera, directory);
-
+                Page(canvas, camera, directory, "MultiplayerPanel", "Multiplayer");
+                Page(canvas, camera, directory, "RoomPanel", "Room");
+                Page(canvas, camera, directory, "PhotoPanel", "Photo");
                 CaptureJourney(canvas, camera, directory);
+                CaptureOverTheWorld(canvas, camera, directory);
 
-                CaptureStart(canvas, camera, directory);
-
-                Debug.Log($"[Horizon] HUD preview written to {directory}: {DrivingShot}, {MapShot}, "
-                          + $"{FadeShot}, {MultiplayerShot}, {RoomShot}, {PhotoShot}, {GarageShot}, {PaintShot}, "
-                          + $"{AudioShot}, "
-                          + $"{JourneyShot} and {StartShot}");
+                Debug.Log($"[Horizon] HUD preview written to {directory}: HudPreview_*.png");
             }
             finally
             {
+                Say(canvas, UiLanguage.English);
                 canvas.renderMode = wasMode;
                 canvas.worldCamera = wasCamera;
 
@@ -193,98 +132,35 @@ namespace Horizon.EditorTools
             }
         }
 
-        private const string DrivingShot = "HudPreview_Driving.png";
+        private static void Take(Camera camera, string directory, string name)
+        {
+            Canvas.ForceUpdateCanvases();
+            MapPreviewRenderer.Shoot(
+                camera, Width, Height, Path.Combine(directory, $"HudPreview_{name}.png"), Msaa);
+        }
 
-        private const string MapShot = "HudPreview_Map.png";
+        private static void Page(Canvas canvas, Camera camera, string directory, string panel, string name)
+        {
+            ShowMenuPage(canvas, panel);
+            Take(camera, directory, name);
+            Restore();
+        }
 
-        /// <summary>
-        /// The transition, half down over the driving HUD.
-        ///
-        /// <para><b>The only picture anywhere of a thing that is by nature never still.</b> A fade is
-        /// a third of a second long and every other frame this project takes is of a saved scene in
-        /// which no <c>Update</c> has ever run — so left to itself the sheet appears in no picture at
-        /// all, which is precisely the failure the boost gauge's own notes are about. What it answers:
-        /// is the tint the world's own warm dark rather than black, and is the sheet over the
-        /// instruments rather than under them — at half opacity the wheel, the pedals and the minimap
-        /// come out visibly dimmed, and if the sheet were under the safe area they would not.</para>
-        ///
-        /// <para><b>What it cannot answer is the notch.</b> A preview is 1920 x 1080 with no cut-out in
-        /// it and <c>SafeAreaPanel</c> insets nothing at this aspect, so whether the sheet reaches into
-        /// a phone's bezel is settled by where it is parented and by nothing here. Said rather than
-        /// left to be assumed from a frame that looks like an answer.</para>
-        /// </summary>
-        private const string FadeShot = "HudPreview_Fade.png";
+        private static void Say(Canvas canvas, UiLanguage language)
+        {
+            UiText.Use(language);
+            canvas.GetComponent<UiLocalizer>()?.Apply();
+        }
 
         /// <summary>
-        /// The two room pages.
+        /// The pages whose whole design is what shows through them: the start screen, the garage and the ones
+        /// opened over a stopped drive.
         ///
-        /// <para>They carry the first text entry anywhere in this project, and a uGUI
-        /// <c>InputField</c> whose <c>textComponent</c> or placeholder is missing accepts typing and
-        /// draws none of it — which is indistinguishable, on a phone, from a field that is not
-        /// receiving taps at all. The build reports nothing about either; only a picture does.</para>
+        /// <para>The canvas is composited after the post stack in the game, so the picture behind it is taken
+        /// first, with the stack, and then laid under the canvas as an image. One camera drawing both would
+        /// grade the menu along with the world.</para>
         /// </summary>
-        private const string MultiplayerShot = "HudPreview_Multiplayer.png";
-
-        private const string RoomShot = "HudPreview_Room.png";
-
-        /// <summary>
-        /// The photo page.
-        ///
-        /// <para>It is the one page here whose panel is deliberately not a panel — a transparent drag
-        /// surface over the whole screen with the controls in a strip down one edge — so the only thing
-        /// a picture can say about it is whether that strip laid out, fits and reads. Which is the whole
-        /// question: a stack of five sliders and two buttons is the tallest thing in this menu and it is
-        /// also the one page <c>ValidatePageHeights</c> is told to skip.</para>
-        /// </summary>
-        private const string PhotoShot = "HudPreview_Photo.png";
-
-        /// <summary>
-        /// The garage.
-        ///
-        /// <para>The one page in this menu that has ever been over the height limit, and the only one
-        /// whose list now scrolls — so it is the one that most wants a picture. A viewport sized from
-        /// the wrong row height shows two and a half cars, which is a fault no count can report.</para>
-        /// </summary>
-        private const string GarageShot = "HudPreview_Garage.png";
-
-        /// <summary>The paint page: whether a two-tone swatch says which of its colours is the roof.</summary>
-        private const string PaintShot = "HudPreview_Paint.png";
-
-        /// <summary>
-        /// The sound page.
-        ///
-        /// <para><b>The one page in this menu that no frame could otherwise show at all</b>, and
-        /// it is also the one whose subject is invisible by nature: a volume makes no pixel. What
-        /// the picture can answer is whether three sliders, a vibration row and a Back button lay
-        /// out inside the panel and inside the screen — which is exactly what <c>ValidatePageHeights</c>
-        /// counts and cannot look at.</para>
-        /// </summary>
-        private const string AudioShot = "HudPreview_Audio.png";
-
-        /// <summary>
-        /// The start screen, over the world.
-        ///
-        /// <para><b>The one frame here that is not taken against a flat colour, and it has to be.</b>
-        /// Every other shot in this tool is composited over a grey by an orthographic camera twenty
-        /// kilometres above the world, which is right for judging a HUD and useless for judging a
-        /// backdrop that is now translucent: what is behind the menu <i>is</i> the change. This one uses
-        /// a perspective camera standing where the showcase orbit stands, asked for by
-        /// <c>PhotoMode.ShowcaseAt</c> rather than worked out here.</para>
-        /// </summary>
-        private const string StartShot = "HudPreview_Start.png";
-
-        /// <summary>
-        /// The start page and its backdrop, over the parked car.
-        ///
-        /// <para>The world scene is opened additively if it is not already loaded — never Single, for
-        /// the reason this tool's own entry point gives about closing somebody's work. The camera is
-        /// turned perspective for this one shot and put back by the caller's finally.</para>
-        ///
-        /// <para><b>The backdrop is switched on by hand.</b> <c>StartScreen.Awake</c> is what enables it
-        /// in a running game and nothing runs here — so a frame that did not would photograph the start
-        /// page floating over the world with no scrim at all, which is a state the game never has.</para>
-        /// </summary>
-        private static void CaptureStart(Canvas canvas, Camera camera, string directory)
+        private static void CaptureOverTheWorld(Canvas canvas, Camera camera, string directory)
         {
             Scene world = SceneManager.GetSceneByPath(WorldScenePath);
             bool openedHere = !world.isLoaded;
@@ -294,49 +170,177 @@ namespace Horizon.EditorTools
                 world = EditorSceneManager.OpenScene(WorldScenePath, OpenSceneMode.Additive);
             }
 
-            // Inactive included, because the car in a saved world scene is switched off until
-            // GameBootstrap wakes it — and a search that misses it reports "no car" on a scene that has
-            // one, which is what this frame did on its first run.
             var showcase = Object.FindFirstObjectByType<PhotoMode>(FindObjectsInactive.Include);
             var vehicle = Object.FindFirstObjectByType<VehicleController>(FindObjectsInactive.Include);
+            var stage = Object.FindFirstObjectByType<GarageStage>(FindObjectsInactive.Include);
+            var clock = Object.FindFirstObjectByType<TimeOfDayController>(FindObjectsInactive.Include);
+            var start = canvas.GetComponent<StartScreen>();
+
+            // A copy, because choosing a body on the saved car would leave the scene changed.
+            GameObject stand = vehicle != null ? Object.Instantiate(vehicle.gameObject) : null;
+            var bodies = stand != null ? stand.GetComponent<VehicleBodySet>() : null;
+            bodies?.SelectAppearance(0, 0);
+            if (stand != null)
+            {
+                stand.SetActive(false);
+            }
+
+
+            var eyeObject = new GameObject("HudPreviewEye");
+            Texture2D behind = null;
+            GameObject sheet = null;
 
             try
             {
-                if (showcase == null || vehicle == null)
+                if (showcase == null || vehicle == null || stage == null || clock == null || bodies == null)
                 {
-                    Debug.LogWarning("[Horizon] No car or no PhotoMode in the scenes, so the start "
-                                     + "screen was not photographed over the world.");
+                    Debug.LogWarning("[Horizon] No car, stage or clock in the scenes, so the menu was not "
+                                     + "photographed over the world.");
                     return;
                 }
 
-                camera.orthographic = false;
-                camera.clearFlags = CameraClearFlags.Skybox;
-                camera.nearClipPlane = 0.3f;
-                camera.farClipPlane = Mathf.Max(900f, Horizon.World.BackdropBuilder.MinimumFarPlane);
+                Camera eye = eyeObject.AddComponent<Camera>();
+                eye.enabled = false;
+                eye.nearClipPlane = 0.3f;
+                eye.farClipPlane = Mathf.Max(900f, BackdropBuilder.MinimumFarPlane);
 
-                // A quarter turn round from behind, which is where the orbit spends most of its time and
-                // the angle a car reads best from.
-                showcase.ShowcaseAt(camera, vehicle.transform, vehicle.transform.eulerAngles.y + 55f);
+                start.ShowFor(bodies);
 
-                // The canvas hangs at planeDistance in front of the camera, so it has to be nearer than
-                // anything in the world — a metre, against a car ten metres away.
-                canvas.planeDistance = 1f;
+                showcase.ShowcaseAt(eye, vehicle.transform, vehicle.transform.eulerAngles.y + 55f);
+                behind = Behind(eye, directory, canvas, out sheet);
+                Page(canvas, camera, directory, "StartPanel", "Start");
+                Page(canvas, camera, directory, "TripPanel", "Trip");
+                Page(canvas, camera, directory, "PausedPanel", "Paused");
+                SetSlider(canvas, "Master", 0.85f);
+                SetSlider(canvas, "Vehicle", 0.4f);
+                SetSlider(canvas, "Interface", 0.65f);
+                Tabbed(canvas, camera, directory, "SettingsPanel", "Controls", "Display", "Sound");
+                CaptureHands(canvas, camera, directory);
 
-                ShowMenuPage(canvas, "StartPanel");
-                ShowByName(canvas, "Backdrop");
+                Say(canvas, UiLanguage.German);
+                Page(canvas, camera, directory, "StartPanel", "Start_German");
+                Page(canvas, camera, directory, "PausedPanel", "Paused_German");
+                Tabbed(canvas, camera, directory, "SettingsPanel", "Controls_German", "Display_German");
+                Say(canvas, UiLanguage.English);
 
-                Canvas.ForceUpdateCanvases();
-                MapPreviewRenderer.Shoot(camera, Width, Height, Path.Combine(directory, StartShot), Msaa);
+                Object.DestroyImmediate(sheet);
+                Object.DestroyImmediate(behind);
+
+                stage.gameObject.SetActive(true);
+                Backdrop.SetShown(false);
+                clock.Studio = true;
+                stage.Show(bodies);
+                stage.Place(eye);
+                behind = Behind(eye, directory, canvas, out sheet);
+                Tabbed(canvas, camera, directory, "GaragePanel", "Garage", "Paint", "Wheels");
             }
             finally
             {
                 Restore();
+                if (sheet != null)
+                {
+                    Object.DestroyImmediate(sheet);
+                }
 
+                if (behind != null)
+                {
+                    Object.DestroyImmediate(behind);
+                }
+
+                if (stage != null)
+                {
+                    stage.Clear();
+                    stage.gameObject.SetActive(false);
+                }
+
+                if (clock != null)
+                {
+                    clock.Studio = false;
+                }
+
+                Backdrop.SetShown(true);
+Object.DestroyImmediate(eyeObject);
+                Object.DestroyImmediate(stand);
                 if (openedHere)
                 {
                     EditorSceneManager.CloseScene(world, true);
                 }
             }
+        }
+
+        private static Texture2D Behind(Camera eye, string directory, Canvas canvas, out GameObject sheet)
+        {
+            string path = Path.Combine(directory, "HudPreview_Behind.png");
+            PreviewCapture.Shoot(eye, Width, Height, path);
+            var picture = new Texture2D(2, 2);
+            picture.LoadImage(File.ReadAllBytes(path));
+            File.Delete(path);
+
+            sheet = new GameObject("PreviewBehind", typeof(RectTransform));
+            sheet.transform.SetParent(canvas.transform, false);
+            TouchUiSetup.Stretch((RectTransform)sheet.transform);
+            sheet.AddComponent<RawImage>().texture = picture;
+            sheet.transform.SetAsFirstSibling();
+            return picture;
+        }
+
+        /// <summary>One picture a tab. The page is left on the tab it opens on.</summary>
+        private static void Tabbed(
+            Canvas canvas, Camera camera, string directory, string panel, params string[] names)
+        {
+            MenuTabs tabs = null;
+            foreach (MenuTabs found in canvas.GetComponentsInChildren<MenuTabs>(true))
+            {
+                if (found.transform.parent.name == panel)
+                {
+                    tabs = found;
+                }
+            }
+
+            for (int i = 0; i < names.Length; i++)
+            {
+                ShowMenuPage(canvas, panel);
+                tabs?.Show(i);
+                Take(camera, directory, names[i]);
+                Restore();
+            }
+
+            tabs?.Show(0);
+        }
+
+        /// <summary>The controls for the other hand, the page that moves them, and a hint over the drive.</summary>
+        private static void CaptureHands(Canvas canvas, Camera camera, string directory)
+        {
+            HudLayout layout = canvas.GetComponentInChildren<HudLayout>(true);
+            if (layout == null)
+            {
+                return;
+            }
+
+            bool was = PlayerChoices.LeftHanded;
+            PlayerChoices.LeftHanded = true;
+            layout.Apply();
+            AimTheMinimap(canvas);
+            LayOutTheDials(canvas);
+            ShowOneScheme(canvas);
+            ShowByName(canvas, "DriveHint");
+            foreach (Text text in canvas.GetComponentsInChildren<Text>(true))
+            {
+                if (text.transform.parent.name == "Text" && text.transform.parent.parent.name == "DriveHint")
+                {
+                    text.text = "The lever is the handbrake. It lets the back slide round a bend.";
+                }
+            }
+
+            Take(camera, directory, "LeftHanded");
+            Restore();
+
+            PlayerChoices.LeftHanded = was;
+            layout.Apply();
+            ShowOneScheme(canvas);
+            ShowByName(canvas, "LayoutPanel");
+            Take(camera, directory, "Layout");
+            Restore();
         }
 
         /// <summary>
@@ -355,8 +359,6 @@ namespace Horizon.EditorTools
         /// lap rows hide themselves, correctly, and half the page is a frame of nothing. Opened
         /// additively and closed again, never Single, for the reason this tool's entry point gives.</para>
         /// </summary>
-        private const string JourneyShot = "HudPreview_Journey.png";
-
         private static void CaptureJourney(Canvas canvas, Camera camera, string directory)
         {
             Scene world = SceneManager.GetSceneByPath(WorldScenePath);
@@ -411,9 +413,7 @@ namespace Horizon.EditorTools
                     screen.Open();
                 }
 
-                Canvas.ForceUpdateCanvases();
-                MapPreviewRenderer.Shoot(
-                    camera, Width, Height, Path.Combine(directory, JourneyShot), Msaa);
+                Take(camera, directory, "Journey");
             }
             finally
             {
@@ -516,9 +516,9 @@ namespace Horizon.EditorTools
             Hide(canvas, "Slider");
             Hide(canvas, "Handbrake");
             Hide(canvas, "PauseButton");
+            Hide(canvas, "ViewButtons");
             Hide(canvas, "Instruments");
             Hide(canvas, "MinimapRim");
-            Hide(canvas, "Backdrop");
 
             Transform[] all = canvas.GetComponentsInChildren<Transform>(true);
 
@@ -538,46 +538,6 @@ namespace Horizon.EditorTools
                     screen.Open();
                 }
             }
-        }
-
-        /// <summary>
-        /// Puts one menu page up over an empty screen, with the driving controls out of the way.
-        ///
-        /// <para>The generalisation of <see cref="ShowTheMap"/>, which had the page it shows written
-        /// into it. A page is a named panel under the canvas, so a shot of one is a name.</para>
-        ///
-        /// <para><b>Rows the page hides at run time stay hidden here.</b> The two room pages build a
-        /// list of discovered hosts and a list of players and switch the unused rows off on their first
-        /// frame, and there is no first frame in a saved scene — so the tool leaves whatever the
-        /// builder left, which is the state a player sees before anything has been found. That is the
-        /// honest picture: the interesting question is whether the page reads with nothing in those
-        /// lists, because that is what everybody sees first.</para>
-        /// </summary>
-        /// <summary>
-        /// The sound page, with its sliders put somewhere worth photographing.
-        ///
-        /// <para><b>Three different positions rather than the built default.</b> The page is
-        /// built with all three sliders at 1 and <c>PauseMenu.RefreshAudio</c> — which would put
-        /// the player's own saved values on them — has never run in a saved scene, so left alone
-        /// the frame comes back as three identical full bars. That is a legitimate state and it
-        /// answers nothing: it cannot show where a handle sits at a middling value, which is the
-        /// only thing about a slider a picture can check. Driven here rather than serialized, for
-        /// the reason <c>PlayerChoices.SeedVisited</c> gives about the viewpoint marks — a tool
-        /// that wrote a developer's preferences to take a photograph would be the working-tree
-        /// hazard moved somewhere git cannot see it.</para>
-        /// </summary>
-        private static void CaptureAudio(Canvas canvas, Camera camera, string directory)
-        {
-            ShowMenuPage(canvas, "AudioPanel");
-
-            SetSlider(canvas, "Master", 0.85f);
-            SetSlider(canvas, "Vehicle", 0.4f);
-            SetSlider(canvas, "Interface", 0.65f);
-
-            Canvas.ForceUpdateCanvases();
-            MapPreviewRenderer.Shoot(camera, Width, Height, Path.Combine(directory, AudioShot), Msaa);
-
-            Restore();
         }
 
         private static void SetSlider(Canvas canvas, string sliderName, float value)
@@ -604,6 +564,7 @@ namespace Horizon.EditorTools
             Hide(canvas, "Slider");
             Hide(canvas, "Handbrake");
             Hide(canvas, "PauseButton");
+            Hide(canvas, "ViewButtons");
             Hide(canvas, "Instruments");
             Hide(canvas, "MinimapRim");
 
@@ -655,7 +616,6 @@ namespace Horizon.EditorTools
             Hide(canvas, "Arrows");
             Hide(canvas, "AutoPedals");
             Hide(canvas, "Slider");
-            Hide(canvas, "Backdrop");
         }
 
         private static void Hide(Canvas canvas, string name)

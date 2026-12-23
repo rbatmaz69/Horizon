@@ -73,6 +73,7 @@ namespace Horizon.Game
         [SerializeField] private Text placeLabel;
         [SerializeField] private Text weatherLabel;
         [SerializeField] private Text qualityLabel;
+        [SerializeField] private GarageScreen garage;
 
         [Header("Selection tint")]
         [SerializeField] private Color selectedTint = new Color(0.86f, 0.36f, 0.17f, 0.92f);
@@ -179,6 +180,47 @@ namespace Horizon.Game
 
             RefreshAll();
         }
+
+        public void SelectRim(int index)
+        {
+            PlayerChoices.Rim = index;
+            bodySet?.SetRim(index);
+            PlayerChoices.Save();
+            RefreshAll();
+        }
+
+        /// <summary>The garage page is up. Its own camera takes over from the one on the front page.</summary>
+        public void OpenGarage(GarageStage stage)
+        {
+            if (stage == null || bodySet == null)
+            {
+                return;
+            }
+
+            fade?.Cut();
+            showcase?.SetActive(false);
+            stage.Enter(bodySet);
+            shownIn = stage;
+            RefreshAll();
+        }
+
+        public void CloseGarage(GarageStage stage)
+        {
+            if (stage == null || !stage.Active)
+            {
+                return;
+            }
+
+            shownIn = null;
+            fade?.Cut();
+            stage.Leave();
+            if (!Finished)
+            {
+                showcase?.SetActive(true, useControls: false);
+            }
+        }
+
+        private GarageStage shownIn;
 
         public void SelectPaint(int index)
         {
@@ -287,6 +329,7 @@ namespace Horizon.Game
             bodySet.Select(
                 PlayerChoices.CarIn(bodySet.BodyCount),
                 PlayerChoices.PaintIn(bodySet.PaintCount));
+            bodySet.SetRim(PlayerChoices.Rim);
 
             // Before ApplyPlace, which snaps the rig to the new framing rather than gliding into it.
             Bounds hull = bodySet.ActiveHull;
@@ -296,7 +339,19 @@ namespace Horizon.Game
             // Put the car back down properly after a body swap: Select has just changed the collider,
             // the mass and the centre of mass, and a taller shell would otherwise start the next
             // physics step with its sills inside the road.
-            ApplyPlace();
+            if (!Finished)
+            {
+                ApplyPlace();
+                return;
+            }
+
+            // Changed in the middle of a drive: the car stays where it is and is set down again, because the
+            // new body stands at a height of its own.
+            Transform car = bodySet.transform;
+            Vector3 flat = Vector3.ProjectOnPlane(car.forward, Vector3.up);
+            car.GetComponent<VehicleController>().Teleport(
+                car.position + Vector3.up * 0.25f,
+                flat.sqrMagnitude > 0.01f ? Quaternion.LookRotation(flat, Vector3.up) : car.rotation);
         }
 
         private void ApplyPlace()
@@ -324,8 +379,25 @@ namespace Horizon.Game
 
         // --- Showing which one is chosen.
 
-        private void RefreshAll()
+        /// <summary>For the preview, where nothing has ever looked for a car.</summary>
+        public void ShowFor(VehicleBodySet set)
         {
+            bodySet = set;
+            RefreshAll();
+        }
+
+        public void RefreshAll()
+        {
+            if (bodySet != null)
+            {
+                if (shownIn != null)
+                {
+                    shownIn.Show(bodySet);
+                }
+
+                garage?.Describe(bodySet);
+            }
+
             int cars = bodySet != null ? bodySet.BodyCount : carRows.Length;
             int paints = bodySet != null ? bodySet.PaintCount : paintSwatches.Length;
             int places = pauseMenu?.SpawnPoints != null ? pauseMenu.SpawnPoints.Count : placeRows.Length;
@@ -348,11 +420,11 @@ namespace Horizon.Game
                 paintSwatches[i].transform.GetChild(0).gameObject.SetActive(i == chosenPaint);
             }
 
-            SetText(carLabel, bodySet != null ? bodySet.NameOf(PlayerChoices.CarIn(cars)) : "—");
-            SetText(paintLabel, chosenPaint < paintNames.Length ? paintNames[chosenPaint] : "—");
+            SetText(carLabel, bodySet != null ? UiText.Of(bodySet.NameOf(PlayerChoices.CarIn(cars))) : "—");
+            SetText(paintLabel, chosenPaint < paintNames.Length ? UiText.Of(paintNames[chosenPaint]) : "—");
             SetText(placeLabel, NameOfPlace(PlayerChoices.SpawnIn(places)));
-            SetText(weatherLabel, PlayerChoices.WeatherNames[(int)PlayerChoices.Weather]);
-            SetText(qualityLabel, PlayerChoices.QualityNames[(int)PlayerChoices.Quality]);
+            SetText(weatherLabel, UiText.Of(PlayerChoices.WeatherNames[(int)PlayerChoices.Weather]));
+            SetText(qualityLabel, UiText.Of(PlayerChoices.QualityNames[(int)PlayerChoices.Quality]));
 
             ShowChosenPlace();
         }

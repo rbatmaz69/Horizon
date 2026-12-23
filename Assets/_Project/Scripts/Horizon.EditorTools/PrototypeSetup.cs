@@ -85,6 +85,28 @@ namespace Horizon.EditorTools
         /// </summary>
         private const float CloudDetailWeight = 0.24f;
 
+        /// <summary>
+        /// Bootstrap alone: menus, HUD and the garage's room, over the world as it was last built. Seconds, where the
+        /// whole rebuild is minutes. The start places are read back out of the scene being replaced.
+        /// </summary>
+        [MenuItem("Tools/Horizon/Rebuild Menus Only", priority = 1)]
+        public static void RebuildMenus()
+        {
+            EditorSceneManager.OpenScene(BootstrapScenePath, OpenSceneMode.Single);
+            var menu = UnityEngine.Object.FindFirstObjectByType<PauseMenu>(FindObjectsInactive.Include);
+            if (menu == null || menu.SpawnPoints.Count == 0)
+            {
+                Debug.LogError("[Horizon] Bootstrap holds no start places to carry over. Run the whole rebuild.");
+                return;
+            }
+
+            BuildBootstrapScene(new List<SpawnPoint>(menu.SpawnPoints));
+            AssetDatabase.SaveAssets();
+            EditorSceneManager.OpenScene(BootstrapScenePath, OpenSceneMode.Single);
+            EditorSceneManager.OpenScene(WorldScenePath, OpenSceneMode.Additive);
+            HudPreviewRenderer.Render();
+        }
+
         [MenuItem("Tools/Horizon/Rebuild Prototype Scene", priority = 0)]
         public static void Rebuild()
         {
@@ -5749,8 +5771,24 @@ namespace Horizon.EditorTools
                 places.Add(new WorldMapBuilder.Place(spawns[i].Name, spawns[i].Position));
             }
 
+            // Each stands on its own road, so a region that moves takes its name with it.
+            var regions = new List<WorldMapBuilder.Place>
+            {
+                Region("The Pass", pass, 0.62f),
+                Region("Ebental", ebental, 0.45f),
+                Region("Stadtfeld", stadtfeld, 0.5f),
+                Region("Kalkgrat", kalkgrat, 0.5f),
+                Region("Meerenge", meerenge, 0.6f),
+                Region("Anadolu", yalikoy, 0.75f),
+                Region("Westmeer", coast, 0.6f),
+                Region("Weissjoch", weissjoch, 0.55f),
+                Region("Weissjochring", ring, 0.5f),
+                Region("Bahçe", bahce, 0.35f),
+                Region("Autobahn", motorway, 0.35f),
+            };
+
             WorldMap map = WorldMapBuilder.Build(
-                roads, featured, settlements, waters, places, out string report);
+                roads, featured, settlements, waters, places, regions, out string report);
 
             map.name = "WorldMap";
             map = HorizonAssetUtility.ReplaceAsset(map, WorldMapPath);
@@ -5759,6 +5797,9 @@ namespace Horizon.EditorTools
 
             ValidateWorldMap(map);
         }
+
+        private static WorldMapBuilder.Place Region(string name, IRoadPath road, float share) =>
+            new WorldMapBuilder.Place(name, road.GetPositionAtDistance(road.Length * share));
 
         /// <summary>
         /// What the map has to be true about before anyone looks at a picture of it.
@@ -6357,13 +6398,15 @@ namespace Horizon.EditorTools
 
             // The controls the player actually sees. On the Bootstrap object rather than in the world
             // scene, so they survive the additive load and exist before there is anything to drive.
+            GarageStage stage = GarageStageSetup.Build(root.transform, GeneratedFolder, MaterialsFolder);
+
             var spawnNames = new string[spawns.Count];
             for (int i = 0; i < spawns.Count; i++)
             {
                 spawnNames[i] = spawns[i].Name;
             }
 
-            TouchUiSetup.UiParts ui = TouchUiSetup.Build(root, router, spawnNames, map);
+            TouchUiSetup.UiParts ui = TouchUiSetup.Build(root, router, stage, spawnNames, map);
 
             // Now that the start screen and the quality director exist, GameBootstrap can be told about
             // them. Wired explicitly rather than left to the FindFirstObjectByType fallbacks in Awake —

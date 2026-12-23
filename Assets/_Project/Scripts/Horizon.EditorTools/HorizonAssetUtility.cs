@@ -1057,6 +1057,17 @@ namespace Horizon.EditorTools
                 }
 
                 // Two bars: pause.
+                case "pin":
+                {
+                    float head = Ring(u, v - 0.34f, 0.50f, 0.20f, pixel);
+                    float point = v < 0.12f
+                        ? Mathf.Clamp01(((v + 0.92f) * 0.42f - Mathf.Abs(u)) / pixel)
+                        : 0f;
+                    float eye = Disc(u, v - 0.34f, 0.20f, pixel);
+
+                    return Mathf.Min(Mathf.Max(head, point), 1f - eye);
+                }
+
                 case "pause":
                     return Mathf.Max(
                         Bar(u + 0.26f, v, 0.16f, 0.52f, 0f, pixel),

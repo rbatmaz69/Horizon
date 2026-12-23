@@ -105,7 +105,13 @@ namespace Horizon.EditorTools
         // is indistinguishable from the one this was supposed to replace. It is the flat-shaded
         // vegetation's lesson at a different scale: a subtle difference between two tones is no
         // difference at all once something else is doing most of the work.
-        internal static readonly Color ControlTint = new Color(1f, 0.88f, 0.74f, 0.30f);
+        internal static readonly Color ControlTint = new Color(1f, 0.88f, 0.74f, 0.20f);
+
+        /// <summary>
+        /// A menu button. Thinner than a control on the road, because it lies on a dark page: at 0.30 it came out a
+        /// pale beige, and white lettering on that is hard work.
+        /// </summary>
+        internal static readonly Color MenuTint = new Color(1f, 0.84f, 0.68f, 0.085f);
         internal static readonly Color PanelTint = new Color(0.11f, 0.085f, 0.075f, 0.88f);
         internal static readonly Color GlyphTint = new Color(1f, 0.97f, 0.93f, 0.94f);
 
@@ -131,7 +137,7 @@ namespace Horizon.EditorTools
         /// Creates the canvas, the driving controls and every menu page, and wires them to the router.
         /// </summary>
         public static UiParts Build(
-            GameObject root, DriveInputRouter router, IReadOnlyList<string> spawnNames, WorldMap map)
+            GameObject root, DriveInputRouter router, GarageStage stage, IReadOnlyList<string> spawnNames, WorldMap map)
         {
             EnsureEventSystem(root);
 
@@ -163,7 +169,7 @@ namespace Horizon.EditorTools
             GameObject autoPedals = BuildAutoPedals(safe, box);
             GameObject handbrake = BuildHandbrake(safe, box);
 
-            GameObject viewButtons = BuildViewButtons(safe, box, canvas);
+            GameObject viewButtons = BuildViewButtons(safe, box, canvas, out GameObject lookBack);
             GameObject pauseButton = BuildPauseButton(safe, box);
             GameObject instruments = BuildInstruments(safe, map, out Button minimapButton);
 
@@ -185,9 +191,68 @@ namespace Horizon.EditorTools
             });
 
             // --- The menu, in its own file.
+            var inner = new List<RectTransform>();
+            HudLayout layout = safe.gameObject.AddComponent<HudLayout>();
+            layout.SetUnits(new[]
+            {
+                Movable(wheel, 0f, new Vector2(230f, 210f), new Vector2(320f, 320f), null),
+                Movable(arrows, 0f, new Vector2(260f, 170f), new Vector2(430f, 200f), null),
+                Movable(pedals, 1f, new Vector2(257.5f, PrimaryRowY), new Vector2(415f, 200f), inner),
+                Movable(autoPedals, 1f, new Vector2(150f, PrimaryRowY), new Vector2(200f, 200f), null),
+                Movable(slider, 1f, new Vector2(150f, PrimaryRowY), new Vector2(130f, 440f), null),
+                Movable(handbrake, 1f, new Vector2(365f, HandbrakeRowY), new Vector2(200f, 130f), null),
+                Movable(lookBack, 0f, new Vector2(95f, 470f), new Vector2(120f, 120f), null),
+            }, inner.ToArray());
+            EditorUtility.SetDirty(layout);
+
+            HudFader fader = canvas.gameObject.AddComponent<HudFader>();
+            fader.SetParts(
+                new[] { Fades(wheel), Fades(arrows) },
+                new[] { Fades(pedals), Fades(autoPedals), Fades(slider), Fades(handbrake) },
+                Fades(viewButtons),
+                Fades(instruments.transform.Find("FuelDial").gameObject),
+                Fades(instruments.transform.Find("BoostDial").gameObject));
+            EditorUtility.SetDirty(fader);
+
             return MenuUiSetup.Build(
-                canvas, safe, box, router, hud, pauseButton, minimapButton, spawnNames, map);
+                canvas, safe, box, router, hud, layout, stage, pauseButton, minimapButton, spawnNames, map);
         }
+
+        /// <summary>
+        /// Turns a control's group into a rectangle of its own size that <see cref="HudLayout"/> can move. The
+        /// group was the whole screen with the buttons anchored to its corners; they are put back relative to
+        /// its middle, so what is on the screen has not moved.
+        /// </summary>
+        private static HudLayout.Unit Movable(
+            GameObject group, float side, Vector2 home, Vector2 size, List<RectTransform> mirrored)
+        {
+            var rect = (RectTransform)group.transform;
+            float x = side < 0.5f ? home.x : -home.x;
+
+            for (int i = 0; i < rect.childCount; i++)
+            {
+                var child = (RectTransform)rect.GetChild(i);
+                child.anchorMin = child.anchorMax = new Vector2(0.5f, 0.5f);
+                child.anchoredPosition -= new Vector2(x, home.y);
+                mirrored?.Add(child);
+            }
+
+            rect.anchorMin = rect.anchorMax = new Vector2(side, 0f);
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.sizeDelta = size;
+            rect.anchoredPosition = new Vector2(x, home.y);
+
+            return new HudLayout.Unit
+            {
+                Id = group.name,
+                Rect = rect,
+                Home = home,
+                Side = side,
+                MirrorsInside = mirrored != null,
+            };
+        }
+
+        private static CanvasGroup Fades(GameObject target) => target.AddComponent<CanvasGroup>();
 
         /// <summary>
         /// uGUI does nothing at all without an EventSystem — no clicks, no drags, no touches. It is the
@@ -371,7 +436,8 @@ namespace Horizon.EditorTools
         /// wheel for a moment on a straight, which is when anybody looks; the right one is on the throttle.
         /// The other is pressed twice a drive and belongs with the pause button.</para>
         /// </summary>
-        private static GameObject BuildViewButtons(RectTransform parent, Sprite box, Canvas canvas)
+        private static GameObject BuildViewButtons(
+            RectTransform parent, Sprite box, Canvas canvas, out GameObject lookBack)
         {
             GameObject group = Group(parent, "ViewButtons");
 
@@ -390,7 +456,8 @@ namespace Horizon.EditorTools
             ViewControls controls = canvas.gameObject.AddComponent<ViewControls>();
             UnityEditor.Events.UnityEventTools.AddPersistentListener(button.onClick, controls.NextView);
 
-            HoldButton(group.transform, "LookBack", box, TouchHoldButton.Action.LookBack, Glyphs.LookBack,
+            lookBack = Group((RectTransform)group.transform, "LookBackSpot");
+            HoldButton(lookBack.transform, "LookBack", box, TouchHoldButton.Action.LookBack, Glyphs.LookBack,
                 new Vector2(0f, 0f), new Vector2(95f, 470f), new Vector2(120f, 120f));
 
             return group;
@@ -576,20 +643,21 @@ namespace Horizon.EditorTools
                 labelObject.SetActive(false);
             }
 
-            // The readouts, stacked down the middle and parted around the needle's hub — a 39-unit
-            // disc over the centre of the dial, which a number centred on the middle would sit under.
-            // Speed above it, unit and gear below. The unit is a fixed caption, wired to nothing.
-            Text speed = CentreLabel(dial, "Speed", "0", 48, new Vector2(0f, 48f), new Vector2(170f, 60f),
+            // Speed in the third of the face the needle never sweeps, so nothing ever crosses it. It stood over
+            // the hub, and at this size the needle lay across the digits for most of a drive.
+            Text speed = CentreLabel(dial, "Speed", "0", 74, new Vector2(0f, -58f), new Vector2(190f, 84f),
                 Color.white);
-            CentreLabel(dial, "Unit", "km/h", 18, new Vector2(0f, -30f), new Vector2(120f, 26f),
+            CentreLabel(dial, "Unit", "km/h", 18, new Vector2(0f, -101f), new Vector2(120f, 26f),
                 new Color(1f, 1f, 1f, 0.65f));
-            Text gear = CentreLabel(dial, "Gear", "1", 32, new Vector2(0f, -68f), new Vector2(90f, 40f),
+            speed.font = BoldFont();
+            Text gear = CentreLabel(dial, "Gear", "1", 38, new Vector2(0f, 52f), new Vector2(90f, 44f),
                 AccentTint);
 
             // Last, so it draws over the face — uGUI draws canvas children in hierarchy order. Full
             // dial size, because the needle sprite is drawn from the centre of its own square: the
             // rect then turns about the middle of the dial with the default centre pivot, and there is
             // no pivot to get subtly wrong.
+            gear.font = BoldFont();
             RectTransform needle = Panel(dial, "Needle", needleSprite, NeedleTint,
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
                 new Vector2(dialSize, dialSize), Vector2.zero);
@@ -911,6 +979,21 @@ namespace Horizon.EditorTools
             //
             // Not a MapMarkerKind: those are baked into the WorldMap asset by the setup tool and a
             // player who joined two minutes ago is not in it. See RemoteMapMarkers.
+            Sprite pinSprite = HorizonAssetUtility.LoadOrCreateGlyphSprite($"{SpriteFolder}/UI_Pin.png", "pin");
+            RectTransform pin = Panel(mapRect, "Destination", pinSprite, Destination.Tint,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(44f, 44f), new Vector2(40f, 60f));
+            Untargeted(pin, Image.Type.Simple);
+
+            Sprite box = HorizonAssetUtility.LoadOrCreateUiSprite($"{SpriteFolder}/UI_Box.png");
+            RectTransform away = Panel(parent, "DestinationAway", box, PanelTint,
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(150f, 46f), new Vector2(400f, -297f));
+            Untargeted(away, Image.Type.Sliced);
+            Text metres = LabelOn(away, "4.2 km", 25, GlyphTint);
+
+            DestinationGuide guide = parent.gameObject.AddComponent<DestinationGuide>();
+            guide.SetParts(graphic, pin, away.gameObject, metres);
+            EditorUtility.SetDirty(guide);
+
             var remoteMarkers = new RectTransform[RemoteMapMarkers.MarkerCount];
 
             for (int i = 0; i < remoteMarkers.Length; i++)
@@ -1244,14 +1327,14 @@ namespace Horizon.EditorTools
         }
 
         /// <summary>Height of a tappable menu row. Comfortably over the 9 mm a fingertip needs.</summary>
-        internal const float MenuRowHeight = 96f;
+        internal const float MenuRowHeight = 80f;
 
         /// <summary>Gap between menu rows. Shared, so a scrolling list is pitched like the page it is in.</summary>
-        internal const float MenuRowSpacing = 22f;
+        internal const float MenuRowSpacing = 14f;
 
         internal static Button MenuButton(RectTransform parent, string name, Sprite box, string caption)
         {
-            RectTransform rect = Panel(parent, name, box, ControlTint,
+            RectTransform rect = Panel(parent, name, box, MenuTint,
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
                 new Vector2(560f, MenuRowHeight), Vector2.zero);
 
@@ -1381,6 +1464,7 @@ namespace Horizon.EditorTools
         internal static Text MenuLabel(RectTransform parent, string caption, int fontSize, float height)
         {
             Text text = Label(parent, caption, fontSize);
+            text.alignment = TextAnchor.MiddleLeft;
             Row(text.gameObject, height);
             return text;
         }
@@ -1462,6 +1546,9 @@ namespace Horizon.EditorTools
             text.font = MenuFont();
             text.raycastTarget = false;
 
+            // Truncating drops a line that does not fit, and one that is two units too tall is then simply not there.
+            text.verticalOverflow = VerticalWrapMode.Overflow;
+
             return text;
         }
 
@@ -1498,6 +1585,19 @@ namespace Horizon.EditorTools
 
             return menuFont;
         }
+
+        /// <summary>For titles, the speed and the one button a page is about.</summary>
+        internal static Font BoldFont()
+        {
+            if (boldFont == null)
+            {
+                boldFont = AssetDatabase.LoadAssetAtPath<Font>("Assets/_Project/Art/UI/HorizonBold.ttf");
+            }
+
+            return boldFont != null ? boldFont : MenuFont();
+        }
+
+        private static Font boldFont;
 
         /// <summary>Where a real typeface goes. Nothing is there yet — see <see cref="MenuFont"/>.</summary>
         internal const string MenuFontPath = "Assets/_Project/Art/UI/Horizon.ttf";

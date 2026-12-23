@@ -61,7 +61,10 @@ namespace Horizon.Game
 
         [Tooltip("How far the camera is pushed sideways, as a share of its distance, so the car does "
                + "not sit behind the menu panel. Positive puts the car left of centre.")]
-        [SerializeField] private float showcaseBias = 0.42f;
+        [SerializeField] private float showcaseBias = -0.30f;
+
+        [Tooltip("Between two shots of the start screen. Behind the menu, so the menu never blinks.")]
+        [SerializeField] private Image dip;
 
         /// <summary>How far the pitch may be pushed either way. Short of the poles, where a look-at spins.</summary>
         [SerializeField] private float pitchLimit = 78f;
@@ -231,8 +234,136 @@ namespace Horizon.Game
             Place();
         }
 
+        private const float OrbitSeconds = 14f;
+        private const float GlideSeconds = 11f;
+        private const float GlideSpeed = 9f;
+        private const float GlideHeight = 4.6f;
+        private const float DipSeconds = 0.55f;
+
+        private Horizon.World.TrafficNetwork roads;
+        private Vector3 filmedAt;
+        private float shotTime;
+        private bool gliding;
+        private int lane = -1;
+        private float laneFrom;
+
+        /// <summary>
+        /// The start screen's camera: round the car, then along the road it stands on, and round again from the
+        /// other side. Returns true while it is flying the road itself.
+        /// </summary>
+        private bool Film(float step)
+        {
+            if (car == null)
+            {
+                return false;
+            }
+
+            if ((car.position - filmedAt).sqrMagnitude > 25f)
+            {
+                filmedAt = car.position;
+                shotTime = 0f;
+                gliding = false;
+                lane = FindGlide();
+            }
+
+            shotTime += step;
+            float length = gliding ? GlideSeconds : OrbitSeconds;
+            if (lane >= 0 && shotTime > length)
+            {
+                shotTime = 0f;
+                gliding = !gliding;
+                yaw += 140f;
+            }
+
+            if (dip != null)
+            {
+                float edge = Mathf.Min(shotTime, length - shotTime) / DipSeconds;
+                Color colour = dip.color;
+                colour.a = lane >= 0 ? 1f - Mathf.Clamp01(edge) : 0f;
+                dip.color = colour;
+                dip.enabled = colour.a > 0f;
+            }
+
+            if (!gliding || view == null)
+            {
+                return false;
+            }
+
+            float at = laneFrom + shotTime * GlideSpeed;
+            roads.GetLane(lane, at, out Vector3 here, out Vector3 _);
+            roads.GetLane(lane, at + 26f, out Vector3 there, out Vector3 _);
+            view.transform.position = here + Vector3.up * GlideHeight;
+            view.transform.rotation = Quaternion.LookRotation(there + Vector3.up * 2.6f - view.transform.position);
+            view.fieldOfView = 52f;
+            return true;
+        }
+
+        /// <summary>
+        /// The nearest lane with a flight's length of open road on it, or none. The circuits have no lanes and a
+        /// tunnel has no view, and there the camera stays with the car.
+        /// </summary>
+        private int FindGlide()
+        {
+            if (roads == null)
+            {
+                TrafficDirector traffic = FindFirstObjectByType<TrafficDirector>();
+                roads = traffic != null ? traffic.Network : null;
+            }
+
+            if (roads == null)
+            {
+                return -1;
+            }
+
+            const float reach = GlideSeconds * GlideSpeed + 30f;
+            int best = -1;
+            float bestSqr = 90f * 90f;
+            for (int i = 0; i < roads.LaneCount; i++)
+            {
+                float length = roads.LengthOf(i);
+                if (roads.NodeOf(i) >= 0 || length < reach)
+                {
+                    continue;
+                }
+
+                for (float at = 0f; at <= length - reach; at += 15f)
+                {
+                    roads.GetLane(i, at, out Vector3 point, out Vector3 _);
+                    float sqr = (point - car.position).sqrMagnitude;
+                    if (sqr < bestSqr)
+                    {
+                        bestSqr = sqr;
+                        best = i;
+                        laneFrom = at;
+                    }
+                }
+            }
+
+            if (best < 0)
+            {
+                return -1;
+            }
+
+            for (float at = 0f; at <= reach; at += 20f)
+            {
+                roads.GetLane(best, laneFrom + at, out Vector3 point, out Vector3 _);
+                if (VehicleCover.RoofedAt(point, Vector3.up, 14f, Physics.DefaultRaycastLayers, out float _))
+                {
+                    return -1;
+                }
+            }
+
+            return best;
+        }
+
         private void Leave()
         {
+            filmedAt = Vector3.positiveInfinity;
+            if (dip != null)
+            {
+                dip.enabled = false;
+            }
+
             if (rig != null)
             {
                 rig.enabled = true;
@@ -286,6 +417,11 @@ namespace Horizon.Game
             if (!controls)
             {
                 // Unscaled, because the whole of the start screen happens at timeScale zero.
+                if (Film(Time.unscaledDeltaTime))
+                {
+                    return;
+                }
+
                 yaw += showcaseTurn * Time.unscaledDeltaTime;
 
                 ApplyShowcaseStand();
@@ -417,7 +553,7 @@ namespace Horizon.Game
 
                 if (shotLabel != null)
                 {
-                    shotLabel.text = "Saved " + file;
+                    shotLabel.text = string.Format(UiText.Of("Saved {0}"), file);
                 }
             }
 

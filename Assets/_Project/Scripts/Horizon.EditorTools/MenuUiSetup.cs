@@ -14,43 +14,29 @@ namespace Horizon.EditorTools
     /// conditions, the controls, the quality setting and the pause menu.
     ///
     /// <para><b>Pages are registered in order and the order is checked.</b> Which page a button opens is
-    /// baked into its saved UnityEvent as a bare integer — see <c>MenuPage</c> — so the array
-    /// <c>MenuPanels</c> holds and the enum the buttons carry have to agree exactly. Rather than trust
-    /// that, <see cref="Register"/> asserts it as each page goes in, so inserting a page in the middle
-    /// fails here at build time instead of quietly sending the player to the wrong screen.</para>
+    /// baked into its saved UnityEvent as a bare integer (see <c>MenuPage</c>), so <see cref="Register"/>
+    /// asserts that the array <c>MenuPanels</c> holds and that enum agree.</para>
     ///
-    /// <para>Every page is a <c>StackPanel</c> — a vertical layout group with a content-size fitter — so
-    /// a page is a list of rows and its height is whatever those rows come to. Nothing on any of them
-    /// carries a coordinate.</para>
+    /// <para><b>A page is a column down the left edge and the world to the right of it.</b> Its title stands in
+    /// the same place on every page and so does the way back, which is why the column hangs from the top and
+    /// Back is not part of it. Nothing inside a column carries a coordinate.</para>
     /// </summary>
     public static class MenuUiSetup
     {
         private const string SpriteFolder = "Assets/_Project/Art/UI";
 
-        /// <summary>Panel width for the pages that are lists of buttons.</summary>
-        private const float PanelWidth = 860f;
+        /// <summary>Width of the column every page is written in.</summary>
+        private const float ColumnWidth = 720f;
 
-        /// <summary>Tall enough that a car is legible rather than a smear. The rows are pictures.</summary>
-        /// <summary>
-        /// Height of one car row.
-        ///
-        /// <para>Was 150 while there were five cars. Ten of those would stand the garage page 1990 px
-        /// tall against a reference height of 1080, so the page went to two columns and the rows came
-        /// down to fit: <c>92 padding + 60 title + 5×120 + 96 back + 6×22 spacing = 980</c>.</para>
-        ///
-        /// <para>It costs something and it is worth naming. The thumbnails are 512×256 drawn with
-        /// <c>preserveAspect</c>, so a 300×120 slot renders them at 240×120 rather than 300×150 — a
-        /// fifth smaller. 120 is still well clear of the 96 this file calls a dark smudge, and there is
-        /// no arrangement of ten of these that fits on a phone without either this or a scroll view.</para>
-        /// </summary>
-        private const float CarRowHeight = 120f;
+        private const float ColumnLeft = 70f;
+        private const float ColumnTop = 48f;
 
-        /// <summary>
-        /// The garage is the one page wider than <see cref="PanelWidth"/>, because it is the one page
-        /// with two columns. 1320 leaves 1200 inside the padding — two 590 cells, which is enough for a
-        /// full-width thumbnail beside its name — and still sits well inside a 1920 reference width.
-        /// </summary>
-        private const float GaragePanelWidth = 1320f;
+        /// <summary>What is left for a column between its top and the Back button.</summary>
+        private const float ColumnHeight = 880f;
+
+        private const float CarRowHeight = 100f;
+        private const float TightRow = 60f;
+        private const float SettingRow = 72f;
 
         /// <summary>
         /// Builds the whole menu and wires it. Returns the components the scene builder still has to
@@ -62,117 +48,94 @@ namespace Horizon.EditorTools
             Sprite box,
             DriveInputRouter router,
             TouchControlsHud hud,
+            HudLayout layout,
+            GarageStage stage,
             GameObject pauseButton,
             Button minimapButton,
             IReadOnlyList<string> spawnNames,
             WorldMap map)
         {
             var panelList = new List<GameObject>();
-
-            // A static list outlives a rebuild, and a second run in the same editor session would
-            // otherwise be looking for buttons the first one destroyed.
             BackButtons.Clear();
+            Sprite arrow = HorizonAssetUtility.LoadOrCreateGlyphSprite($"{SpriteFolder}/UI_Right.png", "right");
 
-            // The map key already loads this one; the journey page uses the same triangle for the same
-            // thing, which is the rule that key states about itself.
-            Sprite journeyArrow = HorizonAssetUtility.LoadOrCreateGlyphSprite(
-                $"{SpriteFolder}/UI_Right.png", "right");
-
-            GameObject backdrop = BuildBackdrop(canvas);
-
+            Image dip = BuildDip(canvas);
             PauseMenu menu = canvas.gameObject.AddComponent<PauseMenu>();
             MenuPanels panels = canvas.gameObject.AddComponent<MenuPanels>();
             StartScreen start = canvas.gameObject.AddComponent<StartScreen>();
             UpdateScreen updates = canvas.gameObject.AddComponent<UpdateScreen>();
             MultiplayerScreen together = canvas.gameObject.AddComponent<MultiplayerScreen>();
+            DriveHints hints = BuildHints(canvas, safe, box, router, start);
 
-            // All three on the canvas object, which is what makes the Awake/Start ordering in
-            // StartScreen safe to rely on — see the note there.
             StartPage startPage = BuildStartPage(safe, box);
             Register(panelList, MenuPage.Start, startPage.Panel);
-
-            GaragePage garage = BuildGaragePage(safe, box);
+            GaragePage garage = BuildGaragePage(safe, box, stage, start);
             Register(panelList, MenuPage.Garage, garage.Panel);
-
-            PaintPage paint = BuildPaintPage(safe, box);
-            Register(panelList, MenuPage.Paint, paint.Panel);
-
-            PlacePage place = BuildPlacePage(safe, box, spawnNames);
-            Register(panelList, MenuPage.Place, place.Panel);
-
-            ConditionsPage conditions = BuildConditionsPage(safe, box);
-            Register(panelList, MenuPage.Conditions, conditions.Panel);
-
-            ControlsPage controls = BuildControlsPage(safe, box);
-            Register(panelList, MenuPage.Controls, controls.Panel);
-
-            QualityPage quality = BuildQualityPage(safe, box);
-            Register(panelList, MenuPage.Quality, quality.Panel);
-
+            TripPage trip = BuildTripPage(safe, box, spawnNames);
+            Register(panelList, MenuPage.Trip, trip.Panel);
+            SettingsPage settings = BuildSettingsPage(safe, box);
+            Register(panelList, MenuPage.Settings, settings.Panel);
             PausedPage paused = BuildPausedPage(safe, box);
             Register(panelList, MenuPage.Paused, paused.Panel);
-
             UpdatePage update = BuildUpdatePage(safe, box);
             Register(panelList, MenuPage.Update, update.Panel);
-
             MapPage mapPage = BuildMapPage(safe, box, map);
             Register(panelList, MenuPage.Map, mapPage.Panel);
-
             MultiplayerPage multiplayer = BuildMultiplayerPage(safe, box);
             Register(panelList, MenuPage.Multiplayer, multiplayer.Panel);
-
             RoomPage room = BuildRoomPage(safe, box);
             Register(panelList, MenuPage.Room, room.Panel);
-
             PhotoPage photo = BuildPhotoPage(safe, box);
             Register(panelList, MenuPage.Photo, photo.Panel);
-
-            JourneyPage journey = BuildJourneyPage(safe, box, journeyArrow, map);
+            JourneyPage journey = BuildJourneyPage(safe, box, arrow, map);
             Register(panelList, MenuPage.Journey, journey.Panel);
-
-            AudioPage audio = BuildAudioPage(safe, box);
-            Register(panelList, MenuPage.Audio, audio.Panel);
+            LayoutPage arrange = BuildLayoutPage(safe, box, layout, hud);
+            Register(panelList, MenuPage.Layout, arrange.Panel);
 
             HorizonAssetUtility.Configure(panels, serialized =>
                 HorizonAssetUtility.SetObjectArray(serialized, "panels", panelList.ToArray()));
-
             ValidatePageHeights(panelList);
 
             HorizonAssetUtility.Configure(menu, serialized =>
             {
                 serialized.FindProperty("router").objectReferenceValue = router;
                 serialized.FindProperty("hud").objectReferenceValue = hud;
+                serialized.FindProperty("layout").objectReferenceValue = layout;
                 serialized.FindProperty("panels").objectReferenceValue = panels;
                 serialized.FindProperty("pauseButton").objectReferenceValue = pauseButton;
                 serialized.FindProperty("startScreen").objectReferenceValue = start;
-                serialized.FindProperty("schemeLabel").objectReferenceValue = controls.SchemeLabel;
-                serialized.FindProperty("sensitivitySlider").objectReferenceValue = controls.Sensitivity;
-                serialized.FindProperty("recalibrateButton").objectReferenceValue = controls.Recalibrate;
-                serialized.FindProperty("masterVolumeSlider").objectReferenceValue = audio.Master;
-                serialized.FindProperty("vehicleVolumeSlider").objectReferenceValue = audio.Vehicle;
-                serialized.FindProperty("interfaceVolumeSlider").objectReferenceValue =
-                    audio.Interface;
-                serialized.FindProperty("hapticsLabel").objectReferenceValue = audio.HapticsLabel;
-                serialized.FindProperty("driftHelpLabel").objectReferenceValue =
-                    controls.DriftHelp.GetComponentInChildren<Text>();
-                serialized.FindProperty("timeSlider").objectReferenceValue = conditions.TimeSlider;
-                serialized.FindProperty("timeLabel").objectReferenceValue = conditions.TimeLabel;
-                serialized.FindProperty("weatherHeading").objectReferenceValue = conditions.WeatherHeading;
-                HorizonAssetUtility.SetObjectArray(serialized, "weatherButtons", conditions.Weather);
+                serialized.FindProperty("steeringLabel").objectReferenceValue = settings.SteeringValue;
+                serialized.FindProperty("pedalLabel").objectReferenceValue = settings.PedalValue;
+                serialized.FindProperty("leftHandedLabel").objectReferenceValue = settings.LeftHandedValue;
+                serialized.FindProperty("quietHudLabel").objectReferenceValue = settings.QuietValue;
+                serialized.FindProperty("languageLabel").objectReferenceValue = settings.LanguageValue;
+                serialized.FindProperty("driftHelpLabel").objectReferenceValue = settings.DriftValue;
+                serialized.FindProperty("hapticsLabel").objectReferenceValue = settings.HapticsValue;
+                serialized.FindProperty("sensitivitySlider").objectReferenceValue = settings.Sensitivity;
+                serialized.FindProperty("recalibrateButton").objectReferenceValue = settings.Recalibrate.gameObject;
+                serialized.FindProperty("masterVolumeSlider").objectReferenceValue = settings.Master;
+                serialized.FindProperty("vehicleVolumeSlider").objectReferenceValue = settings.Vehicle;
+                serialized.FindProperty("interfaceVolumeSlider").objectReferenceValue = settings.Interface;
+                serialized.FindProperty("timeSlider").objectReferenceValue = trip.TimeSlider;
+                serialized.FindProperty("timeLabel").objectReferenceValue = trip.TimeLabel;
+                serialized.FindProperty("weatherHeading").objectReferenceValue = trip.WeatherHeading;
+                serialized.FindProperty("photo").objectReferenceValue = photo.Mode;
+                HorizonAssetUtility.SetObjectArray(serialized, "weatherButtons", trip.Weather);
             });
 
             HorizonAssetUtility.Configure(start, serialized =>
             {
                 serialized.FindProperty("pauseMenu").objectReferenceValue = menu;
                 serialized.FindProperty("panels").objectReferenceValue = panels;
-                serialized.FindProperty("backdrop").objectReferenceValue = backdrop;
-
-                HorizonAssetUtility.SetObjectArray(serialized, "carRows", garage.Backgrounds);
-                // Backgrounds, not Swatches. StartScreen.paintSwatches is an Image[], and handing a
-                // SerializedProperty a Button where it wants an Image is not an error — objectReferenceValue
-                // simply refuses the type and writes null, so every swatch loses its selection tick and
-                // nothing anywhere says so. The other four arrays below are Image[] for the same reason.
-                HorizonAssetUtility.SetObjectArray(serialized, "paintSwatches", paint.Backgrounds);
+                serialized.FindProperty("showcase").objectReferenceValue = photo.Mode;
+                serialized.FindProperty("garage").objectReferenceValue = garage.Screen;
+                serialized.FindProperty("selectedTint").colorValue = TouchUiSetup.AccentTint;
+                serialized.FindProperty("unselectedTint").colorValue = TouchUiSetup.MenuTint;
+                HorizonAssetUtility.SetObjectArray(serialized, "carRows", Backgrounds(garage.Cars));
+                HorizonAssetUtility.SetObjectArray(serialized, "paintSwatches", Backgrounds(garage.Swatches));
+                HorizonAssetUtility.SetObjectArray(serialized, "placeRows", Backgrounds(trip.Places));
+                HorizonAssetUtility.SetObjectArray(serialized, "weatherRows", Backgrounds(trip.Weather));
+                HorizonAssetUtility.SetObjectArray(serialized, "qualityRows", Backgrounds(settings.Quality));
 
                 string[] paintNames = CarPaintPalette.Names;
                 SerializedProperty names = serialized.FindProperty("paintNames");
@@ -182,16 +145,9 @@ namespace Horizon.EditorTools
                     names.GetArrayElementAtIndex(i).stringValue = paintNames[i];
                 }
 
-                HorizonAssetUtility.SetObjectArray(serialized, "placeRows", place.Backgrounds);
-                serialized.FindProperty("placeList").objectReferenceValue = place.List;
-                HorizonAssetUtility.SetObjectArray(serialized, "weatherRows", conditions.WeatherBackgrounds);
-                HorizonAssetUtility.SetObjectArray(serialized, "qualityRows", quality.Backgrounds);
-
                 serialized.FindProperty("carLabel").objectReferenceValue = startPage.CarLabel;
-                serialized.FindProperty("paintLabel").objectReferenceValue = startPage.PaintLabel;
                 serialized.FindProperty("placeLabel").objectReferenceValue = startPage.PlaceLabel;
-                serialized.FindProperty("weatherLabel").objectReferenceValue = startPage.WeatherLabel;
-                serialized.FindProperty("qualityLabel").objectReferenceValue = startPage.QualityLabel;
+                serialized.FindProperty("paintLabel").objectReferenceValue = garage.PaintLabel;
             });
 
             HorizonAssetUtility.Configure(updates, serialized =>
@@ -203,67 +159,39 @@ namespace Horizon.EditorTools
                 serialized.FindProperty("downloadLabel").objectReferenceValue = update.DownloadLabel;
             });
 
-            WireStartPage(startPage, start, panels, together);
+            HorizonAssetUtility.Configure(photo.Mode, serialized =>
+                serialized.FindProperty("dip").objectReferenceValue = dip);
+
+            WireStartPage(startPage, start, menu, panels, together);
             WireGarage(garage, start, panels);
-            WirePaint(paint, start, panels);
-            WirePlace(place, start, menu, panels);
-            WireConditions(conditions, start, menu, panels);
-            WireControls(controls, menu, panels);
-            WireAudio(audio, menu, panels);
-            WireQuality(quality, start, panels);
-            WirePaused(paused, start, menu, panels, pauseButton, together);
-
+            WireTrip(trip, start, menu, panels);
+            WireSettings(settings, start, menu, panels, hints);
+            WirePaused(paused, menu, panels, pauseButton, together);
+            WireLayout(arrange, panels);
             BindBack(journey.Back, panels);
-
             Bind(photo.Shutter, photo.Mode, nameof(PhotoMode.Shoot));
             Bind(photo.Back, menu, nameof(PauseMenu.ClosePhoto));
             GoesBack(photo.Back);
-
-            HorizonAssetUtility.Configure(menu, m =>
-                m.FindProperty("photo").objectReferenceValue = photo.Mode);
-
-            // The same component, borrowed by the start screen to orbit the parked car. One class flies
-            // this camera; two would be a second opinion about where it is.
-            HorizonAssetUtility.Configure(start, a =>
-                a.FindProperty("showcase").objectReferenceValue = photo.Mode);
             WireUpdate(update, updates, panels);
             WireMap(mapPage, menu, panels, minimapButton);
             WireMultiplayer(multiplayer, room, together, panels);
 
-            // Wired last of the parts, because it needs both pages built. NetSession itself is attached
-            // to the Bootstrap object rather than to the canvas, so PrototypeSetup fills that one in.
+            // The session is a Bootstrap object and is wired by the scene builder.
             together.SetParts(
-                null,
-                panels,
-                start,
-                menu,
-                multiplayer.Status,
-                multiplayer.Name,
-                multiplayer.Hosts,
-                multiplayer.HostLabels,
-                multiplayer.Address,
-                room.Status,
-                room.Name,
-                room.Players,
+                null, panels, start, menu, multiplayer.Status, multiplayer.Name, multiplayer.Hosts,
+                multiplayer.HostLabels, multiplayer.Address, room.Status, room.Name, room.Players,
                 room.PlayerLabels);
-
             EditorUtility.SetDirty(together);
 
-            // Last of everything, so the sheet is over every page and every driving control. See
-            // BuildFade on why it is not in the safe area and why it starts clear.
             ScreenFade fade = BuildFade(canvas);
-
             HorizonAssetUtility.Configure(menu, serialized =>
                 serialized.FindProperty("fade").objectReferenceValue = fade);
-
             HorizonAssetUtility.Configure(start, serialized =>
                 serialized.FindProperty("fade").objectReferenceValue = fade);
 
-            // After every page is wired, because the sweep has to know which buttons go back and
-            // BindBack is what says so.
             WireSounds(canvas, BuildAudio(canvas));
+            BuildLocalizer(canvas, spawnNames);
 
-            // Everything starts hidden. StartScreen shows its own first page in Start().
             for (int i = 0; i < panelList.Count; i++)
             {
                 panelList[i].SetActive(false);
@@ -280,6 +208,144 @@ namespace Horizon.EditorTools
             };
         }
 
+        // ------------------------------------------------------------------ the column
+
+        /// <summary>
+        /// A page: the shade down the left of the screen, and the column written on it. Returns the column; the page
+        /// itself is its parent, and that is what <see cref="Register"/> takes.
+        /// </summary>
+        private static RectTransform Page(RectTransform parent, string name, string title)
+        {
+            var root = new GameObject(name, typeof(RectTransform));
+            root.transform.SetParent(parent, false);
+            var rect = (RectTransform)root.transform;
+            TouchUiSetup.Stretch(rect);
+
+            // Past the safe area on every side, or a notch leaves a bright strip beside the shade.
+            var shadeObject = new GameObject("Shade", typeof(RectTransform));
+            shadeObject.transform.SetParent(rect, false);
+            var shadeRect = (RectTransform)shadeObject.transform;
+            TouchUiSetup.Stretch(shadeRect);
+            shadeRect.offsetMin = new Vector2(-240f, -120f);
+            shadeRect.offsetMax = new Vector2(240f, 120f);
+            GradientGraphic shade = shadeObject.AddComponent<GradientGraphic>();
+            Color tint = TouchUiSetup.PanelTint;
+            shade.color = new Color(tint.r, tint.g, tint.b, 0.93f);
+            shade.Set(0.30f, false);
+
+            var columnObject = new GameObject("Column", typeof(RectTransform));
+            columnObject.transform.SetParent(rect, false);
+            var column = (RectTransform)columnObject.transform;
+            column.anchorMin = column.anchorMax = new Vector2(0f, 1f);
+            column.pivot = new Vector2(0f, 1f);
+            column.sizeDelta = new Vector2(ColumnWidth, 0f);
+            column.anchoredPosition = new Vector2(ColumnLeft, -ColumnTop);
+            Stack(columnObject, true);
+
+            Text heading = TouchUiSetup.MenuLabel(column, title, 50, 64f);
+            heading.font = TouchUiSetup.BoldFont();
+            heading.color = TouchUiSetup.GlyphTint;
+            return column;
+        }
+
+        /// <summary>Moves a scrolling list, which is handed out by its content, to the end of a column.</summary>
+        private static void ToTheFoot(RectTransform column, RectTransform list)
+        {
+            Transform row = list;
+            while (row.parent != column)
+            {
+                row = row.parent;
+            }
+
+            row.SetAsLastSibling();
+        }
+
+        private static void Gap(RectTransform parent, float height)
+        {
+            var go = new GameObject("Gap", typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            TouchUiSetup.Row(go, height);
+        }
+
+        private static void Stack(GameObject go, bool fits)
+        {
+            var layout = go.AddComponent<VerticalLayoutGroup>();
+            layout.spacing = TouchUiSetup.MenuRowSpacing;
+            layout.childAlignment = TextAnchor.UpperLeft;
+            layout.childControlWidth = true;
+            layout.childControlHeight = true;
+            layout.childForceExpandWidth = true;
+            layout.childForceExpandHeight = false;
+
+            if (fits)
+            {
+                var fitter = go.AddComponent<ContentSizeFitter>();
+                fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            }
+        }
+
+        /// <summary>The way back, in the bottom left corner of every page that has one.</summary>
+        private static Button BackButton(RectTransform column, Sprite box, string caption = "Back")
+        {
+            RectTransform rect = TouchUiSetup.Panel(column.parent, "Back", box, TouchUiSetup.MenuTint,
+                Vector2.zero, Vector2.zero, new Vector2(260f, 80f), new Vector2(ColumnLeft + 130f, 88f));
+            TouchUiSetup.Label(rect, caption, 30);
+            Button button = rect.gameObject.AddComponent<Button>();
+            button.targetGraphic = rect.GetComponent<Image>();
+            return button;
+        }
+
+        /// <summary>Tabs, and one stack of rows for each. The first is the one a page opens on.</summary>
+        private static RectTransform[] Tabs(RectTransform column, Sprite box, params string[] captions)
+        {
+            var pairs = new string[captions.Length * 2];
+            for (int i = 0; i < captions.Length; i++)
+            {
+                pairs[i * 2] = "Tab" + captions[i];
+                pairs[i * 2 + 1] = captions[i];
+            }
+
+            Gap(column, 2f);
+            Button[] buttons = ButtonRow(column, box, 64f, pairs);
+            Gap(column, 2f);
+            var contents = new RectTransform[captions.Length];
+            var pages = new GameObject[captions.Length];
+            for (int i = 0; i < captions.Length; i++)
+            {
+                pages[i] = new GameObject("Page" + captions[i], typeof(RectTransform));
+                pages[i].transform.SetParent(column, false);
+                Stack(pages[i], false);
+                contents[i] = (RectTransform)pages[i].transform;
+            }
+
+            MenuTabs tabs = column.gameObject.AddComponent<MenuTabs>();
+            tabs.SetParts(pages, Backgrounds(buttons), TouchUiSetup.AccentTint, TouchUiSetup.MenuTint);
+            EditorUtility.SetDirty(tabs);
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                BindInt(buttons[i], tabs.Show, i);
+            }
+
+            return contents;
+        }
+
+        private static Image[] Backgrounds(Button[] buttons)
+        {
+            var images = new Image[buttons.Length];
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                images[i] = buttons[i].GetComponent<Image>();
+            }
+
+            return images;
+        }
+
+        private static Text Heading(RectTransform parent, string caption)
+        {
+            Text text = TouchUiSetup.MenuLabel(parent, caption, 26, 34f);
+            text.color = new Color(1f, 1f, 1f, 0.66f);
+            return text;
+        }
 
         private sealed class JourneyPage
         {
@@ -326,9 +392,7 @@ namespace Horizon.EditorTools
             RectTransform parent, Sprite box, Sprite arrow, WorldMap map)
         {
             var page = new JourneyPage();
-            page.Panel = TouchUiSetup.StackPanel(parent, "JourneyPanel", box, PanelWidth);
-
-            TouchUiSetup.MenuLabel(page.Panel, "JOURNEY", 44, 60f);
+            page.Panel = Page(parent, "JourneyPanel", "JOURNEY");
 
             Text heading = TouchUiSetup.MenuLabel(page.Panel, string.Empty, 26, 34f);
             heading.color = TouchUiSetup.AccentTint;
@@ -349,7 +413,7 @@ namespace Horizon.EditorTools
             var names = new Text[viewpoints];
 
             RectTransform list = TouchUiSetup.ScrollList(
-                page.Panel, "Viewpoints", Mathf.Min(5, Mathf.Max(1, viewpoints)), JourneyRowHeight);
+                page.Panel, "Viewpoints", Mathf.Min(7, Mathf.Max(1, viewpoints)), JourneyRowHeight);
 
             for (int i = 0; i < viewpoints; i++)
             {
@@ -386,7 +450,7 @@ namespace Horizon.EditorTools
                 HorizonAssetUtility.SetObjectArray(serialized, "lapRows", lapRows);
             });
 
-            page.Back = TouchUiSetup.MenuButton(page.Panel, "Back", box, "Back");
+            page.Back = BackButton(page.Panel, box);
             return page;
         }
 
@@ -496,9 +560,7 @@ namespace Horizon.EditorTools
         private static MultiplayerPage BuildMultiplayerPage(RectTransform parent, Sprite box)
         {
             var page = new MultiplayerPage();
-            page.Panel = TouchUiSetup.StackPanel(parent, "MultiplayerPanel", box, PanelWidth);
-
-            TouchUiSetup.MenuLabel(page.Panel, "PLAY TOGETHER", 44, 52f);
+            page.Panel = Page(parent, "MultiplayerPanel", "PLAY TOGETHER");
 
             // Two lines. Every state but the first says something about the network and something about
             // what to do next, and a row sized for one line would clip the second.
@@ -511,7 +573,7 @@ namespace Horizon.EditorTools
             page.Host = TouchUiSetup.MenuButton(page.Panel, "Host", box, "Host a game");
             Accent(page.Host);
 
-            RectTransform list = TouchUiSetup.ScrollList(page.Panel, "Hosts", 2);
+            RectTransform list = TouchUiSetup.ScrollList(page.Panel, "Hosts", 3);
             page.Hosts = new Button[FoundHostRows];
             page.HostLabels = new Text[FoundHostRows];
 
@@ -530,7 +592,10 @@ namespace Horizon.EditorTools
             page.Join = FieldWithButton(
                 page.Panel, box, "Address", "or type an address", "Join", out page.Address);
 
-            page.Back = TouchUiSetup.MenuButton(page.Panel, "Back", box, "Back");
+            // Under everything that is always there, or an empty list is a hole in the middle of the page.
+            Heading(page.Panel, "Games nearby");
+            ToTheFoot(page.Panel, list);
+            page.Back = BackButton(page.Panel, box);
             return page;
         }
 
@@ -548,9 +613,7 @@ namespace Horizon.EditorTools
         private static RoomPage BuildRoomPage(RectTransform parent, Sprite box)
         {
             var page = new RoomPage();
-            page.Panel = TouchUiSetup.StackPanel(parent, "RoomPanel", box, PanelWidth);
-
-            TouchUiSetup.MenuLabel(page.Panel, "ROOM", 44, 52f);
+            page.Panel = Page(parent, "RoomPanel", "ROOM");
 
             page.Status = TouchUiSetup.MenuLabel(page.Panel, "Not in a game.", 24, 56f);
             page.Status.color = new Color(1f, 1f, 1f, 0.72f);
@@ -558,7 +621,7 @@ namespace Horizon.EditorTools
 
             // Three visible rather than four, to pay for the name field below. It scrolls, and eight
             // rows was never going to fit on a page that also has to carry a way out and a way on.
-            RectTransform list = TouchUiSetup.ScrollList(page.Panel, "Players", 3);
+            RectTransform list = TouchUiSetup.ScrollList(page.Panel, "Players", 4);
             page.Players = new Button[NetProtocol.MaxPeers];
             page.PlayerLabels = new Text[NetProtocol.MaxPeers];
 
@@ -590,9 +653,10 @@ namespace Horizon.EditorTools
 
             // Side by side, so the page keeps the height it had. The room page stands at 930 units
             // against the thousand ValidatePageHeights allows, and a sixth full row would put it over.
-            Button[] pair = ButtonPair(page.Panel, box, "Leave", "Leave the game", "Back", "Back");
-            page.Leave = pair[0];
-            page.Back = pair[1];
+            page.Leave = TouchUiSetup.MenuButton(page.Panel, "Leave", box, "Leave the game");
+            Heading(page.Panel, "In this room");
+            ToTheFoot(page.Panel, list);
+            page.Back = BackButton(page.Panel, box);
 
             return page;
         }
@@ -608,7 +672,7 @@ namespace Horizon.EditorTools
             RectTransform parent, Sprite box, string name, string placeholder)
         {
             RectTransform row = TouchUiSetup.Panel(
-                parent, name, box, TouchUiSetup.ControlTint,
+                parent, name, box, TouchUiSetup.MenuTint,
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
                 new Vector2(560f, TouchUiSetup.MenuRowHeight), Vector2.zero);
 
@@ -642,7 +706,7 @@ namespace Horizon.EditorTools
             var row = (RectTransform)lineObject.transform;
 
             RectTransform fieldRect = TouchUiSetup.Panel(
-                row, name, box, TouchUiSetup.ControlTint,
+                row, name, box, TouchUiSetup.MenuTint,
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
                 new Vector2(360f, TouchUiSetup.MenuRowHeight), Vector2.zero);
 
@@ -711,62 +775,47 @@ namespace Horizon.EditorTools
         /// </summary>
         private static void ValidatePageHeights(List<GameObject> panels)
         {
-            // What SafeAreaPanel can be expected to leave of the 1080-unit reference height. In
-            // landscape a notch costs width rather than height and the home indicator costs a little of
-            // the bottom, so a thousand is the honest figure.
-            //
-            // <b>Not tighter than that, however tempting.</b> The front page and the garage have always
-            // stood at about 980 and have always worked; a threshold that flags them is a threshold
-            // that gets read once and then ignored, which is precisely how a page grew to 1450 units
-            // with nothing complaining.
-            const float Available = 1000f;
-
             float tallest = 0f;
             var tallestPage = MenuPage.Start;
 
             for (int i = 0; i < panels.Count; i++)
             {
-                // The map and the photo page are the two that are meant to be the whole screen, so
-                // measuring them against what fits on one would report them as too tall on every build
-                // forever — and a warning that is always there is a warning nobody reads when it means
-                // something. Both put their controls in a strip that is measured by nothing; that is the
-                // price of the exemption and it is worth saying out loud.
-                if ((MenuPage)i == MenuPage.Map || (MenuPage)i == MenuPage.Photo)
+                // The map, the photo page and the layout page have no column: they are the whole screen.
+                Transform column = panels[i].transform.Find("Column");
+                if (column == null)
                 {
                     continue;
                 }
 
-                var rect = (RectTransform)panels[i].transform;
+                // Every tab in turn. They are never on together, so the page is as tall as its tallest.
+                float height = 0f;
+                MenuTabs tabs = column.GetComponent<MenuTabs>();
+                for (int tab = 0; tab < (tabs != null ? 3 : 1); tab++)
+                {
+                    tabs?.Show(tab);
+                    LayoutRebuilder.ForceRebuildLayoutImmediate((RectTransform)column);
+                    height = Mathf.Max(height, ((RectTransform)column).rect.height);
+                }
 
-                // The pages are laid out by a VerticalLayoutGroup and a ContentSizeFitter, neither of
-                // which has run yet — a page built this frame reports whatever height it was created
-                // with until something rebuilds it.
-                LayoutRebuilder.ForceRebuildLayoutImmediate(rect);
+                tabs?.Show(0);
 
-                float height = rect.rect.height;
                 if (height > tallest)
                 {
                     tallest = height;
                     tallestPage = (MenuPage)i;
                 }
 
-                if (height <= Available)
+                if (height > ColumnHeight)
                 {
-                    continue;
+                    Debug.LogWarning(
+                        $"[Horizon] Menu page '{(MenuPage)i}' is {height:0} units tall against the "
+                        + $"{ColumnHeight:0} there are over its Back button. Its last rows will lie on it. Take "
+                        + "rows out, or put the list part of it inside TouchUiSetup.ScrollList.");
                 }
-
-                Debug.LogWarning(
-                    $"[Horizon] Menu page '{(MenuPage)i}' is {height:0} units tall against about "
-                    + $"{Available:0} of usable canvas. Its top and bottom rows will be off the screen "
-                    + "and there is nothing on a menu page to scroll with. Either take rows out of it "
-                    + "or put the list part of it inside TouchUiSetup.ScrollList, the way the place "
-                    + "page does.");
             }
 
-            // Reported and not only warned about, so a zero here says the measurement itself has stopped
-            // working rather than that every page suddenly fits.
             Debug.Log($"[Horizon] Menu: {panels.Count} pages, tallest is '{tallestPage}' at "
-                      + $"{tallest:0} units against about {Available:0} of usable canvas.");
+                      + $"{tallest:0} units of {ColumnHeight:0}.");
         }
 
         private sealed class PhotoPage
@@ -888,6 +937,7 @@ namespace Horizon.EditorTools
             public Button ZoomOut;
             public Button Car;
             public Button World;
+            public Button Clear;
             public Button Back;
             public MapScreen Screen;
         }
@@ -956,7 +1006,9 @@ namespace Horizon.EditorTools
                 labels[i] = TouchUiSetup.Label(rect, string.Empty, 22);
                 labels[i].color = new Color(1f, 1f, 1f, 0.88f);
 
-                labelObject.SetActive(false);
+                // The label and not its holder: MapScreen switches labels. This switched off the holder for as long as
+                // the page has existed, and no place on the full map ever had its name.
+                labels[i].gameObject.SetActive(false);
             }
 
             // The arrows' own triangle, still used by the key below.
@@ -974,6 +1026,28 @@ namespace Horizon.EditorTools
             // The proper sprite points up already, so nothing has to be added afterwards for MapScreen
             // to overwrite. Bigger than the minimap's, too: this view is zoomed out far enough that the
             // car is a speck among the roads.
+            var regions = new Text[map != null ? map.RegionCount : 0];
+            for (int i = 0; i < regions.Length; i++)
+            {
+                var regionObject = new GameObject($"Region{i}", typeof(RectTransform));
+                regionObject.transform.SetParent(view, false);
+                var regionRect = (RectTransform)regionObject.transform;
+                regionRect.sizeDelta = new Vector2(420f, 50f);
+                regions[i] = TouchUiSetup.Label(regionRect, string.Empty, 26);
+                regions[i].font = TouchUiSetup.BoldFont();
+                regions[i].color = new Color(1f, 0.93f, 0.85f, 0.92f);
+                regions[i].gameObject.AddComponent<Outline>().effectColor = new Color(0.05f, 0.05f, 0.07f, 0.9f);
+                regions[i].gameObject.SetActive(false);
+            }
+
+            Sprite pinSprite = HorizonAssetUtility.LoadOrCreateGlyphSprite($"{SpriteFolder}/UI_Pin.png", "pin");
+            RectTransform pin = TouchUiSetup.Panel(view, "Destination", pinSprite, Destination.Tint,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(64f, 64f), Vector2.zero);
+            pin.pivot = new Vector2(0.5f, 0.05f);
+            pin.GetComponent<Image>().type = Image.Type.Simple;
+            pin.GetComponent<Image>().raycastTarget = false;
+            pin.gameObject.SetActive(false);
+
             Sprite carSprite = HorizonAssetUtility.LoadOrCreateCarMarkerSprite(
                 $"{SpriteFolder}/UI_CarMarker.png");
 
@@ -1014,17 +1088,29 @@ namespace Horizon.EditorTools
             remotes.SetParts(graphic, remoteMarkers, 0f);
             EditorUtility.SetDirty(remotes);
 
-            // --- Controls, over the map rather than beside it.
-            page.ZoomIn = MapButton(page.Panel, box, "ZoomIn", "+", new Vector2(-110f, 400f));
-            page.ZoomOut = MapButton(page.Panel, box, "ZoomOut", "\u2212", new Vector2(-110f, 280f));
-            page.Car = MapButton(page.Panel, box, "Car", "Car", new Vector2(-110f, 160f));
-            page.World = MapButton(page.Panel, box, "World", "All", new Vector2(-110f, 40f));
+            page.ZoomIn = MapButton(page.Panel, box, "ZoomIn", "+", new Vector2(-125f, 420f));
+            page.ZoomOut = MapButton(page.Panel, box, "ZoomOut", "\u2212", new Vector2(-125f, 312f));
+            page.Car = MapButton(page.Panel, box, "Car", "Me", new Vector2(-125f, 204f));
+            page.World = MapButton(page.Panel, box, "World", "All", new Vector2(-125f, 96f));
+
+            RectTransform footer = TouchUiSetup.Panel(page.Panel, "Footer", box, TouchUiSetup.PanelTint,
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(760f, 80f), new Vector2(60f, 88f));
+            footer.GetComponent<Image>().raycastTarget = false;
+            Text destination = TouchUiSetup.Label(
+                TouchUiSetup.StretchChild(footer, "Text", 28f, 0f), string.Empty, 28);
+
+            RectTransform clear = TouchUiSetup.Panel(page.Panel, "Clear", box, TouchUiSetup.MenuTint,
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(330f, 70f), new Vector2(60f, 176f));
+            TouchUiSetup.Label(clear, "Remove destination", 26);
+            page.Clear = clear.gameObject.AddComponent<Button>();
+            page.Clear.targetGraphic = clear.GetComponent<Image>();
+            clear.gameObject.SetActive(false);
 
             BuildLegend(page.Panel, box, graphic, arrow);
 
-            RectTransform back = TouchUiSetup.Panel(page.Panel, "Back", box, TouchUiSetup.ControlTint,
-                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(280f, 96f),
-                new Vector2(180f, 80f));
+            RectTransform back = TouchUiSetup.Panel(page.Panel, "Back", box, TouchUiSetup.MenuTint,
+                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(260f, 80f),
+                new Vector2(ColumnLeft + 130f, 88f));
 
             TouchUiSetup.Label(back, "Back", 32);
             page.Back = back.gameObject.AddComponent<Button>();
@@ -1037,7 +1123,11 @@ namespace Horizon.EditorTools
                 serialized.FindProperty("graphic").objectReferenceValue = graphic;
                 serialized.FindProperty("carMarker").objectReferenceValue = car;
 
+                serialized.FindProperty("destinationPin").objectReferenceValue = pin;
+                serialized.FindProperty("footer").objectReferenceValue = destination;
+                serialized.FindProperty("clearButton").objectReferenceValue = clear.gameObject;
                 HorizonAssetUtility.SetObjectArray(serialized, "labels", labels);
+                HorizonAssetUtility.SetObjectArray(serialized, "regionLabels", regions);
             });
 
             HorizonAssetUtility.AssertReferenceAssigned(screen, "graphic");
@@ -1075,7 +1165,7 @@ namespace Horizon.EditorTools
             panel.anchorMin = new Vector2(0f, 0f);
             panel.anchorMax = new Vector2(0f, 0f);
             panel.pivot = new Vector2(0f, 0f);
-            panel.anchoredPosition = new Vector2(40f, 200f);
+            panel.anchoredPosition = new Vector2(ColumnLeft, 150f);
 
             Text title = TouchUiSetup.MenuLabel(panel, "MAP KEY", 24, 34f);
             title.color = TouchUiSetup.AccentTint;
@@ -1113,6 +1203,8 @@ namespace Horizon.EditorTools
             // marker itself is tinted with, which is the rule this key already follows: a swatch with
             // its own copy of a colour agrees until the first retune and then quietly lies.
             LegendRow(panel, arrow, RemoteMapMarkers.MarkerTint, "FRIENDS", LegendMark.Arrow);
+            LegendRow(panel, HorizonAssetUtility.LoadOrCreateGlyphSprite($"{SpriteFolder}/UI_Pin.png", "pin"),
+                Destination.Tint, "DESTINATION", LegendMark.Pin);
         }
 
         /// <summary>How one row of the key draws its sample.</summary>
@@ -1135,6 +1227,7 @@ namespace Horizon.EditorTools
 
             /// <summary>The car, which is the arrows' triangle stood on end.</summary>
             Arrow,
+            Pin,
         }
 
         private static void LegendRow(
@@ -1189,6 +1282,7 @@ namespace Horizon.EditorTools
 
             Text text = TouchUiSetup.Label(TouchUiSetup.StretchChild(row, "Caption", 68f, 0f), caption, 20);
             text.alignment = TextAnchor.MiddleLeft;
+            text.horizontalOverflow = HorizontalWrapMode.Overflow;
             text.color = new Color(1f, 1f, 1f, 0.82f);
         }
 
@@ -1196,8 +1290,8 @@ namespace Horizon.EditorTools
         private static Button MapButton(
             RectTransform parent, Sprite box, string name, string caption, Vector2 position)
         {
-            RectTransform rect = TouchUiSetup.Panel(parent, name, box, TouchUiSetup.ControlTint,
-                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(110f, 96f), position);
+            RectTransform rect = TouchUiSetup.Panel(parent, name, box, TouchUiSetup.MenuTint,
+                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(150f, 92f), position);
 
             TouchUiSetup.Label(rect, caption, 32);
 
@@ -1216,6 +1310,7 @@ namespace Horizon.EditorTools
             Bind(page.ZoomOut, page.Screen, nameof(MapScreen.ZoomOut));
             Bind(page.Car, page.Screen, nameof(MapScreen.CentreOnCar));
             Bind(page.World, page.Screen, nameof(MapScreen.Fit));
+            Bind(page.Clear, page.Screen, nameof(MapScreen.ClearDestination));
 
             Bind(page.Back, menu, nameof(PauseMenu.CloseSettings));
             GoesBack(page.Back);
@@ -1231,7 +1326,8 @@ namespace Horizon.EditorTools
                                + "screen.");
             }
 
-            panels.Add(panel.gameObject);
+            // A column is written on a page, and the page is what is shown and hidden.
+            panels.Add(panel.name == "Column" ? panel.parent.gameObject : panel.gameObject);
         }
 
         /// <summary>
@@ -1271,494 +1367,674 @@ namespace Horizon.EditorTools
             return fade;
         }
 
-        /// <summary>
-        /// The opaque sheet the start screen sits on, so the menu is its own screen rather than a panel
-        /// floating over a frozen road.
-        ///
-        /// <para><b>First sibling, deliberately.</b> uGUI draws canvas children in hierarchy order, and
-        /// this is created after the safe area that holds every page — so left where it lands it would
-        /// cover the entire menu. <c>SetAsFirstSibling</c> puts it behind everything on the canvas while
-        /// still being in front of the world, which is exactly the layer it wants.</para>
-        ///
-        /// <para>Stretched to the canvas rather than to the safe area: a notch is still part of the
-        /// screen, and a backdrop that respected the safe inset would leave a strip of road showing
-        /// along the top of the phone.</para>
-        ///
-        /// <para>It also swallows taps. An opaque sheet with <c>raycastTarget</c> left on means a finger
-        /// that misses a button cannot reach a driving control underneath it — which, with the world
-        /// paused and the HUD hidden, would otherwise be a press queued up against the moment the game
-        /// starts.</para>
-        /// </summary>
-        private static GameObject BuildBackdrop(Canvas canvas)
+        /// <summary>The sheet between two shots of the start screen's camera. Behind every page.</summary>
+        private static Image BuildDip(Canvas canvas)
         {
-            var go = new GameObject("Backdrop", typeof(RectTransform));
+            var go = new GameObject("Dip", typeof(RectTransform));
             go.transform.SetParent(canvas.transform, false);
-
             TouchUiSetup.Stretch((RectTransform)go.transform);
-
             Image image = go.AddComponent<Image>();
-
-            // <b>Not opaque any more, and that is the whole of the living start screen.</b> It was the
-            // panel colour at full alpha, which made the first thing anybody saw of this game a black
-            // rectangle with buttons on it — while the world was already loaded, lit, and being held at
-            // timeScale zero behind it. A scrim at just over half instead: the pages carry their own
-            // 0.88 panel, so nothing anybody has to read is any less legible, and what changes is the
-            // surround.
-            //
-            // Still a raycast target, for the reason below — a translucent sheet swallows a finger
-            // exactly as well as an opaque one.
-            image.color = new Color(
-                TouchUiSetup.PanelTint.r, TouchUiSetup.PanelTint.g, TouchUiSetup.PanelTint.b, 0.45f);
-            image.raycastTarget = true;
-
+            Color tint = TouchUiSetup.PanelTint;
+            image.color = new Color(tint.r, tint.g, tint.b, 0f);
+            image.raycastTarget = false;
+            image.enabled = false;
             go.transform.SetAsFirstSibling();
-            return go;
+            return image;
         }
 
-        // --- The pages.
+        private static DriveHints BuildHints(
+            Canvas canvas, RectTransform safe, Sprite box, DriveInputRouter router, StartScreen start)
+        {
+            RectTransform card = TouchUiSetup.Panel(safe, "DriveHint", box, TouchUiSetup.PanelTint,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(800f, 112f), new Vector2(0f, -166f));
+            card.GetComponent<Image>().raycastTarget = false;
+
+            Text text = TouchUiSetup.Label(TouchUiSetup.StretchChild(card, "Text", 32f, 12f), string.Empty, 29);
+            text.alignment = TextAnchor.MiddleLeft;
+            text.horizontalOverflow = HorizontalWrapMode.Wrap;
+            ((RectTransform)text.transform.parent).offsetMax = new Vector2(-232f, -12f);
+
+            RectTransform skip = TouchUiSetup.Panel(card, "Skip", box, TouchUiSetup.MenuTint,
+                new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(190f, 72f), new Vector2(-117f, 2f));
+            TouchUiSetup.Label(skip, "Skip", 26);
+            Button button = skip.gameObject.AddComponent<Button>();
+            button.targetGraphic = skip.GetComponent<Image>();
+
+            RectTransform bar = TouchUiSetup.Panel(card, "Progress", box, TouchUiSetup.AccentTint,
+                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(-40f, 5f), new Vector2(0f, 6f));
+            Image progress = bar.GetComponent<Image>();
+            progress.type = Image.Type.Filled;
+            progress.fillMethod = Image.FillMethod.Horizontal;
+            progress.fillAmount = 0.3f;
+            progress.raycastTarget = false;
+
+            DriveHints hints = canvas.gameObject.AddComponent<DriveHints>();
+            hints.SetParts(router, start, card.gameObject, text, progress);
+            EditorUtility.SetDirty(hints);
+            Bind(button, hints, nameof(DriveHints.Skip));
+            card.gameObject.SetActive(false);
+            return hints;
+        }
+
+        // ------------------------------------------------------------------ start
 
         private sealed class StartPage
         {
             public RectTransform Panel;
             public Button Drive;
             public Button Garage;
-            public Button Paint;
-            public Button Place;
-            public Button Conditions;
-            public Button Controls;
-            public Button Quality;
+            public Button Trip;
+            public Button Settings;
+            public Button Journey;
             public Button Together;
             public Button Update;
-
             public Text CarLabel;
-            public Text PaintLabel;
             public Text PlaceLabel;
-            public Text WeatherLabel;
-            public Text QualityLabel;
             public Text UpdateLabel;
         }
 
-        /// <summary>
-        /// The front page: what is currently chosen, a way into each choice, and the button that starts
-        /// the game.
-        ///
-        /// <para>Drive sits at the top rather than the bottom. It is the only thing on this screen that
-        /// somebody opening the game for the twentieth time wants, and making them read past six rows of
-        /// settings to reach it is making them pay for a menu they are not using.</para>
-        /// </summary>
         private static StartPage BuildStartPage(RectTransform parent, Sprite box)
         {
             var page = new StartPage();
-            page.Panel = TouchUiSetup.StackPanel(parent, "StartPanel", box, PanelWidth);
+            page.Panel = Page(parent, "StartPanel", "HORIZON");
 
-            TouchUiSetup.MenuLabel(page.Panel, "HORIZON", 52, 70f);
+            Text title = page.Panel.GetChild(0).GetComponent<Text>();
+            title.fontSize = 104;
+            SetHeight(title.gameObject, 150f);
 
             page.Drive = TouchUiSetup.MenuButton(page.Panel, "Drive", box, "Drive");
             Accent(page.Drive);
+            SetHeight(page.Drive.gameObject, 128f);
+            Text drive = page.Drive.GetComponentInChildren<Text>();
+            drive.font = TouchUiSetup.BoldFont();
+            drive.fontSize = 46;
 
-            page.Garage = SummaryRow(page.Panel, box, "Car", out page.CarLabel);
-            page.Paint = SummaryRow(page.Panel, box, "Paint", out page.PaintLabel);
-            page.Place = SummaryRow(page.Panel, box, "Start", out page.PlaceLabel);
-            page.Conditions = SummaryRow(page.Panel, box, "Weather", out page.WeatherLabel);
-            page.Quality = SummaryRow(page.Panel, box, "Quality", out page.QualityLabel);
+            page.Garage = SummaryRow(page.Panel, box, "Garage", 88f, out page.CarLabel);
+            page.Trip = SummaryRow(page.Panel, box, "Where to", 88f, out page.PlaceLabel);
+            page.Settings = SummaryRow(page.Panel, box, "Settings", 88f, out Text none);
+            none.text = string.Empty;
 
-            // Side by side rather than one under the other, and that is arithmetic rather than taste.
-            // The page already stands 988 units tall against a reference height of 1080 — title, Drive,
-            // five summary rows and this — so a ninth full-height row would hang off the bottom of the
-            // screen, and further off it on a phone with a notch eating into the safe area.
-            //
-            // Three of them now rather than two, and for the same arithmetic: playing with somebody
-            // else is a front-page thing — you host before you drive off, not after — and there is no
-            // ninth row available to put it on.
-            Button[] bottom = ButtonRow(
-                page.Panel, box,
-                "Controls", "Controls",
-                "Together", "Together",
-                "Update", "Version");
+            Button[] pair = ButtonRow(page.Panel, box, 88f, "Journey", "Journey", "Together", "Together");
+            page.Journey = pair[0];
+            page.Together = pair[1];
 
-            page.Controls = bottom[0];
-            page.Together = bottom[1];
-            page.Update = bottom[2];
+            // Small and at the foot of the screen: it matters on one start in fifty.
+            page.Update = BackButton(page.Panel, box, "Version");
+            page.Update.name = "Update";
             page.UpdateLabel = page.Update.GetComponentInChildren<Text>();
-
+            page.UpdateLabel.fontSize = 24;
+            var rect = (RectTransform)page.Update.transform;
+            rect.sizeDelta = new Vector2(300f, 60f);
+            rect.anchoredPosition = new Vector2(ColumnLeft + 150f, 78f);
             return page;
         }
+
+        // ------------------------------------------------------------------ garage
 
         private sealed class GaragePage
         {
             public RectTransform Panel;
-            public Button[] Rows;
-            public Image[] Backgrounds;
-            public Button Paint;
+            public GarageScreen Screen;
+            public Button[] Cars;
+            public Button[] Swatches;
+            public Button[] Rims;
+            public int[] RimOf;
+            public Text PaintLabel;
             public Button Back;
         }
 
         /// <summary>
-        /// One row per body, each with a rendered side view of the car it selects, two to a line.
-        ///
-        /// <para>The thumbnails come from <c>CarPreviewRenderer.RenderUiThumbnails</c>, which runs
-        /// earlier in the same rebuild. A missing sprite leaves the row as its name alone, which is
-        /// ugly but usable — worth saying, because the first rebuild after a clone renders them and the
-        /// import is what makes them appear.</para>
-        ///
-        /// <para><b>Two columns, in the shape <see cref="BuildPaintPage"/> already uses.</b> The page is
-        /// a vertical layout with a content-size fitter and no scroll view, so its height is simply the
-        /// sum of its rows — ten full-width rows would be nearly twice the screen and the ends of the
-        /// list would be unreachable. Pairing them halves that, and a scroll view would mean a drag
-        /// gesture competing with a tap on every row, on a page whose rows are the only thing on it.
-        /// If the garage ever outgrows two columns of five, that is the moment for the scroll view, not
-        /// a third column: a car at a third of 1200 px is a smudge again.</para>
+        /// The wheels by name, and the car each comes off. Two of the ten share one, so there are nine and the
+        /// car's own.
         /// </summary>
-        private static GaragePage BuildGaragePage(RectTransform parent, Sprite box)
+        private static readonly string[,] RimTable =
+        {
+            { "Original", "" }, { "Star", "Fastback" }, { "Five-spoke", "Hatchback" }, { "Six-spoke", "Liftback" },
+            { "Ten-spoke", "Coupe" }, { "Turbine", "Estate" }, { "Mesh", "Notchback" }, { "Disc", "Saloon" },
+            { "Steel", "Van" }, { "Off-road", "Offroader" },
+        };
+
+        private static GaragePage BuildGaragePage(
+            RectTransform parent, Sprite box, GarageStage stage, StartScreen start)
         {
             var page = new GaragePage();
-            page.Panel = TouchUiSetup.StackPanel(parent, "GaragePanel", box, GaragePanelWidth);
+            page.Panel = Page(parent, "GaragePanel", "Garage");
+            Text title = page.Panel.GetChild(0).GetComponent<Text>();
+            Text detail = Heading(page.Panel, string.Empty);
 
-            TouchUiSetup.MenuLabel(page.Panel, "CAR", 44, 60f);
-
-            CarMeshBuilder.CarProfile[] profiles = CarMeshBuilder.PlayerProfiles;
-            page.Rows = new Button[profiles.Length];
-            page.Backgrounds = new Image[profiles.Length];
-
-            // <b>Scrolled, because ten cars in five rows of 120 do not fit on a phone.</b> This page
-            // has stood at about 1098 units against the thousand ValidatePageHeights allows since the
-            // garage reached ten — its title and its Back button off the screen, on a menu with nothing
-            // to scroll with — and the warning has fired on every build since. Three lines of cars show
-            // at a time and the rest are a thumb-flick away, which is the answer that check exists to
-            // push people towards and the one the place page already took.
-            //
-            // Not four cars to a line, which was the other candidate and is worse: a car row is 590
-            // units wide to hold a 300-wide thumbnail beside its name, and four of those in a 1200-unit
-            // panel is 285 each. The picture would have had to be redrawn to fit a layout chosen to
-            // avoid a scroll bar.
-            //
-            // How many lines show is ScrollList's business and not this page's — it caps on the height a
-            // list may take rather than on a count, which is what makes a list of 120-unit rows show
-            // fewer of them than a list of 96-unit ones without either page saying so.
-            RectTransform cars = TouchUiSetup.ScrollList(
-                page.Panel, "Cars", (profiles.Length + 1) / 2, CarRowHeight);
-
-            const int perRow = 2;
-            for (int start = 0; start < profiles.Length; start += perRow)
+            var values = new Text[4];
+            var bars = new RectTransform[4];
+            string[] figures = { "Power", "Top speed", "Pull", "Weight" };
+            for (int i = 0; i < figures.Length; i++)
             {
-                int count = Mathf.Min(perRow, profiles.Length - start);
-
-                var lineObject = new GameObject($"Cars{start}", typeof(RectTransform));
-                lineObject.transform.SetParent(cars, false);
-                TouchUiSetup.Row(lineObject, CarRowHeight);
-
-                var line = lineObject.AddComponent<HorizontalLayoutGroup>();
-                line.spacing = 20f;
-                line.childAlignment = TextAnchor.MiddleCenter;
-                line.childControlWidth = true;
-                line.childControlHeight = true;
-                line.childForceExpandWidth = true;
-                line.childForceExpandHeight = true;
-
-                for (int i = 0; i < count; i++)
-                {
-                    int index = start + i;
-                    Sprite thumb = AssetDatabase.LoadAssetAtPath<Sprite>(
-                        $"{SpriteFolder}/CarThumb_{profiles[index].Name}.png");
-
-                    page.Rows[index] = CarRow(
-                        (RectTransform)lineObject.transform, box, thumb,
-                        profiles[index].Name, $"Car{index}");
-
-                    page.Backgrounds[index] = page.Rows[index].GetComponent<Image>();
-                }
+                FigureRow(page.Panel, box, figures[i], out values[i], out bars[i]);
             }
 
-            // The way to the paint page, and it is here rather than only on the start screen because
-            // the pause menu's own button is labelled "Car and paint" and could only reach the car.
-            // Once the game is running there was no route to the colours at all: every page is reached
-            // from the start screen or the pause menu, and the paint page was on neither. The menu said
-            // the paint was changeable and it was not.
-            page.Paint = TouchUiSetup.MenuButton(page.Panel, "Paint", box, "Paint");
+            RectTransform[] tabs = Tabs(page.Panel, box, "Car", "Paint", "Wheels");
 
-            page.Back = TouchUiSetup.MenuButton(page.Panel, "Back", box, "Back");
-            return page;
-        }
-
-        private sealed class PaintPage
-        {
-            public RectTransform Panel;
-            public Button[] Swatches;
-            public Image[] Backgrounds;
-            public Button Back;
-        }
-
-        /// <summary>
-        /// The colours in rows of four, the two-tone ones last.
-        ///
-        /// <para>The colours come from <see cref="CarPaintPalette"/> — the same table the material assets
-        /// are created from, so a swatch cannot show a colour the car will not be.</para>
-        /// </summary>
-        private static PaintPage BuildPaintPage(RectTransform parent, Sprite box)
-        {
-            var page = new PaintPage();
-            page.Panel = TouchUiSetup.StackPanel(parent, "PaintPanel", box, PanelWidth);
-
-            TouchUiSetup.MenuLabel(page.Panel, "PAINT", 44, 60f);
+            CarMeshBuilder.CarProfile[] profiles = CarMeshBuilder.PlayerProfiles;
+            page.Cars = new Button[profiles.Length];
+            RectTransform cars = TouchUiSetup.ScrollList(tabs[0], "Cars", (profiles.Length + 1) / 2, CarRowHeight);
+            for (int from = 0; from < profiles.Length; from += 2)
+            {
+                RectTransform line = Line(cars, $"Cars{from}", CarRowHeight);
+                for (int i = from; i < Mathf.Min(from + 2, profiles.Length); i++)
+                {
+                    Sprite thumb = AssetDatabase.LoadAssetAtPath<Sprite>(
+                        $"{SpriteFolder}/CarThumb_{profiles[i].Name}.png");
+                    page.Cars[i] = CarRow(line, box, thumb, profiles[i].Name, $"Car{i}");
+                }
+            }
 
             CarPaintPalette.Paint[] colours = CarPaintPalette.All;
             page.Swatches = new Button[colours.Length];
-            page.Backgrounds = new Image[colours.Length];
-
-            const int perRow = 4;
-            for (int start = 0; start < colours.Length; start += perRow)
+            for (int from = 0; from < colours.Length; from += 5)
             {
-                int count = Mathf.Min(perRow, colours.Length - start);
-                Button[] row = SwatchRow(page.Panel, box, colours, start, count);
+                SwatchRow(tabs[1], box, colours, from, Mathf.Min(5, colours.Length - from))
+                    .CopyTo(page.Swatches, from);
+            }
 
-                for (int i = 0; i < count; i++)
+            page.PaintLabel = Heading(tabs[1], string.Empty);
+            page.PaintLabel.color = TouchUiSetup.GlyphTint;
+
+            int rims = RimTable.GetLength(0);
+            page.Rims = new Button[rims];
+            page.RimOf = new int[rims];
+            for (int from = 0; from < rims; from += 2)
+            {
+                Button[] line = ButtonRow(tabs[2], box, SettingRow,
+                    $"Rim{from}", RimTable[from, 0], $"Rim{from + 1}", RimTable[from + 1, 0]);
+                line.CopyTo(page.Rims, from);
+            }
+
+            for (int i = 0; i < rims; i++)
+            {
+                page.RimOf[i] = 1 + System.Array.FindIndex(profiles, p => p.Name == RimTable[i, 1]);
+            }
+
+            page.Back = BackButton(page.Panel, box, "Done");
+
+            var hintObject = new GameObject("Hint", typeof(RectTransform));
+            hintObject.transform.SetParent(page.Panel.parent, false);
+            var hint = (RectTransform)hintObject.transform;
+            hint.anchorMin = hint.anchorMax = new Vector2(1f, 0f);
+            hint.sizeDelta = new Vector2(1000f, 40f);
+            hint.anchoredPosition = new Vector2(-560f, 62f);
+            TouchUiSetup.Label(hint, "Drag to turn the car", 24).color = new Color(1f, 1f, 1f, 0.5f);
+
+            // On the page and not on its column, because the page is what fills the screen a finger drags on.
+            page.Screen = page.Panel.parent.gameObject.AddComponent<GarageScreen>();
+            HorizonAssetUtility.Configure(page.Screen, serialized =>
+            {
+                serialized.FindProperty("stage").objectReferenceValue = stage;
+                serialized.FindProperty("start").objectReferenceValue = start;
+                serialized.FindProperty("title").objectReferenceValue = title;
+                serialized.FindProperty("detail").objectReferenceValue = detail;
+                serialized.FindProperty("chosenTint").colorValue = TouchUiSetup.AccentTint;
+                serialized.FindProperty("otherTint").colorValue = TouchUiSetup.MenuTint;
+                HorizonAssetUtility.SetObjectArray(serialized, "values", values);
+                HorizonAssetUtility.SetObjectArray(serialized, "bars", bars);
+                HorizonAssetUtility.SetObjectArray(serialized, "rimRows", Backgrounds(page.Rims));
+                SerializedProperty from = serialized.FindProperty("rimOf");
+                from.arraySize = rims;
+                for (int i = 0; i < rims; i++)
                 {
-                    page.Swatches[start + i] = row[i];
-                    page.Backgrounds[start + i] = row[i].GetComponent<Image>();
+                    from.GetArrayElementAtIndex(i).intValue = page.RimOf[i];
+                }
+            });
+            HorizonAssetUtility.AssertReferenceAssigned(page.Screen, "stage");
+            return page;
+        }
+
+        private static void FigureRow(
+            RectTransform parent, Sprite box, string caption, out Text value, out RectTransform bar)
+        {
+            var go = new GameObject(caption, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            TouchUiSetup.Row(go, 34f);
+            var row = (RectTransform)go.transform;
+
+            Text name = TouchUiSetup.Label(row, caption, 26);
+            name.alignment = TextAnchor.MiddleLeft;
+            name.color = new Color(1f, 1f, 1f, 0.72f);
+
+            RectTransform track = TouchUiSetup.Panel(row, "Track", box, new Color(1f, 1f, 1f, 0.10f),
+                new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-370f, 12f), new Vector2(20f, 0f));
+            track.GetComponent<Image>().raycastTarget = false;
+            bar = TouchUiSetup.Panel(track, "Bar", box, TouchUiSetup.AccentTint,
+                Vector2.zero, new Vector2(0.6f, 1f), Vector2.zero, Vector2.zero);
+            bar.GetComponent<Image>().raycastTarget = false;
+
+            value = TouchUiSetup.Label(row, "—", 26);
+            value.alignment = TextAnchor.MiddleRight;
+        }
+
+        // ------------------------------------------------------------------ trip
+
+        private sealed class TripPage
+        {
+            public RectTransform Panel;
+            public Button[] Places;
+            public Slider TimeSlider;
+            public Text TimeLabel;
+            public Text WeatherHeading;
+            public Button[] Weather;
+            public Button Back;
+        }
+
+        private static TripPage BuildTripPage(RectTransform parent, Sprite box, IReadOnlyList<string> spawnNames)
+        {
+            var page = new TripPage();
+            page.Panel = Page(parent, "TripPanel", "WHERE TO");
+            page.Places = new Button[spawnNames.Count];
+
+            // Two to a line, so all fourteen are on the screen at once and nothing has to be scrolled for.
+            for (int from = 0; from < spawnNames.Count; from += 2)
+            {
+                RectTransform line = Line(page.Panel, $"Places{from}", TightRow);
+                for (int i = from; i < Mathf.Min(from + 2, spawnNames.Count); i++)
+                {
+                    page.Places[i] = TouchUiSetup.MenuButton(line, $"Place{i}", box, spawnNames[i]);
+                    page.Places[i].GetComponentInChildren<Text>().fontSize = 27;
+                    SetHeight(page.Places[i].gameObject, TightRow);
                 }
             }
 
-            page.Back = TouchUiSetup.MenuButton(page.Panel, "Back", box, "Back");
-            return page;
-        }
+            page.TimeLabel = ValueHeading(page.Panel, "Time of day");
+            page.TimeSlider = TouchUiSetup.BuildTrackedSlider(page.Panel, box, "TimeOfDay");
+            page.TimeSlider.minValue = 0f;
+            page.TimeSlider.maxValue = 24f;
+            page.TimeSlider.wholeNumbers = true;
+            page.TimeSlider.value = 18f;
 
-        private sealed class PlacePage
-        {
-            public RectTransform Panel;
-            public ScrollRect List;
-            public Button[] Rows;
-            public Image[] Backgrounds;
-            public Button Back;
-        }
-
-        /// <summary>
-        /// Where to begin, as a scrolling list.
-        ///
-        /// <para><b>The one page whose length the world decides.</b> Every other page holds a fixed set
-        /// of settings, so <c>StackPanel</c>'s "as tall as its rows" is exactly right for them. This one
-        /// gains a row every time a leg of road is built, and at ten it stood 1450 units tall on a
-        /// 1080-unit canvas — its first and last places off the screen with no way to reach them, which
-        /// is what a menu with no scroll view looks like the moment somebody adds the eighth thing to
-        /// it. See <c>TouchUiSetup.ScrollList</c>; the title and Back stay outside it.</para>
-        /// </summary>
-        private static PlacePage BuildPlacePage(
-            RectTransform parent, Sprite box, IReadOnlyList<string> spawnNames)
-        {
-            var page = new PlacePage();
-            page.Panel = TouchUiSetup.StackPanel(parent, "PlacePanel", box, PanelWidth);
-
-            TouchUiSetup.MenuLabel(page.Panel, "START", 44, 60f);
-
-            RectTransform list = TouchUiSetup.ScrollList(page.Panel, "Places", spawnNames.Count);
-            page.List = list.parent.GetComponent<ScrollRect>();
-
-            page.Rows = new Button[spawnNames.Count];
-            page.Backgrounds = new Image[spawnNames.Count];
-
-            for (int i = 0; i < spawnNames.Count; i++)
-            {
-                page.Rows[i] = TouchUiSetup.MenuButton(list, $"Place{i}", box, spawnNames[i]);
-                page.Backgrounds[i] = page.Rows[i].GetComponent<Image>();
-            }
-
-            page.Back = TouchUiSetup.MenuButton(page.Panel, "Back", box, "Back");
-            return page;
-        }
-
-        private sealed class ConditionsPage
-        {
-            public RectTransform Panel;
-            public Slider TimeSlider;
-            public Text TimeLabel;
-            public Button[] Weather;
-            public Image[] WeatherBackgrounds;
-            public Button Back;
-            public Text WeatherHeading;
-        }
-
-        /// <summary>
-        /// The hour, and how thick the air is.
-        ///
-        /// <para>The buttons are built from <c>PlayerChoices.WeatherNames</c> rather than typed out, so
-        /// a preset added to that enum arrives here on its own. Rain did exactly that, and it was only
-        /// allowed to once it meant something: this comment used to say there was no rain in the game
-        /// and that a button claiming otherwise would be the menu lying about the world. That rule has
-        /// not changed — the button arrived with the weather, not before it.</para>
-        /// </summary>
-        private static ConditionsPage BuildConditionsPage(RectTransform parent, Sprite box)
-        {
-            var page = new ConditionsPage();
-            page.Panel = TouchUiSetup.StackPanel(parent, "ConditionsPanel", box, PanelWidth);
-
-            TouchUiSetup.MenuLabel(page.Panel, "CONDITIONS", 44, 60f);
-
-            TouchUiSetup.MenuLabel(page.Panel, "Time of day", 26, 38f);
-            page.TimeLabel = TouchUiSetup.MenuLabel(page.Panel, "--:--", 34, 44f);
-            page.TimeSlider = BuildTimeSlider(page.Panel, box);
-
-            // Kept as a field so PauseMenu can rewrite it while a guest is taking the sky from the
-            // host — the heading is the free place to say why the buttons under it are dead, and it
-            // costs the page no height at all.
-            page.WeatherHeading = TouchUiSetup.MenuLabel(page.Panel, "Weather", 26, 38f);
-
+            page.WeatherHeading = Heading(page.Panel, "Weather");
             string[] names = PlayerChoices.WeatherNames;
-            page.Weather = new Button[names.Length];
-            page.WeatherBackgrounds = new Image[names.Length];
-
+            var pairs = new string[names.Length * 2];
             for (int i = 0; i < names.Length; i++)
             {
-                page.Weather[i] = TouchUiSetup.MenuButton(page.Panel, $"Weather{i}", box, names[i]);
-                page.WeatherBackgrounds[i] = page.Weather[i].GetComponent<Image>();
+                pairs[i * 2] = $"Weather{i}";
+                pairs[i * 2 + 1] = names[i];
             }
 
-            page.Back = TouchUiSetup.MenuButton(page.Panel, "Back", box, "Back");
+            page.Weather = ButtonRow(page.Panel, box, SettingRow, pairs);
+            page.Back = BackButton(page.Panel, box, "Done");
             return page;
         }
 
-        private sealed class ControlsPage
-        {
-            public RectTransform Panel;
-            public Text SchemeLabel;
-            public Slider Sensitivity;
-            public Button DriftHelp;
-            public Button Sound;
-            public GameObject Recalibrate;
-            public Button CycleSteering;
-            public Button CyclePedals;
-            public Button Back;
-        }
+        // ------------------------------------------------------------------ settings
 
-        private sealed class AudioPage
+        private sealed class SettingsPage
         {
             public RectTransform Panel;
+            public Button Steering;
+            public Button Pedals;
+            public Button Drift;
+            public Button LeftHanded;
+            public Button Arrange;
+            public Button Recalibrate;
+            public Button Quiet;
+            public Button Language;
+            public Button Hints;
+            public Button Haptics;
+            public Button[] Quality;
+            public Text SteeringValue;
+            public Text PedalValue;
+            public Text DriftValue;
+            public Text LeftHandedValue;
+            public Text QuietValue;
+            public Text LanguageValue;
+            public Text HapticsValue;
+            public Slider Sensitivity;
             public Slider Master;
             public Slider Vehicle;
             public Slider Interface;
-            public Button Haptics;
-            public Text HapticsLabel;
             public Button Back;
         }
 
-        /// <summary>
-        /// How loud the game is.
-        ///
-        /// <para><b>Three sliders and not one, and not six.</b> One master alone cannot answer the
-        /// complaint that produced this page — somebody who wants the engine quieter usually does not
-        /// want the menu to stop answering them, and a single slider makes that trade for them. Six,
-        /// one per source family, would invite a mix in which the car is not the loudest thing in the
-        /// frame, which is the arrangement <c>CLAUDE.md</c>'s audio section spends three paragraphs
-        /// rejecting. Master, the car, and the menu is the smallest set that lets the actual
-        /// complaint be fixed.</para>
-        ///
-        /// <para><b>The haptics switch belongs here rather than on the controls page</b>, although it
-        /// is an output of the phone rather than a sound. It is the other thing the device does to a
-        /// player that a player may want stopped without stopping the game, and a settings page
-        /// holding "everything the hardware does at you" is a more useful category than one holding
-        /// "things that are strictly audio".</para>
-        /// </summary>
-        private static AudioPage BuildAudioPage(RectTransform parent, Sprite box)
+        private static SettingsPage BuildSettingsPage(RectTransform parent, Sprite box)
         {
-            var page = new AudioPage();
-            page.Panel = TouchUiSetup.StackPanel(parent, "AudioPanel", box, PanelWidth);
+            var page = new SettingsPage();
+            page.Panel = Page(parent, "SettingsPanel", "SETTINGS");
+            RectTransform[] tabs = Tabs(page.Panel, box, "Controls", "Display", "Sound");
 
-            TouchUiSetup.MenuLabel(page.Panel, "SOUND", 44, 60f);
+            page.Steering = SummaryRow(tabs[0], box, "Steering", SettingRow, out page.SteeringValue);
+            page.Pedals = SummaryRow(tabs[0], box, "Throttle", SettingRow, out page.PedalValue);
+            Heading(tabs[0], "Steering sensitivity");
+            page.Sensitivity = TouchUiSetup.BuildTrackedSlider(tabs[0], box, "Sensitivity");
+            page.Sensitivity.minValue = 0f;
+            page.Sensitivity.maxValue = 1f;
+            page.Sensitivity.value = TouchControlState.DefaultSensitivity;
+            page.Drift = SummaryRow(tabs[0], box, "Drift help", SettingRow, out page.DriftValue);
+            page.LeftHanded = SummaryRow(tabs[0], box, "Left-handed", SettingRow, out page.LeftHandedValue);
+            page.Arrange = SummaryRow(tabs[0], box, "Move the controls", SettingRow, out Text arrange);
+            arrange.text = "›";
+            page.Recalibrate = SummaryRow(tabs[0], box, "Recalibrate tilt", SettingRow, out Text recalibrate);
+            recalibrate.text = string.Empty;
 
-            TouchUiSetup.MenuLabel(page.Panel, "Overall", 26, 38f);
-            page.Master = BuildVolumeSlider(page.Panel, box, "Master");
+            Heading(tabs[1], "Picture quality");
+            string[] names = PlayerChoices.QualityNames;
+            var pairs = new string[names.Length * 2];
+            for (int i = 0; i < names.Length; i++)
+            {
+                pairs[i * 2] = $"Quality{i}";
+                pairs[i * 2 + 1] = names[i];
+            }
 
-            TouchUiSetup.MenuLabel(page.Panel, "Car", 26, 38f);
-            page.Vehicle = BuildVolumeSlider(page.Panel, box, "Vehicle");
+            page.Quality = ButtonRow(tabs[1], box, SettingRow, pairs);
+            page.Quiet = SummaryRow(tabs[1], box, "Quiet instruments", SettingRow, out page.QuietValue);
+            page.Language = SummaryRow(tabs[1], box, "Language", SettingRow, out page.LanguageValue);
+            page.Hints = SummaryRow(tabs[1], box, "Driving hints", SettingRow, out Text again);
+            again.text = "Show again";
 
-            TouchUiSetup.MenuLabel(page.Panel, "Menu", 26, 38f);
-            page.Interface = BuildVolumeSlider(page.Panel, box, "Interface");
+            Heading(tabs[2], "Overall");
+            page.Master = BuildVolumeSlider(tabs[2], box, "Master");
+            Heading(tabs[2], "Car");
+            page.Vehicle = BuildVolumeSlider(tabs[2], box, "Vehicle");
+            Heading(tabs[2], "Menu");
+            page.Interface = BuildVolumeSlider(tabs[2], box, "Interface");
+            page.Haptics = SummaryRow(tabs[2], box, "Vibration", SettingRow, out page.HapticsValue);
 
-            page.Haptics = TouchUiSetup.MenuButton(page.Panel, "Haptics", box, "Vibration: on");
-            page.HapticsLabel = page.Haptics.GetComponentInChildren<Text>();
-
-            page.Back = TouchUiSetup.MenuButton(page.Panel, "Back", box, "Back");
+            page.Back = BackButton(page.Panel, box);
             return page;
         }
 
-        /// <summary>
-        /// A volume slider, 0 to 1, built at full.
-        ///
-        /// <para><b>Built at 1 and corrected by <c>PauseMenu</c> on the first frame</b>, rather than
-        /// serialized at whatever the developer last dragged it to. The saved value is not knowable at
-        /// build time — it is in the player's own PlayerPrefs — so the honest default is the one a
-        /// fresh install gets, and the page reads the real one when it opens.</para>
-        /// </summary>
         private static Slider BuildVolumeSlider(RectTransform parent, Sprite box, string name)
         {
             Slider slider = TouchUiSetup.BuildTrackedSlider(parent, box, name);
-
             slider.minValue = 0f;
             slider.maxValue = 1f;
             slider.value = 1f;
-
             return slider;
         }
 
-        private static ControlsPage BuildControlsPage(RectTransform parent, Sprite box)
-        {
-            var page = new ControlsPage();
-            page.Panel = TouchUiSetup.StackPanel(parent, "ControlsPanel", box, PanelWidth);
+        // ------------------------------------------------------------------ layout
 
-            TouchUiSetup.MenuLabel(page.Panel, "CONTROLS", 44, 60f);
-            page.SchemeLabel = TouchUiSetup.MenuLabel(page.Panel, "—", 30, 42f);
-
-            page.CycleSteering = TouchUiSetup.MenuButton(page.Panel, "Steering", box, "Steering: change");
-            page.CyclePedals = TouchUiSetup.MenuButton(page.Panel, "Throttle", box, "Throttle: change");
-
-            // Hidden outside the tilt scheme, and the only row that is — everything below applies to
-            // whatever the player is steering with. The layout group closes the gap when it goes.
-            Button recalibrate = TouchUiSetup.MenuButton(page.Panel, "Recalibrate", box, "Recalibrate tilt");
-            page.Recalibrate = recalibrate.gameObject;
-
-            TouchUiSetup.MenuLabel(page.Panel, "Steering sensitivity", 26, 38f);
-            page.Sensitivity = BuildSensitivitySlider(page.Panel, box);
-
-            // The way to the sound page, and it hangs off this one because this is where a player
-            // already comes to change how the game behaves at them. The start screen cannot take it:
-            // that page stands at 988 units against about 1000 of usable canvas, and its bottom row
-            // is already three buttons wide.
-            //
-            // It shares its row with the drift help, because this page has no height left to give.
-            Button[] pair = ButtonPair(page.Panel, box, "DriftHelp", "Drift help: on", "Sound", "Sound");
-            page.DriftHelp = pair[0];
-            page.Sound = pair[1];
-
-            page.Back = TouchUiSetup.MenuButton(page.Panel, "Back", box, "Back");
-            return page;
-        }
-
-        private sealed class QualityPage
+        private sealed class LayoutPage
         {
             public RectTransform Panel;
-            public Button[] Rows;
-            public Image[] Backgrounds;
+            public HudLayoutEditor Editor;
+            public Button Smaller;
+            public Button Larger;
+            public Button Reset;
             public Button Back;
         }
 
-        private static QualityPage BuildQualityPage(RectTransform parent, Sprite box)
+        private static LayoutPage BuildLayoutPage(
+            RectTransform parent, Sprite box, HudLayout layout, TouchControlsHud hud)
         {
-            var page = new QualityPage();
-            page.Panel = TouchUiSetup.StackPanel(parent, "QualityPanel", box, PanelWidth);
+            var page = new LayoutPage();
+            var go = new GameObject("LayoutPanel", typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            page.Panel = (RectTransform)go.transform;
+            TouchUiSetup.Stretch(page.Panel);
+            Image sheet = go.AddComponent<Image>();
+            sheet.color = new Color(0f, 0f, 0f, 0.30f);
 
-            TouchUiSetup.MenuLabel(page.Panel, "QUALITY", 44, 60f);
-            TouchUiSetup.MenuLabel(page.Panel, "How much world to draw", 26, 38f);
+            RectTransform frame = TouchUiSetup.Panel(page.Panel, "Frame", box,
+                new Color(TouchUiSetup.AccentTint.r, TouchUiSetup.AccentTint.g, TouchUiSetup.AccentTint.b, 0.20f),
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(200f, 200f), Vector2.zero);
+            frame.GetComponent<Image>().raycastTarget = false;
+            frame.gameObject.SetActive(false);
 
-            string[] names = PlayerChoices.QualityNames;
-            page.Rows = new Button[names.Length];
-            page.Backgrounds = new Image[names.Length];
+            RectTransform bar = TouchUiSetup.Panel(page.Panel, "Bar", box, TouchUiSetup.PanelTint,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(800f, 180f), new Vector2(0f, -120f));
+            RectTransform caption = TouchUiSetup.Panel(bar, "Caption", box, Color.clear,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(740f, 60f), new Vector2(0f, -44f));
+            caption.GetComponent<Image>().raycastTarget = false;
+            TouchUiSetup.Label(caption, "Drag a control to where you want it", 28);
 
-            for (int i = 0; i < names.Length; i++)
+            var holder = new GameObject("Buttons", typeof(RectTransform));
+            holder.transform.SetParent(bar, false);
+            var rect = (RectTransform)holder.transform;
+            rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0f);
+            rect.sizeDelta = new Vector2(740f, SettingRow);
+            rect.anchoredPosition = new Vector2(0f, 58f);
+            Stack(holder, false);
+            Button[] buttons = ButtonRow(rect, box, SettingRow,
+                "Smaller", "Smaller", "Larger", "Larger", "Reset", "Reset", "Done", "Done");
+            page.Smaller = buttons[0];
+            page.Larger = buttons[1];
+            page.Reset = buttons[2];
+            page.Back = buttons[3];
+            Accent(page.Back);
+
+            page.Editor = go.AddComponent<HudLayoutEditor>();
+            page.Editor.SetParts(layout, hud, frame, new[] { page.Smaller, page.Larger });
+            EditorUtility.SetDirty(page.Editor);
+            return page;
+        }
+
+        // ------------------------------------------------------------------ paused
+
+        private sealed class PausedPage
+        {
+            public RectTransform Panel;
+            public Button Resume;
+            public Button Garage;
+            public Button Trip;
+            public Button Settings;
+            public Button Respawn;
+            public Button Map;
+            public Button Journey;
+            public Button Photo;
+            public Button Together;
+        }
+
+        private static PausedPage BuildPausedPage(RectTransform parent, Sprite box)
+        {
+            var page = new PausedPage();
+            page.Panel = Page(parent, "PausedPanel", "PAUSED");
+            page.Resume = TouchUiSetup.MenuButton(page.Panel, "Resume", box, "Resume");
+            Accent(page.Resume);
+            SetHeight(page.Resume.gameObject, 120f);
+            Text resume = page.Resume.GetComponentInChildren<Text>();
+            resume.font = TouchUiSetup.BoldFont();
+            resume.fontSize = 42;
+
+            Button[] first = ButtonRow(page.Panel, box, 96f, "Map", "Map", "Photo", "Photo");
+            page.Map = first[0];
+            page.Photo = first[1];
+            Button[] second = ButtonRow(page.Panel, box, 96f, "Journey", "Journey", "Together", "Together");
+            page.Journey = second[0];
+            page.Together = second[1];
+
+            page.Garage = Plain(page.Panel, box, "Garage");
+            page.Trip = Plain(page.Panel, box, "Where to");
+            page.Settings = Plain(page.Panel, box, "Settings");
+            page.Respawn = Plain(page.Panel, box, "Put the car back on the road");
+            return page;
+        }
+
+        private static Button Plain(RectTransform parent, Sprite box, string caption)
+        {
+            Button button = SummaryRow(parent, box, caption, 88f, out Text value);
+            value.text = string.Empty;
+            return button;
+        }
+
+        // ------------------------------------------------------------------ wiring
+
+        private static void WireStartPage(
+            StartPage page, StartScreen start, PauseMenu menu, MenuPanels panels, MultiplayerScreen together)
+        {
+            Bind(page.Drive, start, nameof(StartScreen.Drive));
+            BindPage(page.Garage, panels, MenuPage.Garage);
+            Bind(page.Trip, menu, nameof(PauseMenu.OpenStart));
+            Bind(page.Settings, menu, nameof(PauseMenu.OpenSettings));
+            BindPage(page.Journey, panels, MenuPage.Journey);
+            BindPage(page.Update, panels, MenuPage.Update);
+            BindPage(page.Together, panels, MenuPage.Multiplayer);
+            Bind(page.Together, together, nameof(MultiplayerScreen.Open));
+        }
+
+        private static void WireGarage(GaragePage page, StartScreen start, MenuPanels panels)
+        {
+            for (int i = 0; i < page.Cars.Length; i++)
             {
-                page.Rows[i] = TouchUiSetup.MenuButton(page.Panel, $"Quality{i}", box, names[i]);
-                page.Backgrounds[i] = page.Rows[i].GetComponent<Image>();
+                BindInt(page.Cars[i], start.SelectCar, i);
             }
 
-            page.Back = TouchUiSetup.MenuButton(page.Panel, "Back", box, "Back");
-            return page;
+            for (int i = 0; i < page.Swatches.Length; i++)
+            {
+                BindInt(page.Swatches[i], start.SelectPaint, i);
+            }
+
+            for (int i = 0; i < page.Rims.Length; i++)
+            {
+                BindInt(page.Rims[i], start.SelectRim, page.RimOf[i]);
+            }
+
+            BindBack(page.Back, panels);
+        }
+
+        private static void WireTrip(TripPage page, StartScreen start, PauseMenu menu, MenuPanels panels)
+        {
+            for (int i = 0; i < page.Places.Length; i++)
+            {
+                BindInt(page.Places[i], start.SelectPlace, i);
+            }
+
+            UnityEditor.Events.UnityEventTools.AddPersistentListener(
+                page.TimeSlider.onValueChanged,
+                new UnityEngine.Events.UnityAction<float>(menu.OnTimeOfDayChanged));
+
+            for (int i = 0; i < page.Weather.Length; i++)
+            {
+                BindInt(page.Weather[i], start.SelectWeather, i);
+            }
+
+            BindBack(page.Back, panels);
+        }
+
+        private static void WireSettings(
+            SettingsPage page, StartScreen start, PauseMenu menu, MenuPanels panels, DriveHints hints)
+        {
+            Bind(page.Steering, menu, nameof(PauseMenu.CycleSteering));
+            Bind(page.Pedals, menu, nameof(PauseMenu.CyclePedals));
+            Bind(page.Drift, menu, nameof(PauseMenu.ToggleDriftHelp));
+            Bind(page.LeftHanded, menu, nameof(PauseMenu.ToggleLeftHanded));
+            BindPage(page.Arrange, panels, MenuPage.Layout);
+            Bind(page.Recalibrate, menu, nameof(PauseMenu.RecalibrateTilt));
+            Bind(page.Quiet, menu, nameof(PauseMenu.ToggleQuietHud));
+            Bind(page.Language, menu, nameof(PauseMenu.CycleLanguage));
+            Bind(page.Hints, hints, nameof(DriveHints.Again));
+            Bind(page.Haptics, menu, nameof(PauseMenu.ToggleHaptics));
+
+            for (int i = 0; i < page.Quality.Length; i++)
+            {
+                BindInt(page.Quality[i], start.SelectQuality, i);
+            }
+
+            OnSlide(page.Sensitivity, menu.OnSteerSensitivityChanged);
+            OnSlide(page.Master, menu.OnMasterVolumeChanged);
+            OnSlide(page.Vehicle, menu.OnVehicleVolumeChanged);
+            OnSlide(page.Interface, menu.OnInterfaceVolumeChanged);
+            BindBack(page.Back, panels);
+        }
+
+        private static void OnSlide(Slider slider, UnityEngine.Events.UnityAction<float> call)
+        {
+            UnityEditor.Events.UnityEventTools.AddPersistentListener(slider.onValueChanged, call);
+        }
+
+        private static void WireLayout(LayoutPage page, MenuPanels panels)
+        {
+            Bind(page.Smaller, page.Editor, nameof(HudLayoutEditor.Smaller));
+            Bind(page.Larger, page.Editor, nameof(HudLayoutEditor.Larger));
+            Bind(page.Reset, page.Editor, nameof(HudLayoutEditor.ResetLayout));
+            BindBack(page.Back, panels);
+        }
+
+        private static void WirePaused(
+            PausedPage page, PauseMenu menu, MenuPanels panels, GameObject pauseButton, MultiplayerScreen together)
+        {
+            Bind(pauseButton.GetComponent<Button>(), menu, nameof(PauseMenu.Toggle));
+            Bind(page.Resume, menu, nameof(PauseMenu.Resume));
+            Bind(page.Respawn, menu, nameof(PauseMenu.Respawn));
+            Bind(page.Photo, menu, nameof(PauseMenu.OpenPhoto));
+            Bind(page.Trip, menu, nameof(PauseMenu.OpenStart));
+            Bind(page.Settings, menu, nameof(PauseMenu.OpenSettings));
+            BindPage(page.Garage, panels, MenuPage.Garage);
+            BindPage(page.Map, panels, MenuPage.Map);
+            BindPage(page.Journey, panels, MenuPage.Journey);
+            BindPage(page.Together, panels, MenuPage.Multiplayer);
+            Bind(page.Together, together, nameof(MultiplayerScreen.Open));
+        }
+
+        /// <summary>
+        /// Hands every fixed label to the localiser, and names the ones nobody has translated. Place names are not
+        /// translated and are left out of the complaint.
+        /// </summary>
+        private static void BuildLocalizer(Canvas canvas, IReadOnlyList<string> places)
+        {
+            var labels = new List<Text>();
+            var keys = new List<string>();
+            var missing = new List<string>();
+
+            foreach (Text text in canvas.GetComponentsInChildren<Text>(true))
+            {
+                string caption = text.text;
+                if (UiText.Has(caption))
+                {
+                    labels.Add(text);
+                    keys.Add(caption);
+                    continue;
+                }
+
+                bool wordy = System.Text.RegularExpressions.Regex.IsMatch(caption, "[A-Za-z]{3,}");
+                bool place = false;
+                for (int i = 0; i < places.Count; i++)
+                {
+                    place |= places[i] == caption;
+                }
+
+                if (wordy && !place && caption != "HORIZON" && caption != "Version")
+                {
+                    missing.Add(caption);
+                }
+            }
+
+            UiLocalizer localizer = canvas.gameObject.AddComponent<UiLocalizer>();
+            localizer.SetLabels(labels.ToArray(), keys.ToArray());
+            EditorUtility.SetDirty(localizer);
+
+            Debug.Log($"[Horizon] Languages: {labels.Count} fixed labels in English and German.");
+            if (missing.Count > 0)
+            {
+                Debug.LogWarning("[Horizon] These labels have no German text in UiText and will stay English: "
+                                 + string.Join(" | ", missing));
+            }
+        }
+
+        private static void SetHeight(GameObject row, float height)
+        {
+            LayoutElement element = row.GetComponent<LayoutElement>();
+            element.preferredHeight = height;
+            element.minHeight = height;
+        }
+
+        private static RectTransform Line(RectTransform parent, string name, float height)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            TouchUiSetup.Row(go, height);
+            var line = go.AddComponent<HorizontalLayoutGroup>();
+            line.spacing = TouchUiSetup.MenuRowSpacing;
+            line.childAlignment = TextAnchor.MiddleCenter;
+            line.childControlWidth = true;
+            line.childControlHeight = true;
+            line.childForceExpandWidth = true;
+            line.childForceExpandHeight = true;
+            return (RectTransform)go.transform;
+        }
+
+        /// <summary>A heading with a figure at its right-hand end.</summary>
+        private static Text ValueHeading(RectTransform parent, string caption)
+        {
+            Text heading = Heading(parent, caption);
+            Text value = TouchUiSetup.Label((RectTransform)heading.transform, "18:00", 30);
+            value.alignment = TextAnchor.MiddleRight;
+            return value;
         }
 
         private sealed class UpdatePage
@@ -1783,9 +2059,7 @@ namespace Horizon.EditorTools
         private static UpdatePage BuildUpdatePage(RectTransform parent, Sprite box)
         {
             var page = new UpdatePage();
-            page.Panel = TouchUiSetup.StackPanel(parent, "UpdatePanel", box, PanelWidth);
-
-            TouchUiSetup.MenuLabel(page.Panel, "UPDATE", 44, 60f);
+            page.Panel = Page(parent, "UpdatePanel", "UPDATE");
 
             // Two lines' worth of height: every state but the first says something about the running
             // version and something about GitHub, and a row sized for one line would clip the second.
@@ -1801,216 +2075,14 @@ namespace Horizon.EditorTools
             Accent(page.Download);
             page.DownloadLabel = page.Download.GetComponentInChildren<Text>();
 
-            page.Back = TouchUiSetup.MenuButton(page.Panel, "Back", box, "Back");
+            page.Back = BackButton(page.Panel, box);
             return page;
-        }
-
-        private sealed class PausedPage
-        {
-            public RectTransform Panel;
-            public Button Journey;
-            public Button Resume;
-            public Button Place;
-            public Button Conditions;
-            public Button Garage;
-            public Button Controls;
-            public Button Map;
-            public Button Respawn;
-            public Button Together;
-            public Button Photo;
-        }
-
-        /// <summary>
-        /// The in-drive pause menu. The same pages behind it, reached from here instead of from the
-        /// start screen — which is the whole reason page routing became a component.
-        /// </summary>
-        private static PausedPage BuildPausedPage(RectTransform parent, Sprite box)
-        {
-            var page = new PausedPage();
-            page.Panel = TouchUiSetup.StackPanel(parent, "PausedPanel", box, 720f);
-
-            TouchUiSetup.MenuLabel(page.Panel, "PAUSED", 48, 66f);
-
-            page.Resume = TouchUiSetup.MenuButton(page.Panel, "Resume", box, "Resume");
-            page.Place = TouchUiSetup.MenuButton(page.Panel, "Start", box, "Start somewhere else");
-            page.Garage = TouchUiSetup.MenuButton(page.Panel, "Car", box, "Car and paint");
-            page.Conditions = TouchUiSetup.MenuButton(page.Panel, "Conditions", box, "Time and weather");
-            page.Controls = TouchUiSetup.MenuButton(page.Panel, "Controls", box, "Controls");
-            // Side by side, so the room is reachable from a paused game without the page growing a
-            // ninth row — it already stands at about 984 units against a thousand of usable canvas.
-            // Three across rather than two, which costs no height at all — the move this page and the
-            // front page have each already made once. Where the journey goes: not on the start screen,
-            // whose own job is to be the way out of itself and which stands at 988 units, but here,
-            // because what you have done is what you look at when you stop doing it.
-            Button[] pair = ButtonRow(
-                page.Panel, box, "Map", "Map", "Journey", "Journey", "Together", "Together");
-            page.Map = pair[0];
-            page.Journey = pair[1];
-            page.Together = pair[2];
-
-            // Paired with Respawn rather than given a row, because this page already stands at about
-            // 984 units against the thousand ValidatePageHeights allows — the same arithmetic that put
-            // Map and Together side by side two rows above.
-            Button[] second = ButtonPair(page.Panel, box, "Respawn", "Put the car back", "Photo", "Photo");
-            page.Respawn = second[0];
-            page.Photo = second[1];
-
-            return page;
-        }
-
-        // --- Wiring. Persistent listeners throughout, so it is saved into the scene rather than
-        //     rebuilt at run time — the same reason everything else here goes through SerializedObject.
-
-        private static void WireStartPage(
-            StartPage page, StartScreen start, MenuPanels panels, MultiplayerScreen together)
-        {
-            Bind(page.Drive, start, nameof(StartScreen.Drive));
-
-            BindPage(page.Garage, panels, MenuPage.Garage);
-            BindPage(page.Paint, panels, MenuPage.Paint);
-
-            // Opening the place page also scrolls it to the place already chosen — see
-            // StartScreen.ShowChosenPlace for why that cannot be done once at startup instead.
-            BindPage(page.Place, panels, MenuPage.Place);
-            Bind(page.Place, start, nameof(StartScreen.ShowChosenPlace));
-            BindPage(page.Conditions, panels, MenuPage.Conditions);
-            BindPage(page.Controls, panels, MenuPage.Controls);
-            BindPage(page.Quality, panels, MenuPage.Quality);
-            BindPage(page.Update, panels, MenuPage.Update);
-
-            // Two listeners, like the place button above: one opens the page, the other tells the
-            // screen it is open so it can start listening for hosts.
-            BindPage(page.Together, panels, MenuPage.Multiplayer);
-            Bind(page.Together, together, nameof(MultiplayerScreen.Open));
-        }
-
-        private static void WireGarage(GaragePage page, StartScreen start, MenuPanels panels)
-        {
-            for (int i = 0; i < page.Rows.Length; i++)
-            {
-                BindInt(page.Rows[i], start.SelectCar, i);
-            }
-
-            BindPage(page.Paint, panels, MenuPage.Paint);
-            BindBack(page.Back, panels);
-        }
-
-        private static void WirePaint(PaintPage page, StartScreen start, MenuPanels panels)
-        {
-            for (int i = 0; i < page.Swatches.Length; i++)
-            {
-                BindInt(page.Swatches[i], start.SelectPaint, i);
-            }
-
-            BindBack(page.Back, panels);
-        }
-
-        private static void WirePlace(
-            PlacePage page, StartScreen start, PauseMenu menu, MenuPanels panels)
-        {
-            for (int i = 0; i < page.Rows.Length; i++)
-            {
-                // Through StartScreen rather than PauseMenu.StartAt: tapping a place should move the car
-                // and let the player look at it, not send them off. StartAt still exists and is still
-                // what a place means once the game is running — see PauseMenu.MoveTo.
-                BindInt(page.Rows[i], start.SelectPlace, i);
-            }
-
-            BindBack(page.Back, panels);
-        }
-
-        private static void WireConditions(
-            ConditionsPage page, StartScreen start, PauseMenu menu, MenuPanels panels)
-        {
-            UnityEditor.Events.UnityEventTools.AddPersistentListener(
-                page.TimeSlider.onValueChanged,
-                new UnityEngine.Events.UnityAction<float>(menu.OnTimeOfDayChanged));
-
-            for (int i = 0; i < page.Weather.Length; i++)
-            {
-                BindInt(page.Weather[i], start.SelectWeather, i);
-            }
-
-            BindBack(page.Back, panels);
-        }
-
-        private static void WireAudio(AudioPage page, PauseMenu menu, MenuPanels panels)
-        {
-            UnityEditor.Events.UnityEventTools.AddPersistentListener(
-                page.Master.onValueChanged,
-                new UnityEngine.Events.UnityAction<float>(menu.OnMasterVolumeChanged));
-
-            UnityEditor.Events.UnityEventTools.AddPersistentListener(
-                page.Vehicle.onValueChanged,
-                new UnityEngine.Events.UnityAction<float>(menu.OnVehicleVolumeChanged));
-
-            UnityEditor.Events.UnityEventTools.AddPersistentListener(
-                page.Interface.onValueChanged,
-                new UnityEngine.Events.UnityAction<float>(menu.OnInterfaceVolumeChanged));
-
-            Bind(page.Haptics, menu, nameof(PauseMenu.ToggleHaptics));
-            BindBack(page.Back, panels);
-        }
-
-        private static void WireControls(ControlsPage page, PauseMenu menu, MenuPanels panels)
-        {
-            BindPage(page.Sound, panels, MenuPage.Audio);
-
-            Bind(page.CycleSteering, menu, nameof(PauseMenu.CycleSteering));
-            Bind(page.DriftHelp, menu, nameof(PauseMenu.ToggleDriftHelp));
-            Bind(page.CyclePedals, menu, nameof(PauseMenu.CyclePedals));
-            Bind(page.Recalibrate.GetComponent<Button>(), menu, nameof(PauseMenu.RecalibrateTilt));
-
-            UnityEditor.Events.UnityEventTools.AddPersistentListener(
-                page.Sensitivity.onValueChanged,
-                new UnityEngine.Events.UnityAction<float>(menu.OnSteerSensitivityChanged));
-
-            BindBack(page.Back, panels);
-        }
-
-        private static void WireQuality(QualityPage page, StartScreen start, MenuPanels panels)
-        {
-            for (int i = 0; i < page.Rows.Length; i++)
-            {
-                BindInt(page.Rows[i], start.SelectQuality, i);
-            }
-
-            BindBack(page.Back, panels);
         }
 
         private static void WireUpdate(UpdatePage page, UpdateScreen updates, MenuPanels panels)
         {
             Bind(page.Download, updates, nameof(UpdateScreen.Download));
             BindBack(page.Back, panels);
-        }
-
-        private static void WirePaused(
-            PausedPage page, StartScreen start, PauseMenu menu, MenuPanels panels,
-            GameObject pauseButton, MultiplayerScreen together)
-        {
-            Bind(pauseButton.GetComponent<Button>(), menu, nameof(PauseMenu.Toggle));
-
-            Bind(page.Resume, menu, nameof(PauseMenu.Resume));
-            Bind(page.Respawn, menu, nameof(PauseMenu.Respawn));
-
-            // Not BindPage, and that is the difference between this page and every other one here:
-            // opening it has to switch the chase camera off and closing it has to switch it back, so
-            // the page cannot simply be shown. PauseMenu owns both halves.
-            Bind(page.Photo, menu, nameof(PauseMenu.OpenPhoto));
-
-            BindPage(page.Place, panels, MenuPage.Place);
-            Bind(page.Place, start, nameof(StartScreen.ShowChosenPlace));
-            BindPage(page.Garage, panels, MenuPage.Garage);
-            BindPage(page.Conditions, panels, MenuPage.Conditions);
-            BindPage(page.Controls, panels, MenuPage.Controls);
-            BindPage(page.Map, panels, MenuPage.Map);
-            BindPage(page.Journey, panels, MenuPage.Journey);
-
-            // Straight to the room when there is one, and to the page that opens one when there is
-            // not. MultiplayerScreen decides which — a button cannot, because the answer changes while
-            // the menu is closed.
-            BindPage(page.Together, panels, MenuPage.Multiplayer);
-            Bind(page.Together, together, nameof(MultiplayerScreen.Open));
         }
 
         /// <summary>
@@ -2194,13 +2266,13 @@ namespace Horizon.EditorTools
         /// set to on the right, and the whole row a button into that page.
         /// </summary>
         private static Button SummaryRow(
-            RectTransform parent, Sprite box, string caption, out Text value)
+            RectTransform parent, Sprite box, string caption, float height, out Text value)
         {
-            RectTransform rect = TouchUiSetup.Panel(parent, caption, box, TouchUiSetup.ControlTint,
+            RectTransform rect = TouchUiSetup.Panel(parent, caption, box, TouchUiSetup.MenuTint,
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                new Vector2(560f, TouchUiSetup.MenuRowHeight), Vector2.zero);
+                new Vector2(560f, height), Vector2.zero);
 
-            TouchUiSetup.Row(rect.gameObject, TouchUiSetup.MenuRowHeight);
+            TouchUiSetup.Row(rect.gameObject, height);
 
             Text name = TouchUiSetup.Label(rect, caption, 30);
             name.alignment = TextAnchor.MiddleLeft;
@@ -2230,9 +2302,9 @@ namespace Horizon.EditorTools
         private static Button CarRow(
             RectTransform parent, Sprite box, Sprite thumbnail, string caption, string name)
         {
-            const float thumbWidth = 300f;
+            const float thumbWidth = 178f;
 
-            RectTransform rect = TouchUiSetup.Panel(parent, name, box, TouchUiSetup.ControlTint,
+            RectTransform rect = TouchUiSetup.Panel(parent, name, box, TouchUiSetup.MenuTint,
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
                 new Vector2(590f, CarRowHeight), Vector2.zero);
 
@@ -2245,7 +2317,7 @@ namespace Horizon.EditorTools
                 // picture spilling over the panel edge instead of being letterboxed inside it.
                 RectTransform art = TouchUiSetup.Panel(rect, "Thumb", thumbnail, Color.white,
                     new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
-                    new Vector2(thumbWidth, CarRowHeight), new Vector2(thumbWidth * 0.5f + 20f, 0f));
+                    new Vector2(thumbWidth, CarRowHeight), new Vector2(thumbWidth * 0.5f + 8f, 0f));
 
                 Image image = art.GetComponent<Image>();
 
@@ -2256,9 +2328,9 @@ namespace Horizon.EditorTools
                 image.raycastTarget = false;
             }
 
-            Text label = TouchUiSetup.Label(rect, caption, 30);
+            Text label = TouchUiSetup.Label(rect, caption, 25);
             label.alignment = TextAnchor.MiddleRight;
-            ((RectTransform)label.transform).offsetMax = new Vector2(-28f, 0f);
+            ((RectTransform)label.transform).offsetMax = new Vector2(-18f, 0f);
 
             Button button = rect.gameObject.AddComponent<Button>();
             button.targetGraphic = rect.GetComponent<Image>();
@@ -2276,7 +2348,7 @@ namespace Horizon.EditorTools
         private static Button[] SwatchRow(
             RectTransform parent, Sprite box, CarPaintPalette.Paint[] colours, int start, int count)
         {
-            const float height = 110f;
+            const float height = 84f;
 
             var rowObject = new GameObject($"Swatches{start}", typeof(RectTransform));
             rowObject.transform.SetParent(parent, false);
@@ -2316,7 +2388,7 @@ namespace Horizon.EditorTools
                 {
                     RectTransform roof = TouchUiSetup.Panel(swatch, "Roof", box, paint.Roof,
                         new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                        new Vector2(130f, 40f), new Vector2(0f, -32f));
+                        new Vector2(112f, 30f), new Vector2(0f, -24f));
                     roof.GetComponent<Image>().raycastTarget = false;
                 }
 
@@ -2327,50 +2399,21 @@ namespace Horizon.EditorTools
             return buttons;
         }
 
-        /// <summary>
-        /// Two menu buttons sharing one row's height.
-        ///
-        /// <para>The same trick the garage uses for its ten cars, for the same reason: the page is out of
-        /// vertical room and a row is the unit that costs height. Both halves are full-height tap targets
-        /// — it is the width that is halved, not the thing a thumb has to hit.</para>
-        /// </summary>
-        private static Button[] ButtonPair(
-            RectTransform parent, Sprite box, string leftName, string leftCaption,
-            string rightName, string rightCaption)
+        /// <summary>Several buttons on one line. A long caption shrinks into its button.</summary>
+        private static Button[] ButtonRow(RectTransform parent, Sprite box, float height, params string[] pairs)
         {
-            return ButtonRow(parent, box, leftName, leftCaption, rightName, rightCaption);
-        }
-
-        /// <summary>
-        /// Two or more buttons side by side on one row, as name/caption pairs.
-        ///
-        /// <para>Grew out of <see cref="ButtonPair"/> when the front page needed a third: that page has
-        /// stood at about 988 units against a thousand of usable canvas since the garage reached ten
-        /// cars, so a new full-height row would hang off the bottom of the screen. Widening a row that
-        /// already exists costs nothing at all.</para>
-        /// </summary>
-        private static Button[] ButtonRow(RectTransform parent, Sprite box, params string[] pairs)
-        {
-            var lineObject = new GameObject(
-                $"{pairs[0]}Row", typeof(RectTransform));
-            lineObject.transform.SetParent(parent, false);
-            TouchUiSetup.Row(lineObject, TouchUiSetup.MenuRowHeight);
-
-            var line = lineObject.AddComponent<HorizontalLayoutGroup>();
-            line.spacing = 20f;
-            line.childAlignment = TextAnchor.MiddleCenter;
-            line.childControlWidth = true;
-            line.childControlHeight = true;
-            line.childForceExpandWidth = true;
-            line.childForceExpandHeight = true;
-
-            var row = (RectTransform)lineObject.transform;
-
+            RectTransform line = Line(parent, $"{pairs[0]}Row", height);
             var buttons = new Button[pairs.Length / 2];
-
             for (int i = 0; i < buttons.Length; i++)
             {
-                buttons[i] = TouchUiSetup.MenuButton(row, pairs[i * 2], box, pairs[i * 2 + 1]);
+                buttons[i] = TouchUiSetup.MenuButton(line, pairs[i * 2], box, pairs[i * 2 + 1]);
+                SetHeight(buttons[i].gameObject, height);
+                Text text = buttons[i].GetComponentInChildren<Text>();
+                text.resizeTextForBestFit = true;
+                text.resizeTextMinSize = 18;
+                text.resizeTextMaxSize = 29;
+                ((RectTransform)text.transform).offsetMin = new Vector2(12f, 0f);
+                ((RectTransform)text.transform).offsetMax = new Vector2(-12f, 0f);
             }
 
             return buttons;
@@ -2384,46 +2427,6 @@ namespace Horizon.EditorTools
             {
                 image.color = TouchUiSetup.AccentTint;
             }
-        }
-
-        /// <summary>
-        /// The hour of the day, 0 to 24.
-        ///
-        /// <para>Whole hours rather than continuous: the interesting values are dawn, noon, dusk and
-        /// night, and a slider that lands exactly on 18:00 is easier to use with a thumb than one that
-        /// lands on 17:47. <c>TimeOfDayController</c> runs on from wherever it is put, so this is where
-        /// to look from rather than a clock to stop.</para>
-        /// </summary>
-        private static Slider BuildTimeSlider(RectTransform parent, Sprite box)
-        {
-            Slider slider = TouchUiSetup.BuildTrackedSlider(parent, box, "TimeOfDay");
-
-            slider.minValue = 0f;
-            slider.maxValue = 24f;
-            slider.wholeNumbers = true;
-            slider.value = 18f;
-
-            return slider;
-        }
-
-        /// <summary>
-        /// The steering sensitivity, 0 to 1, for whichever scheme is active — see
-        /// <c>TouchControlState.SteerSensitivity01</c> for what each one does with it.
-        ///
-        /// <para>Normalised rather than in the units of one scheme, which is what it used to be: it read
-        /// 12 to 40 because it was degrees of phone roll, and it sat in the menu saying "tilt
-        /// sensitivity" while the player was steering with a wheel. One question, asked once, in units
-        /// that survive changing your mind about how to steer.</para>
-        /// </summary>
-        private static Slider BuildSensitivitySlider(RectTransform parent, Sprite box)
-        {
-            Slider slider = TouchUiSetup.BuildTrackedSlider(parent, box, "Sensitivity");
-
-            slider.minValue = 0f;
-            slider.maxValue = 1f;
-            slider.value = TouchControlState.DefaultSensitivity;
-
-            return slider;
         }
     }
 }

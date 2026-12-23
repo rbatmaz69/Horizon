@@ -38,7 +38,12 @@ namespace Horizon.Game
         [SerializeField] private StartScreen startScreen;
 
         [Header("Settings widgets")]
-        [SerializeField] private Text schemeLabel;
+        [SerializeField] private Text steeringLabel;
+        [SerializeField] private Text pedalLabel;
+        [SerializeField] private Text leftHandedLabel;
+        [SerializeField] private Text quietHudLabel;
+        [SerializeField] private Text languageLabel;
+        [SerializeField] private HudLayout layout;
         [SerializeField] private Slider sensitivitySlider;
 
         [Tooltip("The sound page's three sliders and its vibration row. See AudioDirector for "
@@ -270,14 +275,14 @@ namespace Horizon.Game
         /// <summary>Shows the controls page.</summary>
         public void OpenSettings()
         {
-            panels?.Show(MenuPage.Controls);
+            panels?.Show(MenuPage.Settings);
             RefreshSettings();
         }
 
         /// <summary>Shows the page for choosing where to begin, and the hour to begin at.</summary>
         public void OpenStart()
         {
-            panels?.Show(MenuPage.Place);
+            panels?.Show(MenuPage.Trip);
             RefreshStart();
         }
 
@@ -490,7 +495,7 @@ namespace Horizon.Game
 
             if (weatherHeading != null)
             {
-                weatherHeading.text = locked ? "Weather — the host decides" : "Weather";
+                weatherHeading.text = UiText.Of(locked ? "Weather: the host decides" : "Weather");
             }
         }
 
@@ -679,6 +684,46 @@ namespace Horizon.Game
         }
 
         /// <summary>Turns the car's own opposite lock on or off. DriveFeel passes it on.</summary>
+        private static readonly string[] SteeringNames =
+            { "Keyboard / gamepad", "Tilt to steer", "Steering wheel", "Left / right buttons" };
+
+        private static readonly string[] PedalNames =
+            { "Keyboard / gamepad", "Automatic throttle", "Pedals", "Throttle slider" };
+
+        private static string OnOff(bool value) => UiText.Of(value ? "on" : "off");
+
+        private static void Write(Text label, string value)
+        {
+            if (label != null)
+            {
+                label.text = value;
+            }
+        }
+
+        public void ToggleLeftHanded()
+        {
+            PlayerChoices.LeftHanded = !PlayerChoices.LeftHanded;
+            PlayerChoices.Save();
+            layout?.Apply();
+            RefreshSettings();
+        }
+
+        public void ToggleQuietHud()
+        {
+            PlayerChoices.QuietHud = !PlayerChoices.QuietHud;
+            PlayerChoices.Save();
+            RefreshSettings();
+        }
+
+        public void CycleLanguage()
+        {
+            UiLanguage next = UiText.Current == UiLanguage.German ? UiLanguage.English : UiLanguage.German;
+            PlayerChoices.Language = next;
+            PlayerChoices.Save();
+            UiText.Use(next);
+            GetComponent<UiLocalizer>()?.Apply();
+        }
+
         public void ToggleDriftHelp()
         {
             PlayerChoices.DriftHelp = !PlayerChoices.DriftHelp;
@@ -742,16 +787,21 @@ namespace Horizon.Game
             }
         }
 
-        private void RefreshSettings()
+        public void RefreshSettings()
         {
-            if (schemeLabel != null && router != null)
+            if (router != null)
             {
-                schemeLabel.text = router.ActiveSchemeName;
+                Write(steeringLabel, UiText.Of(SteeringNames[(int)router.Steering]));
+                Write(pedalLabel, UiText.Of(PedalNames[(int)router.Pedals]));
             }
+
+            Write(leftHandedLabel, OnOff(PlayerChoices.LeftHanded));
+            Write(quietHudLabel, OnOff(PlayerChoices.QuietHud));
+            Write(languageLabel, UiText.Of("English"));
 
             if (driftHelpLabel != null)
             {
-                driftHelpLabel.text = PlayerChoices.DriftHelp ? "Drift help: on" : "Drift help: off";
+                driftHelpLabel.text = OnOff(PlayerChoices.DriftHelp);
             }
 
             // Only offer to recalibrate the thing that can be calibrated.
@@ -780,7 +830,7 @@ namespace Horizon.Game
 
             if (hapticsLabel != null)
             {
-                hapticsLabel.text = PlayerChoices.Haptics ? "Vibration: on" : "Vibration: off";
+                hapticsLabel.text = OnOff(PlayerChoices.Haptics);
             }
         }
     }
