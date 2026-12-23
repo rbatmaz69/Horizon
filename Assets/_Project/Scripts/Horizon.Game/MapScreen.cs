@@ -23,7 +23,7 @@ namespace Horizon.Game
     /// through the drag stream for one gesture, and every other page in this menu is worked with one
     /// thumb.</para>
     /// </summary>
-    public sealed class MapScreen : MonoBehaviour, IDragHandler
+    public sealed class MapScreen : MonoBehaviour, IDragHandler, IPointerClickHandler
     {
         [SerializeField] private MapGraphic graphic;
 
@@ -54,6 +54,21 @@ namespace Horizon.Game
         [SerializeField] private float zoomStep = 1.45f;
 
         [SerializeField] private float labelOffset = 15f;
+
+        [Tooltip("Names of whole regions, shown while the view is too far out for anything smaller.")]
+        [SerializeField] private Text[] regionLabels = new Text[0];
+
+        [Tooltip("Past this many metres to the unit the regions are named and the places are not.")]
+        [SerializeField] private float regionZoom = 8f;
+
+        [SerializeField] private RectTransform destinationPin;
+        [SerializeField] private Text footer;
+        [SerializeField] private GameObject clearButton;
+
+        private const float TapReach = 46f;
+        private const float LetterWidth = 11.5f;
+        private const float KeyWidth = 460f;
+        private const float ButtonWidth = 220f;
 
         private float scaleFactor = 1f;
 
@@ -103,8 +118,18 @@ namespace Horizon.Game
                 return;
             }
 
-            graphic.SetView(graphic.Map.PlanCentre, graphic.FitScale(), 0f);
+            float scale = WholeScale();
+            graphic.SetView(
+                graphic.Map.PlanCentre - new Vector2((KeyWidth - ButtonWidth) * 0.5f * scale, 0f), scale, 0f);
             Refresh();
+        }
+
+        /// <summary>The whole world, in what the key on the left and the buttons on the right leave free.</summary>
+        private float WholeScale()
+        {
+            float free = Mathf.Max(400f, ((RectTransform)graphic.transform).rect.width - KeyWidth - ButtonWidth);
+            return Mathf.Max(
+                graphic.FitScale(), (graphic.Map.PlanMax.x - graphic.Map.PlanMin.x) / free * 1.04f);
         }
 
         public void CentreOnCar()
@@ -124,10 +149,131 @@ namespace Horizon.Game
 
             // Half the fitted scale: near enough to read the roads around the car, far enough that the
             // next town is usually on the page.
-            float scale = Mathf.Clamp(graphic.FitScale() * 0.5f, closestZoom, graphic.FitScale());
+            float scale = Mathf.Clamp(graphic.FitScale() * 0.5f, closestZoom, WholeScale());
 
             graphic.SetView(new Vector2(position.x, position.z), scale, 0f);
             Refresh();
+        }
+
+        /// <summary>
+        /// Sets the destination. Tapping near a name means the place, and tapping near a road means that spot on
+        /// it; a tap on empty hillside does nothing, because nothing can be driven to there.
+        /// </summary>
+        public void OnPointerClick(PointerEventData eventData)
+        {
+            if (eventData.dragging || graphic == null || graphic.Map == null
+                || !RectTransformUtility.ScreenPointToLocalPointInRectangle(
+                    (RectTransform)graphic.transform, eventData.position, eventData.pressEventCamera, out Vector2 tap))
+            {
+                return;
+            }
+
+            WorldMap map = graphic.Map;
+            float best = TapReach;
+            Vector2 at = Vector2.zero;
+            string name = null;
+
+            for (int i = 0; i < map.MarkerCount; i++)
+            {
+                if (graphic.MetresPerUnit > featureLabelLimit && map.MarkerKindOf(i) != MapMarkerKind.Place)
+                {
+                    continue;
+                }
+
+                Consider(map.MarkerAt(i), map.MarkerNameOf(i), tap, ref best, ref at, ref name);
+            }
+
+            if (name == null)
+            {
+                for (int line = 0; line < map.LineCount; line++)
+                {
+                    if (map.KindOf(line) == MapLineKind.River)
+                    {
+                        continue;
+                    }
+
+                    for (int p = map.LineStartAt(line); p < map.LineEndAt(line); p++)
+                    {
+                        Consider(map.PointAt(p), "a road", tap, ref best, ref at, ref name);
+                    }
+                }
+            }
+
+            if (name != null)
+            {
+                Destination.Set(at, name);
+                Refresh();
+            }
+        }
+
+        private void Consider(
+            Vector2 world, string called, Vector2 tap, ref float best, ref Vector2 at, ref string name)
+        {
+            float away = (graphic.LocalPointOf(world) - tap).magnitude;
+            if (away < best)
+            {
+                best = away;
+                at = world;
+                name = called;
+            }
+        }
+
+        public void ClearDestination()
+        {
+            Destination.Clear();
+            Refresh();
+        }
+
+        private void PlaceDestination()
+        {
+            bool set = Destination.Active;
+            if (destinationPin != null)
+            {
+                Vector2 at = graphic.LocalPointOf(Destination.At);
+                bool inside = set && ((RectTransform)graphic.transform).rect.Contains(at);
+                destinationPin.gameObject.SetActive(inside);
+                destinationPin.anchoredPosition = at;
+            }
+
+            if (clearButton != null)
+            {
+                clearButton.SetActive(set);
+            }
+
+            if (footer == null)
+            {
+                return;
+            }
+
+            if (!set)
+            {
+                footer.text = UiText.Of("Tap a place to drive there");
+                return;
+            }
+
+            footer.text = UiText.Of(Destination.Name);
+            if (vehicle != null)
+            {
+                Vector3 car = vehicle.transform.position;
+                footer.text += "  ·  "
+                    + DestinationGuide.Written((Destination.At - new Vector2(car.x, car.z)).magnitude);
+            }
+        }
+
+        private void PlaceRegions(WorldMap map, bool wanted)
+        {
+            for (int i = 0; i < regionLabels.Length; i++)
+            {
+                Vector2 at = i < map.RegionCount ? graphic.LocalPointOf(map.RegionAt(i)) : Vector2.zero;
+                bool shown = wanted && i < map.RegionCount
+                             && ((RectTransform)graphic.transform).rect.Contains(at);
+                regionLabels[i].gameObject.SetActive(shown);
+                if (shown)
+                {
+                    regionLabels[i].text = UiText.Of(map.RegionNameOf(i));
+                    regionLabels[i].rectTransform.anchoredPosition = at + new Vector2(0f, labelOffset + 8f);
+                }
+            }
         }
 
         public void OnDrag(PointerEventData eventData)
@@ -151,7 +297,7 @@ namespace Horizon.Game
                 return;
             }
 
-            float scale = Mathf.Clamp(graphic.MetresPerUnit * factor, closestZoom, graphic.FitScale());
+            float scale = Mathf.Clamp(graphic.MetresPerUnit * factor, closestZoom, WholeScale());
             SetCentre(graphic.Centre, scale);
         }
 
@@ -183,9 +329,11 @@ namespace Horizon.Game
         {
             WorldMap map = graphic.Map;
             int used = 0;
+            bool far = graphic.MetresPerUnit > regionZoom && map.RegionCount > 0;
+            PlaceRegions(map, far);
 
             // Towns first, so they never lose their slot to a viewpoint.
-            for (int area = 0; area < map.AreaCount && used < labels.Length; area++)
+            for (int area = 0; !far && area < map.AreaCount && used < labels.Length; area++)
             {
                 if (map.AreaKindOf(area) != MapAreaKind.Town)
                 {
@@ -203,14 +351,16 @@ namespace Horizon.Game
 
             bool features = graphic.MetresPerUnit <= featureLabelLimit;
 
-            for (int i = 0; i < map.MarkerCount && used < labels.Length; i++)
+            // Start places before the rest, because a name that would lie on another is left out.
+            for (int pass = 0; !far && pass < (features ? 2 : 1); pass++)
             {
-                if (!features && map.MarkerKindOf(i) != MapMarkerKind.Place)
+                for (int i = 0; i < map.MarkerCount && used < labels.Length; i++)
                 {
-                    continue;
+                    if ((map.MarkerKindOf(i) == MapMarkerKind.Place) == (pass == 0))
+                    {
+                        used = Place(used, map.MarkerNameOf(i), map.MarkerAt(i));
+                    }
                 }
-
-                used = Place(used, map.MarkerNameOf(i), map.MarkerAt(i));
             }
 
             for (int i = used; i < labels.Length; i++)
@@ -222,6 +372,7 @@ namespace Horizon.Game
             }
 
             PlaceCar();
+            PlaceDestination();
         }
 
         /// <summary>Writes one label, or skips the slot if the point is off the page.</summary>
@@ -236,7 +387,7 @@ namespace Horizon.Game
             Vector2 at = graphic.LocalPointOf(world);
             Rect area = ((RectTransform)graphic.transform).rect;
 
-            if (!area.Contains(at))
+            if (!area.Contains(at) || Covered(slot, name, at))
             {
                 if (label.gameObject.activeSelf)
                 {
@@ -258,6 +409,28 @@ namespace Horizon.Game
 
             label.rectTransform.anchoredPosition = at + new Vector2(0f, labelOffset);
             return slot + 1;
+        }
+
+        /// <summary>Whether a name here would lie on one that is already written.</summary>
+        private bool Covered(int written, string name, Vector2 at)
+        {
+            at.y += labelOffset;
+            for (int i = 0; i < written; i++)
+            {
+                if (labels[i] == null)
+                {
+                    continue;
+                }
+
+                Vector2 away = labels[i].rectTransform.anchoredPosition - at;
+                float reach = (labels[i].text.Length + name.Length) * LetterWidth * 0.5f + 6f;
+                if (Mathf.Abs(away.y) < 23f && Mathf.Abs(away.x) < reach)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private void PlaceCar()

@@ -127,6 +127,7 @@ namespace Horizon.World
             IReadOnlyList<Town> towns,
             IReadOnlyList<WaterBody> waters,
             IReadOnlyList<Place> places,
+            IReadOnlyList<Place> regions,
             out string report)
         {
             var points = new List<Vector2>(16384);
@@ -273,6 +274,14 @@ namespace Horizon.World
             BuildBuckets(points, lineStart, gridOrigin, columns, rows,
                 out int[] cellStart, out int[] cellItems);
 
+            var regionAt = new Vector2[regions.Count];
+            var regionName = new string[regions.Count];
+            for (int i = 0; i < regions.Count; i++)
+            {
+                regionAt[i] = Flat(regions[i].Position);
+                regionName[i] = regions[i].Name;
+            }
+
             var map = ScriptableObject.CreateInstance<WorldMap>();
 
             map.Fill(
@@ -280,6 +289,7 @@ namespace Horizon.World
                 pointLine,
                 areaPoints.ToArray(), areaStart.ToArray(), areaKind.ToArray(), areaName.ToArray(),
                 markerAt.ToArray(), markerKind.ToArray(), markerName.ToArray(),
+                regionAt, regionName,
                 min, max,
                 cellStart, cellItems, gridOrigin, columns, rows, CellSize);
 

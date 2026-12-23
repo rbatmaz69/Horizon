@@ -129,6 +129,9 @@ namespace Horizon.World
         [SerializeField] private byte[] markerKind;
         [SerializeField] private string[] markerName;
 
+        [SerializeField] private Vector2[] regionAt = new Vector2[0];
+        [SerializeField] private string[] regionName = new string[0];
+
         [SerializeField] private Vector2 planMin;
         [SerializeField] private Vector2 planMax;
 
@@ -226,6 +229,10 @@ namespace Horizon.World
 
         public int ItemAt(int index) => cellItems[index];
 
+        public int RegionCount => regionAt.Length;
+        public Vector2 RegionAt(int region) => regionAt[region];
+        public string RegionNameOf(int region) => regionName[region];
+
         /// <summary>Fills the whole asset. Called once, by <see cref="WorldMapBuilder"/>.</summary>
         public void Fill(
             Vector2[] bakedPoints,
@@ -240,6 +247,8 @@ namespace Horizon.World
             Vector2[] bakedMarkerAt,
             byte[] bakedMarkerKind,
             string[] bakedMarkerName,
+            Vector2[] bakedRegionAt,
+            string[] bakedRegionName,
             Vector2 bakedPlanMin,
             Vector2 bakedPlanMax,
             int[] bakedCellStart,
@@ -263,6 +272,8 @@ namespace Horizon.World
             markerAt = bakedMarkerAt;
             markerKind = bakedMarkerKind;
             markerName = bakedMarkerName;
+            regionAt = bakedRegionAt;
+            regionName = bakedRegionName;
 
             planMin = bakedPlanMin;
             planMax = bakedPlanMax;
