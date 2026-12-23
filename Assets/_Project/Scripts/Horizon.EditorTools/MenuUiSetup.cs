@@ -112,6 +112,9 @@ namespace Horizon.EditorTools
                 serialized.FindProperty("driftHelpLabel").objectReferenceValue = settings.DriftValue;
                 serialized.FindProperty("hapticsLabel").objectReferenceValue = settings.HapticsValue;
                 serialized.FindProperty("ghostLabel").objectReferenceValue = settings.GhostValue;
+                serialized.FindProperty("frameRateLabel").objectReferenceValue = settings.FrameRateValue;
+                serialized.FindProperty("seatHeightSlider").objectReferenceValue = settings.SeatHeight;
+                serialized.FindProperty("seatLensSlider").objectReferenceValue = settings.SeatLens;
                 serialized.FindProperty("sensitivitySlider").objectReferenceValue = settings.Sensitivity;
                 serialized.FindProperty("recalibrateButton").objectReferenceValue = settings.Recalibrate.gameObject;
                 serialized.FindProperty("masterVolumeSlider").objectReferenceValue = settings.Master;
@@ -135,6 +138,7 @@ namespace Horizon.EditorTools
                 serialized.FindProperty("unselectedTint").colorValue = TouchUiSetup.MenuTint;
                 HorizonAssetUtility.SetObjectArray(serialized, "carRows", Backgrounds(garage.Cars));
                 HorizonAssetUtility.SetObjectArray(serialized, "paintSwatches", Backgrounds(garage.Swatches));
+                HorizonAssetUtility.SetObjectArray(serialized, "cabinRows", Backgrounds(garage.Cabins));
                 HorizonAssetUtility.SetObjectArray(serialized, "placeRows", Backgrounds(trip.Places));
                 HorizonAssetUtility.SetObjectArray(serialized, "weatherRows", Backgrounds(trip.Weather));
                 HorizonAssetUtility.SetObjectArray(serialized, "qualityRows", Backgrounds(settings.Quality));
@@ -356,6 +360,7 @@ namespace Horizon.EditorTools
             public JourneyScreen Screen;
             public Button[] Regions;
             public Button[] Drives;
+            public Button[] Tasks;
             public Button Back;
         }
 
@@ -382,7 +387,7 @@ namespace Horizon.EditorTools
             bar.GetComponent<Image>().raycastTarget = false;
             Text next = Heading(page.Panel, string.Empty);
 
-            RectTransform[] tabs = Tabs(page.Panel, box, "Regions", "Drives", "Photos", "Records");
+            RectTransform[] tabs = Tabs(page.Panel, box, "Regions", "Drives", "Tasks", "Photos", "Records");
 
             int regions = map != null ? map.RegionCount : 0;
             page.Regions = new Button[regions];
@@ -438,37 +443,22 @@ namespace Horizon.EditorTools
             var driveNames = new Text[drives];
             var driveWays = new Text[drives];
             var driveMarks = new Image[drives];
-            for (int from = 0; from < drives; from += 2)
-            {
-                RectTransform line = Line(tabs[1], $"Drives{from}", DriveRowHeight);
-                for (int i = from; i < Mathf.Min(from + 2, drives); i++)
-                {
-                    page.Drives[i] = TouchUiSetup.MenuButton(line, $"Drive{i}", box, string.Empty);
-                    driveNames[i] = page.Drives[i].GetComponentInChildren<Text>();
-                    driveNames[i].fontSize = 25;
-                    driveNames[i].alignment = TextAnchor.UpperLeft;
-                    var nameRect = (RectTransform)driveNames[i].transform;
-                    nameRect.offsetMin = new Vector2(20f, 0f);
-                    nameRect.offsetMax = new Vector2(-34f, -12f);
-                    driveWays[i] = TouchUiSetup.Label(
-                        TouchUiSetup.StretchChild((RectTransform)page.Drives[i].transform, "Way", 20f, 0f), string.Empty, 21);
-                    driveWays[i].alignment = TextAnchor.LowerLeft;
-                    driveWays[i].color = new Color(1f, 1f, 1f, 0.7f);
-                    ((RectTransform)driveWays[i].transform.parent).offsetMin = new Vector2(20f, 10f);
-                    RectTransform mark = TouchUiSetup.Panel(page.Drives[i].transform, "Mark",
-                        AssetDatabase.LoadAssetAtPath<Sprite>($"{SpriteFolder}/UI_Disc.png"), Color.white,
-                        Vector2.one, Vector2.one, new Vector2(16f, 16f), new Vector2(-20f, -22f));
-                    driveMarks[i] = mark.GetComponent<Image>();
-                    driveMarks[i].type = Image.Type.Simple;
-                    driveMarks[i].raycastTarget = false;
-                }
-            }
+            JourneyCards(tabs[1], box, "Drive", DriveRowHeight, page.Drives, driveNames, driveWays, driveMarks);
+
+            int tasks = DriveTasks.All.Length;
+            page.Tasks = new Button[tasks];
+            Heading(tabs[2], "No clock and no way to lose. Drag the list for more.");
+            var taskNames = new Text[tasks];
+            var taskWays = new Text[tasks];
+            var taskMarks = new Image[tasks];
+            JourneyCards(TouchUiSetup.ScrollList(tabs[2], "Tasks", (tasks + 1) / 2, DriveRowHeight), box, "Task",
+                DriveRowHeight, page.Tasks, taskNames, taskWays, taskMarks);
 
             var pictures = new RawImage[regions];
             var pictureNames = new Text[regions];
             for (int from = 0; from < regions; from += 3)
             {
-                RectTransform line = Line(tabs[2], $"Pictures{from}", PictureRowHeight);
+                RectTransform line = Line(tabs[3], $"Pictures{from}", PictureRowHeight);
                 for (int i = from; i < from + 3; i++)
                 {
                     if (i >= regions)
@@ -491,7 +481,7 @@ namespace Horizon.EditorTools
             var recordValues = new Text[RecordRows];
             for (int i = 0; i < RecordRows; i++)
             {
-                ValueRow(tabs[3], $"Record{i}", out recordNames[i], out recordValues[i]);
+                ValueRow(tabs[4], $"Record{i}", out recordNames[i], out recordValues[i]);
             }
 
             page.Screen = page.Panel.gameObject.AddComponent<JourneyScreen>();
@@ -519,6 +509,9 @@ namespace Horizon.EditorTools
                 HorizonAssetUtility.SetObjectArray(serialized, "driveNames", driveNames);
                 HorizonAssetUtility.SetObjectArray(serialized, "driveWays", driveWays);
                 HorizonAssetUtility.SetObjectArray(serialized, "driveMarks", driveMarks);
+                HorizonAssetUtility.SetObjectArray(serialized, "taskNames", taskNames);
+                HorizonAssetUtility.SetObjectArray(serialized, "taskWays", taskWays);
+                HorizonAssetUtility.SetObjectArray(serialized, "taskMarks", taskMarks);
                 HorizonAssetUtility.SetObjectArray(serialized, "pictures", pictures);
                 HorizonAssetUtility.SetObjectArray(serialized, "pictureNames", pictureNames);
                 HorizonAssetUtility.SetObjectArray(serialized, "recordNames", recordNames);
@@ -532,7 +525,7 @@ namespace Horizon.EditorTools
         /// <summary>The most stops any one region has, and one to spare.</summary>
         private const int StopRows = 8;
 
-        private const int RecordRows = 8;
+        private const int RecordRows = 9;
         private const float DriveRowHeight = 118f;
         private const float PictureRowHeight = 122f;
 
@@ -556,6 +549,37 @@ namespace Horizon.EditorTools
             return image;
         }
 
+        /// <summary>Two to a row: a name, a line or two under it, and a disc that says whether it is done.</summary>
+        private static void JourneyCards(RectTransform parent, Sprite box, string called, float height,
+            Button[] cards, Text[] names, Text[] ways, Image[] marks)
+        {
+            for (int from = 0; from < cards.Length; from += 2)
+            {
+                RectTransform line = Line(parent, $"{called}s{from}", height);
+                for (int i = from; i < Mathf.Min(from + 2, cards.Length); i++)
+                {
+                    cards[i] = TouchUiSetup.MenuButton(line, $"{called}{i}", box, string.Empty);
+                    names[i] = cards[i].GetComponentInChildren<Text>();
+                    names[i].fontSize = 25;
+                    names[i].alignment = TextAnchor.UpperLeft;
+                    var nameRect = (RectTransform)names[i].transform;
+                    nameRect.offsetMin = new Vector2(20f, 0f);
+                    nameRect.offsetMax = new Vector2(-34f, -12f);
+                    ways[i] = TouchUiSetup.Label(
+                        TouchUiSetup.StretchChild((RectTransform)cards[i].transform, "Way", 20f, 0f), string.Empty, 21);
+                    ways[i].alignment = TextAnchor.LowerLeft;
+                    ways[i].color = new Color(1f, 1f, 1f, 0.7f);
+                    ((RectTransform)ways[i].transform.parent).offsetMin = new Vector2(20f, 10f);
+                    RectTransform mark = TouchUiSetup.Panel(cards[i].transform, "Mark",
+                        AssetDatabase.LoadAssetAtPath<Sprite>($"{SpriteFolder}/UI_Disc.png"), Color.white,
+                        Vector2.one, Vector2.one, new Vector2(16f, 16f), new Vector2(-20f, -22f));
+                    marks[i] = mark.GetComponent<Image>();
+                    marks[i].type = Image.Type.Simple;
+                    marks[i].raycastTarget = false;
+                }
+            }
+        }
+
         private static void WireJourney(
             JourneyPage page, PauseMenu menu, StartScreen start, WorldMap map, Canvas canvas)
         {
@@ -575,6 +599,14 @@ namespace Horizon.EditorTools
             for (int i = 0; i < page.Drives.Length; i++)
             {
                 BindInt(page.Drives[i], director.Begin, i);
+            }
+
+            TaskDirector tasks = canvas.gameObject.AddComponent<TaskDirector>();
+            tasks.SetParts(director);
+            EditorUtility.SetDirty(tasks);
+            for (int i = 0; i < page.Tasks.Length; i++)
+            {
+                BindInt(page.Tasks[i], tasks.Begin, i);
             }
         }
 
@@ -1644,6 +1676,7 @@ namespace Horizon.EditorTools
             public Button[] Cars;
             public Button[] Swatches;
             public Button[] Rims;
+            public Button[] Cabins;
             public int[] RimOf;
             public Text PaintLabel;
             public Button Back;
@@ -1677,7 +1710,7 @@ namespace Horizon.EditorTools
                 FigureRow(page.Panel, box, figures[i], out values[i], out bars[i]);
             }
 
-            RectTransform[] tabs = Tabs(page.Panel, box, "Car", "Paint", "Wheels");
+            RectTransform[] tabs = Tabs(page.Panel, box, "Car", "Paint", "Wheels", "Seats");
 
             CarMeshBuilder.CarProfile[] profiles = CarMeshBuilder.PlayerProfiles;
             page.Cars = new Button[profiles.Length];
@@ -1695,7 +1728,7 @@ namespace Horizon.EditorTools
 
             CarPaintPalette.Paint[] colours = CarPaintPalette.All;
             page.Swatches = new Button[colours.Length];
-            for (int from = 0; from < colours.Length; from += 7)
+            for (int from = 0; from < colours.Length; from += SwatchesAcross)
             {
                 SwatchRow(tabs[1], box, colours, from, Mathf.Min(SwatchesAcross, colours.Length - from))
                     .CopyTo(page.Swatches, from);
@@ -1703,6 +1736,9 @@ namespace Horizon.EditorTools
 
             page.PaintLabel = Heading(tabs[1], string.Empty);
             page.PaintLabel.color = TouchUiSetup.GlyphTint;
+            Heading(tabs[3], "Seats and doors, seen from the driver's view");
+            page.Cabins = ButtonRow(tabs[3], box, SettingRow,
+                "Cabin0", "Original", "Cabin1", "Cognac", "Cabin2", "Cream");
 
             int rims = RimTable.GetLength(0);
             page.Rims = new Button[rims];
@@ -1723,7 +1759,7 @@ namespace Horizon.EditorTools
             }
 
             // What is still to be earned is dimmed through these.
-            foreach (Button[] row in new[] { page.Cars, page.Swatches, page.Rims })
+            foreach (Button[] row in new[] { page.Cars, page.Swatches, page.Rims, page.Cabins })
             {
                 foreach (Button button in row)
                 {
@@ -1870,6 +1906,10 @@ namespace Horizon.EditorTools
             public Text LanguageValue;
             public Text HapticsValue;
             public Text GhostValue;
+            public Button FrameRate;
+            public Text FrameRateValue;
+            public Slider SeatHeight;
+            public Slider SeatLens;
             public Slider Sensitivity;
             public Slider Master;
             public Slider Vehicle;
@@ -1882,7 +1922,7 @@ namespace Horizon.EditorTools
         {
             var page = new SettingsPage();
             page.Panel = Page(parent, "SettingsPanel", "SETTINGS");
-            RectTransform[] tabs = Tabs(page.Panel, box, "Controls", "Display", "Sound");
+            RectTransform[] tabs = Tabs(page.Panel, box, "Controls", "Display", "Seat", "Sound");
 
             page.Steering = SummaryRow(tabs[0], box, "Steering", SettingRow, out page.SteeringValue);
             page.Pedals = SummaryRow(tabs[0], box, "Throttle", SettingRow, out page.PedalValue);
@@ -1908,22 +1948,30 @@ namespace Horizon.EditorTools
             }
 
             page.Quality = ButtonRow(tabs[1], box, SettingRow, pairs);
+            page.FrameRate = SummaryRow(tabs[1], box, "Hold the frame rate", SettingRow, out page.FrameRateValue);
             page.Quiet = SummaryRow(tabs[1], box, "Quiet instruments", SettingRow, out page.QuietValue);
             page.Ghost = SummaryRow(tabs[1], box, "Best lap drives along", SettingRow, out page.GhostValue);
             page.Language = SummaryRow(tabs[1], box, "Language", SettingRow, out page.LanguageValue);
             page.Hints = SummaryRow(tabs[1], box, "Driving hints", SettingRow, out Text again);
             again.text = "Show again";
 
-            Heading(tabs[2], "Overall");
-            page.Master = BuildVolumeSlider(tabs[2], box, "Master");
-            Heading(tabs[2], "Car");
-            page.Vehicle = BuildVolumeSlider(tabs[2], box, "Vehicle");
-            Heading(tabs[2], "Music");
-            page.Music = BuildVolumeSlider(tabs[2], box, "Music");
+            Heading(tabs[2], "Seat height");
+            page.SeatHeight = BuildVolumeSlider(tabs[2], box, "SeatHeight");
+            page.SeatHeight.value = 0.5f;
+            Heading(tabs[2], "Width of view");
+            page.SeatLens = BuildVolumeSlider(tabs[2], box, "SeatLens");
+            page.SeatLens.value = 0.5f;
+
+            Heading(tabs[3], "Overall");
+            page.Master = BuildVolumeSlider(tabs[3], box, "Master");
+            Heading(tabs[3], "Car");
+            page.Vehicle = BuildVolumeSlider(tabs[3], box, "Vehicle");
+            Heading(tabs[3], "Music");
+            page.Music = BuildVolumeSlider(tabs[3], box, "Music");
             page.Music.value = PlayerChoices.DefaultMusicVolume;
-            Heading(tabs[2], "Menu");
-            page.Interface = BuildVolumeSlider(tabs[2], box, "Interface");
-            page.Haptics = SummaryRow(tabs[2], box, "Vibration", SettingRow, out page.HapticsValue);
+            Heading(tabs[3], "Menu");
+            page.Interface = BuildVolumeSlider(tabs[3], box, "Interface");
+            page.Haptics = SummaryRow(tabs[3], box, "Vibration", SettingRow, out page.HapticsValue);
 
             page.Back = BackButton(page.Panel, box);
             return page;
@@ -2079,6 +2127,11 @@ namespace Horizon.EditorTools
                 BindInt(page.Rims[i], start.SelectRim, page.RimOf[i]);
             }
 
+            for (int i = 0; i < page.Cabins.Length; i++)
+            {
+                BindInt(page.Cabins[i], start.SelectCabin, i);
+            }
+
             BindBack(page.Back, panels);
         }
 
@@ -2115,6 +2168,9 @@ namespace Horizon.EditorTools
             Bind(page.Hints, hints, nameof(DriveHints.Again));
             Bind(page.Haptics, menu, nameof(PauseMenu.ToggleHaptics));
             Bind(page.Ghost, menu, nameof(PauseMenu.ToggleGhost));
+            Bind(page.FrameRate, menu, nameof(PauseMenu.ToggleHoldFrameRate));
+            OnSlide(page.SeatHeight, menu.OnSeatHeightChanged);
+            OnSlide(page.SeatLens, menu.OnSeatLensChanged);
 
             for (int i = 0; i < page.Quality.Length; i++)
             {
@@ -2535,7 +2591,7 @@ namespace Horizon.EditorTools
             return button;
         }
 
-        private const int SwatchesAcross = 7;
+        private const int SwatchesAcross = 8;
 
         /// <summary>
         /// Clear panels where a last row runs out, so that what is in it stays as wide as in the rows above.

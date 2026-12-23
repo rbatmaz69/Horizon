@@ -82,6 +82,9 @@ namespace Horizon.Game
         private const string InterfaceVolumeKey = "Horizon.Volume.Interface";
         private const string MusicVolumeKey = "Horizon.Volume.Music";
         private const string HapticsKey = "Horizon.Haptics";
+        private const string HoldFrameRateKey = "Horizon.HoldFrameRate";
+        private const string SeatHeightKey = "Horizon.Seat.Height";
+        private const string SeatLensKey = "Horizon.Seat.Lens";
 
         /// <summary>
         /// The viewpoints this player has stood at, one name per line.
@@ -102,6 +105,7 @@ namespace Horizon.Game
         private const string DriftHelpKey = "Horizon.DriftHelp";
 
         private const string RimKey = "Horizon.Rim";
+        private const string CabinKey = "Horizon.Cabin";
         private const string LanguageKey = "Horizon.Language";
         private const string LeftHandedKey = "Horizon.LeftHanded";
         private const string QuietHudKey = "Horizon.QuietHud";
@@ -297,6 +301,20 @@ namespace Horizon.Game
         /// </summary>
         public static bool Haptics { get; set; } = true;
 
+        /// <summary>Whether FrameGovernor may draw less than the preset says when the phone falls behind.</summary>
+        public static bool HoldFrameRate { get; set; } = true;
+
+        /// <summary>The driver's seat, 0 at the bottom of its travel and 1 at the top.</summary>
+        public static float SeatHeight { get; set; } = 0.5f;
+
+        /// <summary>How wide the driver sees, 0 narrow and 1 wide.</summary>
+        public static float SeatLens { get; set; } = 0.5f;
+
+        /// <summary>What the two mean: metres over where the car puts the eye, and degrees more than it asks for.</summary>
+        public static float SeatMetres => Mathf.Lerp(-0.04f, 0.04f, SeatHeight);
+
+        public static float SeatDegrees => Mathf.Lerp(-12f, 12f, SeatLens);
+
         /// <summary>Which camera the drive is watched from.</summary>
         public static CameraView View { get; set; } = CameraView.Near;
 
@@ -305,6 +323,9 @@ namespace Horizon.Game
 
         /// <summary>0 is the car's own wheel, n is the wheel of body n - 1.</summary>
         public static int Rim { get; set; }
+
+        /// <summary>What the seats and the doors are covered in: 0 as the car came.</summary>
+        public static int Cabin { get; set; }
 
         /// <summary>Null until the player has picked one, and then the phone's own language decides.</summary>
         public static UiLanguage? Language { get; set; }
@@ -433,10 +454,14 @@ namespace Horizon.Game
             InterfaceVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(InterfaceVolumeKey, 1f));
             MusicVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(MusicVolumeKey, DefaultMusicVolume));
             Haptics = PlayerPrefs.GetInt(HapticsKey, 1) != 0;
+            HoldFrameRate = PlayerPrefs.GetInt(HoldFrameRateKey, 1) != 0;
+            SeatHeight = Mathf.Clamp01(PlayerPrefs.GetFloat(SeatHeightKey, 0.5f));
+            SeatLens = Mathf.Clamp01(PlayerPrefs.GetFloat(SeatLensKey, 0.5f));
             View = (CameraView)Mathf.Clamp(PlayerPrefs.GetInt(ViewKey, 0), 0, ChaseCamera.ViewCount - 1);
             DriftHelp = PlayerPrefs.GetInt(DriftHelpKey, 1) != 0;
 
             Rim = Mathf.Max(0, PlayerPrefs.GetInt(RimKey, 0));
+            Cabin = Mathf.Max(0, PlayerPrefs.GetInt(CabinKey, 0));
             LeftHanded = PlayerPrefs.GetInt(LeftHandedKey, 0) != 0;
             QuietHud = PlayerPrefs.GetInt(QuietHudKey, 1) != 0;
             TutorialDone = PlayerPrefs.GetInt(TutorialKey, 0) != 0;
@@ -490,9 +515,13 @@ namespace Horizon.Game
             PlayerPrefs.SetFloat(InterfaceVolumeKey, InterfaceVolume);
             PlayerPrefs.SetFloat(MusicVolumeKey, MusicVolume);
             PlayerPrefs.SetInt(HapticsKey, Haptics ? 1 : 0);
+            PlayerPrefs.SetInt(HoldFrameRateKey, HoldFrameRate ? 1 : 0);
+            PlayerPrefs.SetFloat(SeatHeightKey, SeatHeight);
+            PlayerPrefs.SetFloat(SeatLensKey, SeatLens);
             PlayerPrefs.SetInt(ViewKey, (int)View);
             PlayerPrefs.SetInt(DriftHelpKey, DriftHelp ? 1 : 0);
             PlayerPrefs.SetInt(RimKey, Rim);
+            PlayerPrefs.SetInt(CabinKey, Cabin);
             PlayerPrefs.SetInt(LeftHandedKey, LeftHanded ? 1 : 0);
             PlayerPrefs.SetInt(QuietHudKey, QuietHud ? 1 : 0);
             PlayerPrefs.SetInt(TutorialKey, TutorialDone ? 1 : 0);

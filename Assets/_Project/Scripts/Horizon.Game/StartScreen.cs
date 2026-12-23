@@ -232,9 +232,9 @@ namespace Horizon.Game
 
             shownIn = null;
             fade?.Cut();
-            if (tryCar >= 0 || tryPaint >= 0 || tryRim >= 0)
+            if (tryCar >= 0 || tryPaint >= 0 || tryRim >= 0 || tryCabin >= 0)
             {
-                tryCar = tryPaint = tryRim = -1;
+                tryCar = tryPaint = tryRim = tryCabin = -1;
                 ApplyCar();
                 RefreshAll();
             }
@@ -252,6 +252,26 @@ namespace Horizon.Game
         private int tryCar = -1;
         private int tryPaint = -1;
         private int tryRim = -1;
+        private int tryCabin = -1;
+
+        [SerializeField] private Image[] cabinRows = new Image[0];
+
+        private int ShownCabin => tryCabin >= 0 ? tryCabin : PlayerChoices.Cabin;
+
+        /// <summary>What the inside is covered in. To be seen from the driver's seat.</summary>
+        public void SelectCabin(int index)
+        {
+            bool locked = Rewards.Missing(GiftKind.Cabin, index) > 0;
+            tryCabin = locked ? index : -1;
+            if (!locked)
+            {
+                PlayerChoices.Cabin = index;
+                PlayerChoices.Save();
+            }
+
+            Cockpit.Cover(ShownCabin);
+            RefreshAll();
+        }
 
         private int ShownCar(int count) => tryCar >= 0 && tryCar < count ? tryCar : PlayerChoices.CarIn(count);
 
@@ -418,6 +438,7 @@ namespace Horizon.Game
                 ShownCar(bodySet.BodyCount),
                 ShownPaint(bodySet.PaintCount));
             bodySet.SetRim(ShownRim);
+            Cockpit.Cover(ShownCabin);
 
             // Before ApplyPlace, which snaps the rig to the new framing rather than gliding into it.
             Bounds hull = bodySet.ActiveHull;
@@ -487,6 +508,7 @@ namespace Horizon.Game
                 {
                     garage.Describe(bodySet);
                     garage.ShowMissing(Mathf.Max(
+                        tryCabin >= 0 ? Rewards.Missing(GiftKind.Cabin, tryCabin) : 0,
                         tryCar >= 0 ? Rewards.Missing(GiftKind.Car, tryCar) : 0,
                         tryPaint >= 0 ? Rewards.Missing(GiftKind.Paint, tryPaint) : 0,
                         tryRim >= 0 ? Rewards.Missing(GiftKind.Rim, tryRim) : 0));
@@ -499,6 +521,8 @@ namespace Horizon.Game
 
             Dim(carRows, GiftKind.Car);
             Dim(paintSwatches, GiftKind.Paint);
+            Dim(cabinRows, GiftKind.Cabin);
+            Highlight(cabinRows, ShownCabin);
             Highlight(carRows, ShownCar(cars));
             Highlight(placeRows, PlayerChoices.SpawnIn(places));
             Highlight(weatherRows, (int)PlayerChoices.WeatherNow);

@@ -215,7 +215,7 @@ namespace Horizon.EditorTools
                 SetSlider(canvas, "Vehicle", 0.4f);
                 SetSlider(canvas, "Interface", 0.65f);
                 SetSlider(canvas, "Music", 0.55f);
-                Tabbed(canvas, camera, directory, "SettingsPanel", "Controls", "Display", "Sound");
+                Tabbed(canvas, camera, directory, "SettingsPanel", "Controls", "Display", "Seat", "Sound");
                 CaptureHands(canvas, camera, directory);
 
                 Say(canvas, UiLanguage.German);
@@ -233,7 +233,7 @@ namespace Horizon.EditorTools
                 stage.Show(bodies);
                 stage.Place(eye);
                 behind = Behind(eye, directory, canvas, out sheet);
-                Tabbed(canvas, camera, directory, "GaragePanel", "Garage", "Paint", "Wheels");
+                Tabbed(canvas, camera, directory, "GaragePanel", "Garage", "Paint", "Wheels", "Seats");
             }
             finally
             {
@@ -411,7 +411,7 @@ Object.DestroyImmediate(eyeObject);
                 }
 
                 Restore();
-                Tabbed(canvas, camera, directory, "JourneyPanel", "Journey", "Drives", "Album", "Records");
+                Tabbed(canvas, camera, directory, "JourneyPanel", "Journey", "Drives", "Tasks", "Album", "Records");
             }
             finally
             {

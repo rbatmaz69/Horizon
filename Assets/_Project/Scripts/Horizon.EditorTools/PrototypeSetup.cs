@@ -1486,9 +1486,6 @@ namespace Horizon.EditorTools
             bodiesRoot.transform.SetParent(root.transform, false);
 
             var bodyObjects = new GameObject[profiles.Length];
-            Mesh steeringWheel = HorizonAssetUtility.ReplaceAsset(
-                CarModels.SteeringWheel("SteeringWheelMesh"), $"{GeneratedFolder}/SteeringWheelMesh.asset");
-
             var bodyBeams = new Light[profiles.Length][];
             var bodyBounds = new Bounds[profiles.Length];
             var bodyVertices = new int[profiles.Length];
@@ -1505,7 +1502,6 @@ namespace Horizon.EditorTools
                 CarMeshBuilder.CarProfile profile = profiles[i];
 
                 Mesh built = CarModels.Body(profile, $"CarBodyMesh_{profile.Name}");
-                bool steered = CarModels.TakeSteeringWheel(built, out Vector3 wheelCentre, out float wheelRadius);
 
                 Mesh mesh = HorizonAssetUtility.ReplaceAsset(
                     built,
@@ -1518,7 +1514,7 @@ namespace Horizon.EditorTools
                 bodyVertices[i] = mesh.vertexCount;
                 bodyTriangles[i] = mesh.triangles.Length / 3;
                 MeasureReversingLens(mesh, out reverseArea[i], out reverseGap[i]);
-                MeasureViews(mesh, profile, wheelCentre, wheelRadius, out bonnetViews[i], out driverViews[i]);
+                MeasureViews(mesh, profile, out bonnetViews[i], out driverViews[i]);
                 plateTriangles[i] = mesh.subMeshCount > CarMeshBuilder.PlateSubmesh
                     ? mesh.GetTriangles(CarMeshBuilder.PlateSubmesh).Length / 3
                     : 0;
@@ -1539,20 +1535,10 @@ namespace Horizon.EditorTools
                 bodyBeams[i] = CreateHeadlights(bodyObjects[i].transform, profile);
                 CreateExhaustEmitters(bodyObjects[i].transform, materials, profile);
 
-                if (steered)
+                if (CabinModels.Build(bodyObjects[i].transform, profile, GeneratedFolder) == null)
                 {
-                    GameObject wheelObject = CreateMeshObject(
-                        bodyObjects[i].transform, "SteeringWheel", steeringWheel,
-                        new[] { CarModels.TrimMaterial() }, addCollider: false, markStatic: false);
-                    wheelObject.transform.localPosition = wheelCentre;
-                    wheelObject.transform.localRotation = Quaternion.Euler(CarModels.SteeringTilt, 0f, 0f);
-                    wheelObject.transform.localScale = Vector3.one * (wheelRadius / 1.085f);
-                    wheelObject.AddComponent<SteeringWheel>();
-                }
-                else if (CarModels.HasModel(profile))
-                {
-                    Debug.LogWarning($"[Horizon] {profile.Name}: no steering wheel found in its cabin, so the "
-                                     + "driver's view is placed by its windscreen and the wheel will not turn.");
+                    Debug.LogWarning($"[Horizon] {profile.Name}: no cabin beside its model, so there is nothing "
+                                     + "to sit in. Run Tools/Blender/cars/build.py.");
                 }
 
                 bodyBounds[i] = CarMeshBuilder.HullBounds(profile);
@@ -1715,6 +1701,25 @@ namespace Horizon.EditorTools
             HorizonAssetUtility.AssertReferenceAssigned(rainAudio, "source");
             HorizonAssetUtility.AssertReferenceAssigned(rainAudio, "cover");
 
+            AudioSource Signal(string name)
+            {
+                var voice = new GameObject(name);
+                voice.transform.SetParent(root.transform, false);
+                AudioSource source = voice.AddComponent<AudioSource>();
+                source.playOnAwake = false;
+                source.spatialBlend = 0f;
+                return source;
+            }
+
+            VehicleSignals signals = root.AddComponent<VehicleSignals>();
+            AudioSource tickSource = Signal("IndicatorSource");
+            AudioSource hornSource = Signal("HornSource");
+            HorizonAssetUtility.Configure(signals, serialized =>
+            {
+                serialized.FindProperty("tickSource").objectReferenceValue = tickSource;
+                serialized.FindProperty("hornSource").objectReferenceValue = hornSource;
+            });
+
             VehicleLights lights = root.AddComponent<VehicleLights>();
             HorizonAssetUtility.Configure(lights, serialized =>
             {
@@ -1724,6 +1729,7 @@ namespace Horizon.EditorTools
                 serialized.FindProperty("headlightMaterialIndex").intValue = CarMeshBuilder.HeadlightSubmesh;
                 serialized.FindProperty("taillightMaterialIndex").intValue = CarMeshBuilder.TaillightSubmesh;
                 serialized.FindProperty("reverseMaterialIndex").intValue = CarMeshBuilder.ReverseSubmesh;
+                serialized.FindProperty("indicatorMaterialIndex").intValue = CarModels.IndicatorSubmesh;
                 serialized.FindProperty("cover").objectReferenceValue = root.GetComponent<VehicleCover>();
             });
 
@@ -2877,12 +2883,9 @@ namespace Horizon.EditorTools
                 motorwayPath, westbound, motorwayShape, roadShape, linkPath, materials);
 
             // The Weissjoch's own ramp, three kilometres west of the interchange. The out-params are
-            // measured and thrown away: TrafficNetworkBuilder is written for exactly one interchange —
-            // one bool, one node, and a lane cut that breaks the nearside carriageway into exactly two
-            // pieces — so wiring a second into it is a job of its own. Said plainly rather than hidden:
-            // cars stream past this exit and none of them take it.
+            // what the traffic's own lane down it is cut and merged by.
             BuildMotorwayMerge(worldRoot.transform, "WeissjochMerge",
-                out _, out _,
+                out float weissjochCapOnMedian, out float weissjochMergeOnMedian,
                 motorwayPath, westbound, motorwayShape, roadShape, weissjochPath, materials);
             EditorUtility.SetDirty(roadChunk);
 
@@ -3760,7 +3763,13 @@ namespace Horizon.EditorTools
             TrafficNetwork routes = BuildTraffic(worldRoot.transform, towns, path, roadShape, materials,
                 motorwayPath, motorwayShape, boulevardShape, AutobahnCourse.CarriagewayOffset,
                 System.Array.IndexOf(towns, hochstadt), HochstadtLayout.GatewayNode,
-                linkPath, roadShape, rampCapOnMedian, rampMergeOnMedian,
+                new[]
+                {
+                    new TrafficNetworkBuilder.Interchange(linkPath, roadShape, rampCapOnMedian, rampMergeOnMedian),
+                    // Fifty kilometres an hour: the limits hold for a whole lane, and this one is hairpins.
+                    new TrafficNetworkBuilder.Interchange(
+                        weissjochPath, roadShape, weissjochCapOnMedian, weissjochMergeOnMedian, 120f, 14f),
+                },
                 coastPath, roadShape, System.Array.IndexOf(towns, seeburg), seeburgGateway,
                 ebentalPath, roadShape,
                 // On past the Ebental, in the order they are driven. Traffic on the crossing is half of
@@ -4065,6 +4074,8 @@ namespace Horizon.EditorTools
             cameraData.antialiasingQuality = AntialiasingQuality.Medium;
 
             cameraObject.AddComponent<AudioListener>();
+            cameraObject.AddComponent<AudioLowPassFilter>().enabled = false;
+            cameraObject.AddComponent<CockpitDirector>();
 
             ChaseCamera chaseCamera = cameraObject.AddComponent<ChaseCamera>();
             HorizonAssetUtility.Configure(chaseCamera, serialized =>
@@ -6472,6 +6483,7 @@ namespace Horizon.EditorTools
             DriveInputRouter router = root.AddComponent<DriveInputRouter>();
             DriveDebugOverlay overlay = root.AddComponent<DriveDebugOverlay>();
             QualityDirector quality = root.AddComponent<QualityDirector>();
+            root.AddComponent<FrameGovernor>();
 
             // How loud the game is. On the Bootstrap object and not in the world, because the
             // car starts making noise on the frame it is placed — a director that arrived with
@@ -8293,7 +8305,7 @@ namespace Horizon.EditorTools
         /// profile does not carry; where the glass begins and ends is the profile's own.</para>
         /// </summary>
         private static void MeasureViews(
-            Mesh mesh, in CarMeshBuilder.CarProfile profile, Vector3 wheel, float wheelRadius,
+            Mesh mesh, in CarMeshBuilder.CarProfile profile,
             out Vector3 bonnet, out Vector3 driver)
         {
             float cowl = Mathf.Max(profile.WindscreenFrom, profile.WindscreenTo);
@@ -8319,14 +8331,10 @@ namespace Horizon.EditorTools
 
             bonnet = new Vector3(0f, bonnetTop + 0.24f, cowl + 0.05f);
 
-            // Off the steering wheel where there is one: over its rim and at arm's length, which is the same
-            // view in every car. Then forward until the edge of the roof is well over the horizon. At arm's
-            // length alone the low cars were driven through a letter box.
-            driver = wheelRadius > 0f
-                ? new Vector3(
-                    wheel.x,
-                    Mathf.Min(wheel.y + wheelRadius * 1.5f, roof - 0.23f),
-                    Mathf.Clamp(header - 0.32f, wheel.z - 0.66f, wheel.z - 0.52f))
+            // cockpit.py puts the eye where it sees the road, and builds the wheel and the dashboard round it.
+            CabinModels.Numbers cabin = CabinModels.Read(profile);
+            driver = cabin != null
+                ? new Vector3(cabin.eye[0], cabin.eye[1], cabin.eye[2])
                 : new Vector3(-0.36f, roof - 0.27f, header - 0.12f);
 
             Debug.Log($"[Horizon] Views {profile.Name}: bonnet {bonnet}, driver {driver}.");
@@ -9653,10 +9661,7 @@ namespace Horizon.EditorTools
             float carriagewayOffset,
             int highwayEndTown,
             int highwayEndNode,
-            IRoadPath link,
-            RoadShape linkShape,
-            float rampCapDistance,
-            float rampMergeDistance,
+            IReadOnlyList<TrafficNetworkBuilder.Interchange> interchanges,
             IRoadPath coast,
             RoadShape coastShape,
             int coastEndTown,
@@ -9689,7 +9694,7 @@ namespace Horizon.EditorTools
             TrafficNetwork routes = TrafficNetworkBuilder.Build(
                 networks, trunk, trunkShape, highway, highwayShape, carriagewayOffset,
                 highwayEndTown, highwayEndNode,
-                link, linkShape, rampCapDistance, rampMergeDistance, plans,
+                interchanges, plans,
                 coast, coastShape, coastEndTown, coastEndNode,
                 country, countryShape, onward, branches, highwayEastShape);
             routes = HorizonAssetUtility.ReplaceAsset(routes, GeneratedFolder + "/TrafficNetwork.asset");

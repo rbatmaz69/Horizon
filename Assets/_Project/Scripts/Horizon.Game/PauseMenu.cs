@@ -54,6 +54,9 @@ namespace Horizon.Game
         [SerializeField] private Slider musicVolumeSlider;
         [SerializeField] private Text hapticsLabel;
         [SerializeField] private Text ghostLabel;
+        [SerializeField] private Text frameRateLabel;
+        [SerializeField] private Slider seatHeightSlider;
+        [SerializeField] private Slider seatLensSlider;
         [SerializeField] private Text driftHelpLabel;
         [SerializeField] private GameObject recalibrateButton;
 
@@ -701,6 +704,25 @@ namespace Horizon.Game
             RefreshAudio();
         }
 
+        public void ToggleHoldFrameRate()
+        {
+            PlayerChoices.HoldFrameRate = !PlayerChoices.HoldFrameRate;
+            PlayerChoices.Save();
+            RefreshAudio();
+        }
+
+        public void OnSeatHeightChanged(float value)
+        {
+            PlayerChoices.SeatHeight = Mathf.Clamp01(value);
+            PlayerChoices.Save();
+        }
+
+        public void OnSeatLensChanged(float value)
+        {
+            PlayerChoices.SeatLens = Mathf.Clamp01(value);
+            PlayerChoices.Save();
+        }
+
         private static readonly string[] SteeringNames =
             { "Keyboard / gamepad", "Tilt to steer", "Steering wheel", "Left / right buttons" };
 
@@ -845,6 +867,10 @@ namespace Horizon.Game
             vehicleVolumeSlider?.SetValueWithoutNotify(PlayerChoices.VehicleVolume);
             interfaceVolumeSlider?.SetValueWithoutNotify(PlayerChoices.InterfaceVolume);
             musicVolumeSlider?.SetValueWithoutNotify(PlayerChoices.MusicVolume);
+
+            seatHeightSlider?.SetValueWithoutNotify(PlayerChoices.SeatHeight);
+            seatLensSlider?.SetValueWithoutNotify(PlayerChoices.SeatLens);
+            Write(frameRateLabel, OnOff(PlayerChoices.HoldFrameRate));
 
             if (ghostLabel != null)
             {
