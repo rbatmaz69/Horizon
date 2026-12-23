@@ -140,6 +140,9 @@ namespace Horizon.Game
         /// <summary>The setting currently applied.</summary>
         public QualityPreset Current { get; private set; } = QualityPreset.Balanced;
 
+        /// <summary>How often a preset has been written to a world. FrameGovernor takes back what it had given up.</summary>
+        public int TimesApplied { get; private set; }
+
         /// <summary>The level record for a preset, clamped to what was actually baked.</summary>
         public Level LevelFor(QualityPreset preset)
         {
@@ -219,6 +222,7 @@ namespace Horizon.Game
             SetRainDrops(level.RainDrops);
             SetWheelSpray(level.RainDrops);
             SetBloom(level.Bloom);
+            TimesApplied++;
         }
 
         /// <summary>

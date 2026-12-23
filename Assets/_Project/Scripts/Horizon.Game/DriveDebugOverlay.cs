@@ -28,6 +28,7 @@ namespace Horizon.Game
         private TrafficDirector traffic;
         private NetSession session;
         private RemoteCarPool pool;
+        private FrameGovernor governor;
         private Vector3 spawnPosition;
         private Quaternion spawnRotation;
         private bool spawnCaptured;
@@ -47,6 +48,11 @@ namespace Horizon.Game
             if (vehicle == null)
             {
                 vehicle = FindFirstObjectByType<VehicleController>();
+            }
+
+            if (governor == null)
+            {
+                governor = FindFirstObjectByType<FrameGovernor>();
             }
 
             if (haptics == null)
@@ -181,6 +187,11 @@ namespace Horizon.Game
             // What the density control is actually doing. The pair is the whole of the tuning loop for
             // MetresPerCar: drive from the pass through Talheim to Hochstadt and watch whether "near"
             // tracks "target", and whether the target it settles on matches how busy the place looks.
+            if (governor != null)
+            {
+                GUILayout.Label($"frame {governor.SmoothedMilliseconds:0.0} ms   given up {governor.Current}");
+            }
+
             if (traffic != null)
             {
                 GUILayout.Label($"traffic {traffic.NearCount}/{traffic.NearTarget} near"
