@@ -7,6 +7,14 @@ namespace Horizon.Game
     {
         private static readonly Dictionary<string, string> Roaming = new Dictionary<string, string>
         {
+            { "Magazine cover", "Titelbild" },
+            { "{0}: they want a car with style {1}. Yours has {2}.", "{0}: gesucht ist ein Auto mit Stil {1}. Deins hat {2}." },
+            { "Cover: Hairpin", "Titelbild: Kehre" },
+            { "Cover: Salt and chrome", "Titelbild: Salz und Chrom" },
+            { "Cover: Golden hour", "Titelbild: Goldene Stunde" },
+            { "Cover: Low in the snow", "Titelbild: Tief im Schnee" },
+            { "Cover: Neon over water", "Titelbild: Neon über dem Wasser" },
+            { "Cover: Car of the year", "Titelbild: Auto des Jahres" },
             { "new best", "Bestwert" },
             { "Changing", "Wechselhaft" },
             { "Challenges", "Aufgaben" },

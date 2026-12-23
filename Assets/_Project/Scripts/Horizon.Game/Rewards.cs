@@ -113,6 +113,11 @@ namespace Horizon.Game
 
             bool drive = key.StartsWith("Drive.", System.StringComparison.Ordinal);
             bool task = key.StartsWith("Task.", System.StringComparison.Ordinal);
+            if (key.StartsWith("Task.Cover", System.StringComparison.Ordinal))
+            {
+                CareerBook.PayOnce("Found." + key, Horizon.Career.CareerPay.CoverReputation, Horizon.Career.CareerPay.CoverCredits);
+            }
+
             CareerBook.PayOnce("Found." + key,
                 drive ? Horizon.Career.CareerPay.DriveReputation : task ? Horizon.Career.CareerPay.TaskReputation
                     : Horizon.Career.CareerPay.FindReputation,

@@ -213,7 +213,7 @@ namespace Horizon.Game
             }
         }
 
-        private static readonly string[] KindNames = { "Delivery", "Clean drive", "Photo job" };
+        private static readonly string[] KindNames = { "Delivery", "Clean drive", "Photo job", "Magazine cover" };
 
         private void FillTasks()
         {
@@ -222,7 +222,7 @@ namespace Horizon.Game
                 DriveTasks.Entry task = DriveTasks.All[i];
                 taskNames[i].text = UiText.Of(task.Name);
                 taskWays[i].text = UiText.Of(KindNames[(int)task.Kind]) + "\n"
-                    + (task.Kind == TaskKind.Photo ? task.From : $"{task.From} – {task.Stops[task.Stops.Length - 1]}");
+                    + (task.IsPicture ? task.From + (task.Style > 0 ? $"  ·  {UiText.Of("Style")} {task.Style}" : string.Empty) : $"{task.From} – {task.Stops[task.Stops.Length - 1]}");
                 taskMarks[i].color = PlayerChoices.HasVisited(task.Key) ? Destination.Tint : Waiting;
             }
         }

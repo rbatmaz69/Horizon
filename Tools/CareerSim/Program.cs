@@ -189,10 +189,17 @@ internal static class Program
                     CareerRules.PayOnce(state, "Find." + finds, CareerPay.FindReputation, CareerPay.FindCredits);
                 }
 
-                if (spots < 40 && random.NextDouble() < 0.8)
+                if (spots < 80 && random.NextDouble() < 0.8)
                 {
+                    // Nobody gets three stars at the first go: one, and with some luck the next.
+                    CareerRules.BookSpot(state, SpotCatalog.All[spots % SpotCatalog.All.Count], 1f,
+                        random.NextDouble() < skill ? 3 : 1, out _);
                     spots++;
-                    CareerRules.PayOnce(state, "Spot." + spots, CareerPay.SpotReputation, CareerPay.SpotCredits);
+                }
+
+                if (random.NextDouble() < 0.12 * skill && state.Current != null)
+                {
+                    CareerRules.BookOutrun(state, random.Next(RivalCatalog.All.Length), CarCatalog.All[state.Driving].Class);
                 }
             }
 

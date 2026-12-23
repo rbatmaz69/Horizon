@@ -46,22 +46,22 @@ namespace Horizon.Career
         {
             new CarOffer("Fastback", 537, 46000, 17),
             new CarOffer("Estate", 383, 14000, 4),
-            new CarOffer("Van", 163, 9000, 3),
-            new CarOffer("Pickup", 256, 15000, 5),
+            new CarOffer("Van", 172, 9000, 3),
+            new CarOffer("Pickup", 263, 15000, 5),
             new CarOffer("Hatchback", 376, 12000, 1),
             new CarOffer("Coupe", 590, 92000, 28),
             new CarOffer("Liftback", 570, 78000, 25),
             new CarOffer("Saloon", 409, 13000, 1),
             new CarOffer("Notchback", 432, 16000, 1),
-            new CarOffer("Offroader", 210, 17000, 6),
-            new CarOffer("Camper", 150, 0, 3, CarSource.Journal, 10),
+            new CarOffer("Offroader", 180, 17000, 6),
+            new CarOffer("Camper", 155, 0, 3, CarSource.Journal, 10),
             new CarOffer("Rally", 451, 0, 12, CarSource.Journal, 23),
             new CarOffer("Roadster", 395, 0, 8, CarSource.Journal, 40),
             new CarOffer("Compact", 455, 28000, 10),
             new CarOffer("Rotary", 565, 84000, 26),
             new CarOffer("Boxer", 665, 165000, 34),
             new CarOffer("Supersport", 790, 320000, 42),
-            new CarOffer("Prototype", 860, 0, 50, CarSource.Boss),
+            new CarOffer("Prototype", 867, 0, 50, CarSource.Boss),
         };
 
         /// <summary>One of these is given away at the very beginning.</summary>

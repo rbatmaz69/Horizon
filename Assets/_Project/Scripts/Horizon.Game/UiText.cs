@@ -30,7 +30,7 @@ namespace Horizon.Game
             return Application.systemLanguage == SystemLanguage.German ? UiLanguage.German : UiLanguage.English;
         }
 
-        public static bool Has(string english) => !string.IsNullOrEmpty(english) && (German.ContainsKey(english) || Career.ContainsKey(english));
+        public static bool Has(string english) => !string.IsNullOrEmpty(english) && (German.ContainsKey(english) || Career.ContainsKey(english) || Roaming.ContainsKey(english));
 
         public static string Of(string english)
         {
