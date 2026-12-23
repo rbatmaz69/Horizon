@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 2e6c54b425c874741ae73be512ddf6a2, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Horizon.Vehicle::Horizon.Vehicle.VehicleConfig
-  Version: 28
+  Version: 29
   Mass: 1560
   CenterOfMass: {x: 0, y: -0.508, z: 0.02}
   LinearDamping: 0
@@ -95,7 +95,11 @@ MonoBehaviour:
   ExhaustDrive: 3.3
   ExhaustLevel: 0.52
   IdlePitch: 0.42
-  RedlinePitch: 1.9
+  RedlinePitch: 4.33
+  IntakeHz: 340
+  IntakeLevel: 0.55
+  ExhaustCrackle: 0.85
+  IdleLope: 0.25
   TurboWhistle: 0.8
   TurboSpoolRevs: 0.34
   TurboSpoolRate: 3.4
