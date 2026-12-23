@@ -66,17 +66,17 @@ namespace Horizon.Game
         private const float PollSeconds = 0.25f;
 
         /// <summary>Everything the notice can say that is not built from a distance. Fixed, so free.</summary>
-        private const string DryText = "Out of fuel — respawn from the pause menu";
+        private const string DryText = "Out of fuel. Use the pause menu to get back on the road.";
         private const string FullText = "Tank full";
         private const string FillingText = "Refuelling…";
         private const string StopText = "Stop to refuel";
         private const string PullUpText = "Pull up to a pump";
 
         /// <summary>What is appended to a place's name the first time it is reached.</summary>
-        private const string ArrivedSuffix = " — a new view";
+        private const string ArrivedSuffix = "{0}: a new view";
 
         /// <summary>Which line is up. Compared rather than the text, so nothing is assigned twice.</summary>
-        private enum Line { Hidden, Full, Filling, Stop, Dry, PullUp, Reserve, Arrived, AtView }
+        private enum Line { Hidden, Full, Filling, Stop, Dry, PullUp, Reserve, Arrived, AtView, Destination }
 
         private VehicleController vehicle;
         private FuelTank tank;
@@ -151,6 +151,13 @@ namespace Horizon.Game
                 return;
             }
 
+            if (Time.unscaledTime - Destination.ReachedAt < 6f)
+            {
+                Say(Line.Destination, "You have arrived");
+                Show(true);
+                return;
+            }
+
             if (tank.IsReserve)
             {
                 ShowNearest();
@@ -170,7 +177,7 @@ namespace Horizon.Game
                 }
                 else
                 {
-                    SayAbout(Line.AtView, viewpoints.CurrentName, string.Empty);
+                    SayAbout(Line.AtView, viewpoints.CurrentName, "{0}");
                 }
 
                 Show(true);
@@ -200,7 +207,7 @@ namespace Horizon.Game
 
             if (label != null)
             {
-                label.text = text;
+                label.text = UiText.Of(text);
             }
         }
 
@@ -224,7 +231,7 @@ namespace Horizon.Game
 
             if (label != null)
             {
-                label.text = place + suffix;
+                label.text = string.Format(UiText.Of(suffix), place);
             }
         }
 
@@ -278,7 +285,9 @@ namespace Horizon.Game
 
             // Kilometres to one decimal, because a fuel warning that reads "1400 m" is asking the driver
             // to do arithmetic at the exact moment they should be looking for a turning.
-            label.text = $"Low fuel — {name}, {bucket / 10f:0.0} km {(ahead ? "ahead" : "behind")}";
+            label.text = string.Format(
+                UiText.Of(ahead ? "Low fuel. {0}, {1} km ahead" : "Low fuel. {0}, {1} km behind"),
+                name, (bucket / 10f).ToString("0.0"));
         }
 
         private void Show(bool visible)

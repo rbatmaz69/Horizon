@@ -100,6 +100,11 @@ namespace Horizon.Game
         private const string ViewKey = "Horizon.View";
         private const string DriftHelpKey = "Horizon.DriftHelp";
 
+        private const string RimKey = "Horizon.Rim";
+        private const string LanguageKey = "Horizon.Language";
+        private const string LeftHandedKey = "Horizon.LeftHanded";
+        private const string QuietHudKey = "Horizon.QuietHud";
+        private const string TutorialKey = "Horizon.TutorialDone";
         private const string VisitedKey = "Horizon.Visited";
 
         /// <summary>
@@ -268,6 +273,20 @@ namespace Horizon.Game
         /// <summary>Whether the car adds opposite lock of its own in a slide.</summary>
         public static bool DriftHelp { get; set; } = true;
 
+        /// <summary>0 is the car's own wheel, n is the wheel of body n - 1.</summary>
+        public static int Rim { get; set; }
+
+        /// <summary>Null until the player has picked one, and then the phone's own language decides.</summary>
+        public static UiLanguage? Language { get; set; }
+
+        /// <summary>Pedals on the left and steering on the right.</summary>
+        public static bool LeftHanded { get; set; }
+
+        /// <summary>Controls and dials nobody is using step back.</summary>
+        public static bool QuietHud { get; set; } = true;
+
+        public static bool TutorialDone { get; set; }
+
         public static float Distance { get; private set; }
 
         /// <summary>
@@ -386,6 +405,15 @@ namespace Horizon.Game
             View = (CameraView)Mathf.Clamp(PlayerPrefs.GetInt(ViewKey, 0), 0, ChaseCamera.ViewCount - 1);
             DriftHelp = PlayerPrefs.GetInt(DriftHelpKey, 1) != 0;
 
+            Rim = Mathf.Max(0, PlayerPrefs.GetInt(RimKey, 0));
+            LeftHanded = PlayerPrefs.GetInt(LeftHandedKey, 0) != 0;
+            QuietHud = PlayerPrefs.GetInt(QuietHudKey, 1) != 0;
+            TutorialDone = PlayerPrefs.GetInt(TutorialKey, 0) != 0;
+
+            int language = PlayerPrefs.GetInt(LanguageKey, -1);
+            Language = language == 0 || language == 1 ? (UiLanguage?)(UiLanguage)language : null;
+            UiText.Use(Language ?? UiText.OfDevice());
+
             Distance = PlayerPrefs.GetFloat(DistanceKey, 0f);
 
             visited.Clear();
@@ -429,6 +457,14 @@ namespace Horizon.Game
             PlayerPrefs.SetInt(HapticsKey, Haptics ? 1 : 0);
             PlayerPrefs.SetInt(ViewKey, (int)View);
             PlayerPrefs.SetInt(DriftHelpKey, DriftHelp ? 1 : 0);
+            PlayerPrefs.SetInt(RimKey, Rim);
+            PlayerPrefs.SetInt(LeftHandedKey, LeftHanded ? 1 : 0);
+            PlayerPrefs.SetInt(QuietHudKey, QuietHud ? 1 : 0);
+            PlayerPrefs.SetInt(TutorialKey, TutorialDone ? 1 : 0);
+            if (Language.HasValue)
+            {
+                PlayerPrefs.SetInt(LanguageKey, (int)Language.Value);
+            }
             PlayerPrefs.Save();
         }
 

@@ -141,7 +141,7 @@ namespace Horizon.Game
 
             if (heading != null)
             {
-                heading.text = $"{reached} OF {shown} REACHED";
+                heading.text = string.Format(UiText.Of("{0} OF {1} REACHED"), reached, shown);
             }
         }
 

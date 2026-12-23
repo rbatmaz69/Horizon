@@ -27,8 +27,7 @@ namespace Horizon.Game
         [SerializeField] private NetSession session;
         [SerializeField] private MenuPanels panels;
 
-        [Tooltip("Asked whether the player has driven off yet. The room page's own Drive button means "
-               + "two different things before and after that.")]
+        [Tooltip("Asked whether the player has driven off yet. The room page's own Drive button means two different things before and after that.")]
         [SerializeField] private StartScreen startScreen;
 
         [SerializeField] private PauseMenu pauseMenu;
@@ -43,9 +42,7 @@ namespace Horizon.Game
         [Header("Room page")]
         [SerializeField] private Text roomStatus;
 
-        [Tooltip("The same name, on the page you are on once you are in a room. Kept in step with the "
-               + "one on the join page — two fields showing one value that could disagree would be a "
-               + "menu arguing with itself.")]
+        [Tooltip("The same name, on the page you are on once you are in a room. Kept in step with the one on the join page — two fields showing one value that could disagree would be a menu arguing with itself.")]
         [SerializeField] private InputField roomNameField;
         [SerializeField] private Button[] playerRows = new Button[0];
         [SerializeField] private Text[] playerLabels = new Text[0];
@@ -291,7 +288,7 @@ namespace Horizon.Game
                 // simply stayed empty would send both of them looking at the network.
                 string caption = host.Compatible
                     ? $"{host.Name}  ·  {host.Players}/{NetProtocol.MaxPeers}"
-                    : $"{host.Name}  ·  different version";
+                    : $"{host.Name}  ·  {UiText.Of("different version")}";
 
                 Set(hostLabels[i], ref rowShown[i], caption);
 
@@ -325,12 +322,12 @@ namespace Horizon.Game
                 if (shown < playerLabels.Length)
                 {
                     string caption = peer == NetProtocol.HostPeerId
-                        ? $"{info.Name}  ·  hosting"
+                        ? $"{info.Name}  ·  {UiText.Of("hosting")}"
                         : info.Name;
 
                     if (peer == session.LocalPeerId)
                     {
-                        caption += "  ·  you";
+                        caption += "  ·  " + UiText.Of("you");
                     }
 
                     Set(playerLabels[shown], ref rowShown[8 + shown], caption);
@@ -355,12 +352,11 @@ namespace Horizon.Game
                 switch (session.RejectedBecause)
                 {
                     case NetReject.Build:
-                        return "That game is running a different version of Horizon.\n"
-                               + "Both of you need the same build.";
+                        return UiText.Of("That game is running a different version of Horizon.\nBoth of you need the same build.");
                     case NetReject.Protocol:
-                        return "That game speaks a different protocol.";
+                        return UiText.Of("That game speaks a different protocol.");
                     case NetReject.Full:
-                        return "That game is full.";
+                        return UiText.Of("That game is full.");
                 }
             }
 
@@ -371,20 +367,19 @@ namespace Horizon.Game
 
             if (session.IsBrowsing)
             {
-                return session.FoundHostCount > 0
+                return UiText.Of(session.FoundHostCount > 0
                     ? "Tap a game to join it."
-                    : "Looking for games on this network.\n"
-                      + "Both devices have to be on the same Wi-Fi.";
+                    : "Looking for games on this network.\nBoth devices have to be on the same Wi-Fi.");
             }
 
-            return "Host a game, or join one.";
+            return UiText.Of("Host a game, or join one.");
         }
 
         private string RoomStatusText()
         {
             if (!session.InRoom)
             {
-                return "Not in a game.";
+                return UiText.Of("Not in a game.");
             }
 
             if (session.Role == NetRole.Host)
@@ -392,21 +387,21 @@ namespace Horizon.Game
                 string address = session.LocalAddress;
 
                 return string.IsNullOrEmpty(address)
-                    ? $"Hosting.  {session.PeerCount} of {NetProtocol.MaxPeers}."
-                    : $"Hosting at {address}.  {session.PeerCount} of {NetProtocol.MaxPeers}.";
+                    ? string.Format(UiText.Of("Hosting.  {0} of {1}."), session.PeerCount, NetProtocol.MaxPeers)
+                    : string.Format(
+                        UiText.Of("Hosting at {0}.  {1} of {2}."), address, session.PeerCount, NetProtocol.MaxPeers);
             }
 
             if (session.Admitted)
             {
-                return $"In a game.  {session.PeerCount} of {NetProtocol.MaxPeers}.";
+                return string.Format(UiText.Of("In a game.  {0} of {1}."), session.PeerCount, NetProtocol.MaxPeers);
             }
 
             // Still asking, and nothing has come back. See NetSession.JoiningFor for why silence is
             // the only symptom there is.
-            return session.JoiningFor > NetSession.JoinPatience
-                ? "Nothing is answering at that address.\n"
-                  + "Check the number, and that both devices are on the same Wi-Fi."
-                : "Joining...";
+            return UiText.Of(session.JoiningFor > NetSession.JoinPatience
+                ? "Nothing is answering at that address.\nCheck the number, and that both devices are on the same Wi-Fi."
+                : "Joining...");
         }
 
         private static void Set(Text label, ref string shown, string value)

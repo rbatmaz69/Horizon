@@ -82,7 +82,7 @@ namespace Horizon.Game
             Application.OpenURL(feed.DownloadUrl);
         }
 
-        private void Render()
+        public void Render()
         {
             string running = Application.version;
 
@@ -91,35 +91,35 @@ namespace Horizon.Game
                 case ReleaseFeedState.UpdateAvailable:
                     // Short, because this is a half-width button on the front page and the sentence that
                     // explains it is one tap away. The accent colour is what actually carries the news.
-                    SetText(summaryLabel, $"Update: {feed.Version}");
+                    SetText(summaryLabel, Say("Update to {0}", feed.Version));
                     Tint(summaryLabel, AvailableTint);
                     SetText(statusLabel,
-                        $"Version {feed.Version} is available.\nYou are running {running}.");
+                        Say("Version {0} is available.\nYou are running {1}.", feed.Version, running));
                     SetNotes(Shorten(feed.Notes, NotesLimit));
-                    SetText(downloadLabel, $"Download {feed.Version} ({Megabytes(feed.DownloadBytes)} MB)");
+                    SetText(downloadLabel, Say("Download {0} ({1} MB)", feed.Version, Megabytes(feed.DownloadBytes)));
                     Show(downloadButton, true);
                     break;
 
                 case ReleaseFeedState.UpToDate:
-                    SetText(summaryLabel, $"Version {running}");
+                    SetText(summaryLabel, Say("Version {0}", running));
                     Tint(summaryLabel, Color.white);
-                    SetText(statusLabel, $"Version {running} is the newest release.");
+                    SetText(statusLabel, Say("Version {0} is the newest release.", running));
                     SetNotes(string.Empty);
                     Show(downloadButton, false);
                     break;
 
                 case ReleaseFeedState.Unavailable:
-                    SetText(summaryLabel, $"Version {running}");
+                    SetText(summaryLabel, Say("Version {0}", running));
                     Tint(summaryLabel, Color.white);
-                    SetText(statusLabel, $"You are running {running}.\nGitHub could not be reached.");
+                    SetText(statusLabel, Say("You are running {0}.\nGitHub could not be reached.", running));
                     SetNotes(string.Empty);
                     Show(downloadButton, false);
                     break;
 
                 default:
-                    SetText(summaryLabel, $"Version {running}");
+                    SetText(summaryLabel, Say("Version {0}", running));
                     Tint(summaryLabel, Color.white);
-                    SetText(statusLabel, "Checking for updates...");
+                    SetText(statusLabel, Say("Checking for updates..."));
                     SetNotes(string.Empty);
                     Show(downloadButton, false);
                     break;
@@ -130,6 +130,9 @@ namespace Horizon.Game
         /// Cuts the notes at a word boundary rather than mid-word, which is the difference between a
         /// summary and a text that looks corrupted.
         /// </summary>
+        private static string Say(string english, params object[] values) =>
+            string.Format(UiText.Of(english), values);
+
         private static string Shorten(string text, int limit)
         {
             if (string.IsNullOrEmpty(text))
