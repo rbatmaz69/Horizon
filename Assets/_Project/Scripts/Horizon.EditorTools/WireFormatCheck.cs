@@ -152,8 +152,8 @@ namespace Horizon.EditorTools
                 // Past every config's lock, so the clamp is exercised rather than assumed.
                 SteerDegrees = Range(random, -44f, 44f),
                 Revs01 = Range(random, 0f, 1f),
-                Body = (byte)random.Next(0, 10),
-                Paint = (byte)random.Next(0, 8),
+                Body = (byte)random.Next(0, CarMeshBuilder.PlayerProfiles.Length),
+                Paint = (byte)random.Next(0, CarPaintPalette.All.Length),
             };
         }
 

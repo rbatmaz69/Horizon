@@ -153,7 +153,7 @@ namespace Horizon.EditorTools
 
             // Bodies far apart in the table rather than 0..3: an estate and a saloon are two boxes at
             // this distance, and the point of the frame is that the four cars are visibly four cars.
-            byte[] bodies = { 0, 2, 4, 9 };
+            byte[] bodies = { 9, 12, 10, 0 };
             byte[] paints = { 1, 3, 5, 7 };
             float[] along = { 26f, 48f, 74f, 96f };
             float[] across = { 0.5f, -0.5f, 0.5f, -0.5f };
