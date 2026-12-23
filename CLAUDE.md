@@ -1401,7 +1401,7 @@ in every build. `AddFramedWindow` stands the pane on the wall.
 
 ## The modelled cars
 
-`Tools/Blender/cars/` builds all ten player cars from scripts and the dimensions `Export Car Dimensions`
+`Tools/Blender/cars/` builds all thirteen player cars from scripts and the dimensions `Export Car Dimensions`
 writes out of `CarProfile`, so wheelbase, track and hull cannot drift from the physics. `CarModels` uses
 the FBX where one exists and `CarMeshBuilder` where none does; traffic has models of its own, below. Submesh order is
 `CarMeshBuilder`'s, with the interior and the black trim appended after it. Paint is `Horizon/CarPaint`,
@@ -1410,11 +1410,13 @@ which reflects the sky's own globals.
 **A two-tone paint is one material and one draw call.** `CarModels.MarkRoof` writes into the first texture
 coordinate which vertices are roof, and `_RoofColor` paints them. The roof is found by what it is joined to:
 it is the one piece of sheet metal with windows cut into it. A height would have caught a raised bonnet. The
-paints are twelve plain and eight two-tone in `CarPaintPalette`, **appended and never inserted**, because a
+paints are fifteen plain and eleven two-tone in `CarPaintPalette`, **appended and never inserted**, because a
 save and a snapshot both hold the index. `Render Paint Preview` shows all of them by daylight; the saved
 scene is at dusk, where a blue car is purple.
 
-`fastback.py` came first and stands alone. The other nine are `kit.py` plus what makes each one itself.
+`fastback.py` came first and stands alone. The others are `kit.py` plus what makes each one itself. The last three are
+gifts: the camper stands on the van's stations and the rally car on the hatchback's, so only the roadster has a table of
+its own. It is open, and `OPEN` in its script is what makes `remote.py` keep the cabin.
 Faces and tails are built flat and bent round in plan by `Kit.finish`, last of all, because a lamp is easy
 to place on a plane.
 
@@ -3563,12 +3565,7 @@ exemption has a price worth saying out loud: the control strip is the tallest st
 nothing measures it. `HudPreview_Photo` is what stands in for that — a picture of the strip over
 nothing, which is the frame that says whether it laid out and fits.
 
-**Two things are not done and are said rather than hidden.** A picture lands in
-`Application.persistentDataPath` and not in the gallery: `MediaStore` through `AndroidJavaObject` is
-its own change, and every failed attempt at that class of thing costs a twenty-minute IL2CPP build to
-observe. And **the orbit and the shutter have not been exercised** — the layout is photographed and
-the wiring is asserted at build, but whether the camera actually turns under a finger and whether the
-file actually lands needs Play mode or a device. That is the honest state of it.
+**The gallery has not been seen on a device.** See *The photo page* for how a picture gets there.
 
 ## Things that move
 
@@ -3978,74 +3975,45 @@ answer, which is the thing this project fears more than a missing one.
 
 ## What you have done
 
-Three things this game kept and never showed together. `PlayerChoices.VisitedCount` **had no reader
-anywhere in the project** — twenty viewpoints collected and no total on any screen. A best lap was on
-the HUD only while the car stood on the circuit it belongs to, so one driven a week ago was invisible.
-And distance was not counted at all. In a game with no objective, what a player has accumulated is most
-of what makes a save theirs, and it was spread over three places that never met.
+Everything a player can find, photograph or finish is one entry in one set, `PlayerChoices`' visited names, and the
+number that matters is how many there are. A view, a find, a motif and a drive count the same, so nobody has to do the
+part they do not care for.
 
-**The viewpoints come out of the baked map, which is where they already live.** `Viewpoints` reads the
-same array to decide where the car may stop, and its own remarks give the reason: a second bake would
-be a second opinion about where a viewpoint is and what it is called, and the mark on the map and the
-place you stop at could then be different places. This is a second *reader* of one source, which is not
-the same thing — and the page's **length** comes from that array too, so there is exactly one row per
-viewpoint and no count written down anywhere.
+**The map holds two lists, and the journal reads the other one.** `WorldMap`'s markers are what is drawn, and a marker
+is dropped where a start place already carries its name. The viewpoints were counted from them, so three of nineteen
+could never be reached. The stops (`StopAt`, `StopKeyOf`) come from the courses' own features and nothing drops them.
+`Viewpoints`, the journal and the scenic drives all read the stops.
 
-**The circuits come from the circuits, because there is no list of them.** A lap time is keyed by the
-name `LapTiming.SetCircuit` was given, and nothing bakes those. So the page finds every `LapTiming` in
-the world and asks each what it is called — which is what `LapTimer` already does, and for the reason
-recorded there: two circuits turn a `FindFirstObjectByType` into a coin toss. The rows are a fixed pool
-of four filled from the top and hidden from where it runs out, so a third circuit arrives on this page
-by having been built.
+- **A viewpoint's key is its bare name**, as in every save so far. Finds are `Find.<English name>`, motifs
+  `Motif.<region>`, drives `Drive.<id>`. Renaming one takes it away from whoever had it.
+- **Finds** are `PropWish`es with a `Find` name (`PrototypeSetup.Discoveries.cs`), drawn by `DiscoveryMeshes`. Each has
+  a stretch of road to itself. They count while driving past under 55 km/h, are on the map once found, and the journal
+  says only that there is something. `Render Discovery Preview` shows all of them in a second and without a world.
+- **Motifs**, one per region: `PhotoMode.MotifInView` asks for it in the frame, within 400 m, with nothing in the way.
+- **Scenic drives** set one `Destination` after another. Taking the pin away ends one, and nothing says so. Their sky
+  is `PlayerChoices.WeatherForNow`, which is never saved; **anything that acts on the weather reads `WeatherNow`.**
+- **Gifts** are the table in `Rewards`. Bodies, paints and rims are appended to their own lists and never inserted. What
+  was free before the journal stays free. A locked one can be tried on in the garage: `StartScreen.tryCar` and its two
+  neighbours are never saved and are taken off when the page closes.
+- **`Notices`** runs on the game's clock, so what is earned on a paused page is still there to be read afterwards.
+- **The ghost** is ten poses a second in `ghost_<hash>.bin`, with no controller, collider or sound. Without a file the
+  first counted lap is kept, or a best time from before there were ghosts would have to be beaten to see one.
 
-**An undriven lap is an em dash and not a zero.** Nought seconds is a lap somebody drove, and it is the
-fastest one there could ever be — which is exactly what an empty board must not look like.
+**The odometer integrates speed and never position.** Every start, respawn and recovery moves the car by kilometres in
+one frame. It runs on scaled time, so a paused game adds nothing, and is written every five hundred metres, because
+`PlayerPrefs.Save` touches the disk.
 
-**A viewpoint not yet reached is dim, never absent.** A place you have not been to is still a place,
-and a list that grows as you collect it cannot show you what is left. It is the map's own triangle at
-the map's own accent, which is the rule that key states about itself: a mark that is not the one on the
-map is a second symbol for one thing.
+An undriven lap is a dash and not a zero: nought seconds is the fastest lap there could be.
 
-**Seven show and the rest scroll**, because `ScrollList` caps on the height a list may take.
+### The photo page
 
-**The lap pool is built active and three deep**, so that the height check measures it full. `JourneyScreen` hides
-the spares.
+The filters and the blur are a volume of their own at priority 50, a copy of `PostProfile_Photo`. **Everything in that
+asset is switched on because the build strips the shaders of any effect it finds in no profile**: made at run time only,
+the blur would work in the editor and do nothing on a phone. The first filter repeats the grade of `PostProfile_Base`, so
+the two have to be changed together.
 
-**Hiding a label is not hiding a row, and the first frame of this page is what said so.**
-`TouchUiSetup.Label` parents a child of its own, so `label.transform.parent` is the caption's own
-container and one level short of the row — switching that off leaves forty-two units of nothing
-standing in the layout, and it came back as a gap above DRIVEN. `ValueRow` hands back the row itself
-now: the thing that built it is what knows which object it is.
-
-
-**And the page found something nothing else could: the courses author nineteen viewpoints and sixteen
-reach the map.** `Viewpoints` walks the baked markers to decide where the car may stop, so three places
-have had a 38 m hole cut in the forest and a lay-by built for them that the player can never be
-credited for reaching. The likely filter is `WorldMapBuilder.IsAlreadyAPlace`, which is right about
-drawing — a name printed twice over itself is the fault it exists for — and says nothing about
-crediting. It is recorded rather than fixed here: this page is the instrument that made it visible, and
-a fix belongs to the map bake rather than to a menu page. **A total on a screen is worth a great deal
-more than the same number in a log**, which is what "16" is here and what nobody had read.
-
-**The odometer integrates speed and never position, and that is the whole of its design.** Every start,
-every respawn and every recovery from the water moves the car by kilometres in one frame; fed positions,
-a player who spent an afternoon tapping through the start places would come out having driven further
-than one who crossed the world. It runs on **scaled** time — the opposite of the rule `ScreenFade`,
-`PhotoMode` and `NetSession` follow, and for the opposite reason: they have to work while the world is
-stopped, and this is a measurement *of* the world. A paused game adds nothing, for free.
-
-It is written in five-hundred-metre steps rather than continuously, because `PlayerPrefs.Save` touches
-the disk and doing that sixty times a second in the driving loop is what the performance budget here
-forbids outright. What an app kill costs is the last few hundred metres, which is the right side to be
-wrong on.
-
-**`HudPreview_Journey` seeds every third place rather than all of them.** Both halves of this page are
-states no picture here could otherwise reach — `PlayerChoices.Load` has never run at edit time, so
-every mark comes out unreached — and that is the failure the boost gauge's notes are about, solved the
-way `MapPreviewRenderer` already solves it. Every third, because two frames that each show one state
-cannot say whether the two states differ enough to read; one frame with both in it can. The world scene
-is opened additively for the shot, because without it there are no `LapTiming` components and the lap
-rows correctly hide themselves, leaving half the page a picture of nothing.
+Pictures go to the gallery through `MediaStore` from Android 10, which needs no permission; before that, and in the
+editor, to `persistentDataPath`.
 
 ## A connection that stopped short
 
