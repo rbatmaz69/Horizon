@@ -1,0 +1,163 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2e6c54b425c874741ae73be512ddf6a2, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Horizon.Vehicle::Horizon.Vehicle.VehicleConfig
+  Version: 28
+  Mass: 960
+  CenterOfMass: {x: 0, y: -0.51, z: -0.02}
+  LinearDamping: 0
+  AngularDamping: 0.05
+  RollDamping: 2.2
+  PitchDamping: 0.9
+  WheelRadius: 0.41400003
+  SuspensionRestLength: 0.48299998
+  TrackFront: 2.16
+  TrackRear: 2.16
+  Wheelbase: 3.025
+  SuspensionStiffness: 42000
+  SuspensionDamping: 3800
+  AntiRollStiffness: 32059.498
+  DrivenAxle: 1
+  MaxTorqueNm: 230
+  TorqueByRpm:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 0.52
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    - serializedVersion: 3
+      time: 0.35
+      value: 0.84
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    - serializedVersion: 3
+      time: 0.68
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    - serializedVersion: 3
+      time: 1
+      value: 0.82
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  IdleRpm: 850
+  RedlineRpm: 7000
+  FuelCapacityLitres: 45
+  EngineFundamentalHz: 40
+  Cylinders: 4
+  Layout: 0
+  ExhaustPitchHz: 128
+  ExhaustClatterHz: 860
+  ExhaustRing: 0.52
+  ExhaustBoom: 0.72
+  ExhaustRasp: 0.66
+  CombustionNoise: 0.3
+  ExhaustDrive: 2.9
+  ExhaustLevel: 0.58
+  IdlePitch: 0.48
+  RedlinePitch: 1.78
+  TurboWhistle: 0
+  TurboSpoolRevs: 0.3
+  TurboSpoolRate: 2.4
+  TurboNotePitch: 1
+  BlowOffLevel: 0
+  GearRatios:
+  - 3.6
+  - 2.25
+  - 1.6
+  - 1.24
+  - 1
+  ReverseRatio: 2.9
+  FinalDrive: 5.2200003
+  DrivetrainEfficiency: 0.9
+  UpshiftRpm: 6600
+  DownshiftRpm: 2600
+  PartThrottleUpshiftRpm: 3200
+  PartThrottleDownshiftRpm: 1600
+  ShiftTime: 0.35
+  BrakeForce: 13000
+  ReverseSpeed: 8
+  RollingResistanceN: 36
+  AeroDrag: 0.42
+  MaxSteerAngle: 40
+  SteeringMargin: 0.92
+  SteerRate: 310
+  LateralGrip:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 3.42
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    - serializedVersion: 3
+      time: 1
+      value: 2.97
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    - serializedVersion: 3
+      time: 2
+      value: 2.46
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  RearGripBias: 1.05
+  PeakSlipAngle: 7
+  PeakSlipRatio: 0.12
+  GripPastPeak: 0.89
+  RelaxationLength: 0.5
+  WheelInertia: 0.8640001
+  DriftRearGrip: 0.55
+  PowerOversteer: 0
+  HandbrakeForceN: 9000
+  DriftSlipAngle: 12
+  DriftYawDamping: 2.5
+  CountersteerAuthority: 0.75
+  TractionControl: 1
+  TurnInAssist: 3
+  Downforce: 0.6

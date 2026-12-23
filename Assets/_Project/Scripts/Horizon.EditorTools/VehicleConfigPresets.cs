@@ -90,6 +90,9 @@ namespace Horizon.EditorTools
             ("Saloon", SettingsFolder + "/VehicleConfig_Saloon.asset"),
             ("Notchback", SettingsFolder + "/VehicleConfig_Notchback.asset"),
             ("Offroader", SettingsFolder + "/VehicleConfig_Offroader.asset"),
+            ("Camper", SettingsFolder + "/VehicleConfig_Camper.asset"),
+            ("Rally", SettingsFolder + "/VehicleConfig_Rally.asset"),
+            ("Roadster", SettingsFolder + "/VehicleConfig_Roadster.asset"),
         };
 
         /// <summary>The asset path for a profile name, or null if it is not one of the ten.</summary>
@@ -686,6 +689,83 @@ namespace Horizon.EditorTools
                     Voice(config, 42f, 6, FiringLayout.Inline, pitchHz: 140f, clatterHz: 980f,
                         ring: 0.44f, rasp: 0.72f, noise: 0.32f, drive: 2.79f, boom: 0.62f,
                         exhaustLevel: 0.46f, idlePitch: 0.46f, redlinePitch: 1.78f);
+                    return;
+
+                case "Camper":
+                    // The van with a bed in it: heavier, slower, and with nowhere to be.
+                    ApplyCharacter(config, "Van");
+                    config.Mass = 2150f;
+                    config.CenterOfMass = new Vector3(0f, -0.414f, 0.04f);
+                    config.MaxTorqueNm = 390f;
+                    config.TurboWhistle = 0f;
+                    Voice(config, 36f, 4, FiringLayout.Inline, pitchHz: 92f, clatterHz: 760f,
+                        ring: 0.62f, rasp: 0.42f, noise: 0.66f, drive: 3.10f, boom: 0.95f,
+                        exhaustLevel: 0.54f, idlePitch: 0.44f, redlinePitch: 1.30f);
+                    return;
+
+                case "Rally":
+                    // The hatchback after a winter in a shed: a turbo, four driven wheels and a tail that comes
+                    // round when it is asked to.
+                    ApplyCharacter(config, "Hatchback");
+                    config.Mass = 1140f;
+                    config.DrivenAxle = DrivenAxle.All;
+                    config.MaxTorqueNm = 400f;
+                    config.RedlineRpm = 7200f;
+                    config.UpshiftRpm = 6800f;
+                    config.TorqueByRpm = new AnimationCurve(
+                        new Keyframe(0f, 0.40f),
+                        new Keyframe(0.32f, 0.66f),
+                        new Keyframe(0.52f, 1f),
+                        new Keyframe(0.80f, 0.96f),
+                        new Keyframe(1f, 0.80f));
+                    config.LateralGrip = Grip(3.52f, 3.06f, 2.54f);
+                    config.PeakSlipAngle = 7.5f;
+                    config.RearGripBias = 1.02f;
+                    config.BrakeForce = 16500f;
+                    config.Downforce = 1.0f;
+                    config.CountersteerAuthority = 0.80f;
+                    Voice(config, 42f, 4, FiringLayout.Inline, pitchHz: 140f, clatterHz: 1000f,
+                        ring: 0.46f, rasp: 0.86f, noise: 0.44f, drive: 3.30f, boom: 0.66f,
+                        exhaustLevel: 0.60f, idlePitch: 0.50f, redlinePitch: 1.96f);
+                    Turbo(config, whistle: 0.70f, spoolRevs: 0.32f, spoolRate: 3.0f,
+                        notePitch: 1.10f, blowOff: 0.90f);
+                    return;
+
+                case "Roadster":
+                    config.Mass = 960f;
+                    config.FuelCapacityLitres = 45f;
+                    config.CenterOfMass = new Vector3(0f, -0.510f, -0.02f);
+                    config.RollDamping = 2.2f;
+                    config.PitchDamping = 0.9f;
+                    config.AntiRollStiffness = 40500f;
+                    config.MaxTorqueNm = 230f;
+                    config.IdleRpm = 850f;
+                    config.RedlineRpm = 7000f;
+                    config.UpshiftRpm = 6600f;
+                    config.DownshiftRpm = 2600f;
+                    config.TorqueByRpm = new AnimationCurve(
+                        new Keyframe(0f, 0.52f),
+                        new Keyframe(0.35f, 0.84f),
+                        new Keyframe(0.68f, 1f),
+                        new Keyframe(1f, 0.82f));
+                    config.GearRatios = new[] { 3.60f, 2.25f, 1.60f, 1.24f, 1.00f };
+                    config.PartThrottleUpshiftRpm = 3200f;
+                    config.PartThrottleDownshiftRpm = 1600f;
+                    config.FinalDrive = 4.35f;
+                    config.WheelInertia = 0.60f;
+                    config.LateralGrip = Grip(3.42f, 2.97f, 2.46f);
+                    config.PeakSlipAngle = 7.0f;
+                    config.RearGripBias = 1.05f;
+                    config.PowerOversteer = 0.00f;
+                    config.MaxSteerAngle = 40f;
+                    config.SteerRate = 310f;
+                    config.BrakeForce = 13000f;
+                    config.RollingResistanceN = 36f;
+                    config.AeroDrag = 0.42f;
+                    config.Downforce = 0.6f;
+                    Voice(config, 40f, 4, FiringLayout.Inline, pitchHz: 128f, clatterHz: 860f,
+                        ring: 0.52f, rasp: 0.66f, noise: 0.30f, drive: 2.90f, boom: 0.72f,
+                        exhaustLevel: 0.58f, idlePitch: 0.48f, redlinePitch: 1.78f);
                     return;
 
                 case "Offroader":

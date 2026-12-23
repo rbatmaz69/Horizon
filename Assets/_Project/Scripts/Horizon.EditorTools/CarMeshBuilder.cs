@@ -1798,6 +1798,84 @@ namespace Horizon.EditorTools
             // the whole difference between a vehicle with suspension travel and a lowered one. On a
             // fat-sidewalled 0.50 rim with a locking hub standing proud of it.
             archGap: 0.15f, rim: RimStyle.MultiSpoke, rimFraction: 0.70f);
+        // The three that are earned. The camper stands on the van and the rally car on the hatchback, so their
+        // stations are those cars' own and only the model and the handling are theirs.
+        public static readonly CarProfile Camper = new CarProfile(
+            "Camper", VanStations, new[] { -2.40f, 1.30f, 1.62f },
+            wheelbase: 2.93f, // a short-wheelbase panel van
+            trackFront: 1.7f, trackRear: 1.7f, // panel van, the mean of its two
+            tyreWidth: 0.215f,
+            windscreenFrom: 1.28f, windscreenTo: 1.64f,
+            rearWindowFrom: 0f, rearWindowTo: 0f,
+            cabin: new[] { -0.10f, 0.36f, 0.52f, 1.30f },
+            noseZ: 2.31f, tailZ: -2.56f,
+            tailLamps: TailLampStyle.Stack, tailLampCount: 1,
+            tailLampInner: 0.62f, tailLampOuter: 0.90f,
+            tailLampHalfHeight: 0.22f, tailLampDrop: 0.16f,
+            headLamps: HeadLampStyle.Stacked, grilleSpan: 0.40f,
+            exhaustCount: 1, exhaustRadius: 0.050f, exhaustSideExit: 0.501f,
+            tailGlassHalfWidth: 0.52f, tailGlassBottom: 0.66f, tailGlassTop: 0.94f,
+            wheelRadius: 0.35f, suspensionRestLength: 0.44f, flareWidth: 0.069f,
+            archGap: 0.12f, rim: RimStyle.Steel, rimFraction: 0.54f);
+
+        public static readonly CarProfile Rally = new CarProfile(
+            "Rally", HatchbackStations, new[] { -1.95f, 0.25f, 0.80f },
+            wheelbase: 2.48f, // a supermini
+            trackFront: 1.5f, trackRear: 1.5f, // supermini, the mean of its two
+            windscreenFrom: 0.25f, windscreenTo: 0.82f,
+            rearWindowFrom: -2.06f, rearWindowTo: -1.93f,
+            cabin: new[] { -1.60f, -0.73f, -0.55f, 0.27f },
+            noseZ: 2.01f, tailZ: -2.11f,
+            tailLamps: TailLampStyle.Stack, tailLampCount: 1,
+            tailLampInner: 0.58f, tailLampOuter: 0.93f,
+            tailLampHalfHeight: 0.17f, tailLampDrop: -0.02f,
+            headLamps: HeadLampStyle.Stacked, grilleSpan: 0.38f,
+            exhaustCount: 1, exhaustRadius: 0.045f, exhaustSpread: 0.283f,
+            tailGlassHalfWidth: 0.56f, tailGlassBottom: 0.26f, tailGlassTop: 0.40f,
+            wheelRadius: 0.31f, suspensionRestLength: 0.42f,
+            tyreWidth: 0.195f, flareWidth: 0.05f,
+            archGap: 0.10f, rim: RimStyle.FiveSpoke, rimFraction: 0.62f);
+
+        private static readonly Station[] RoadsterStations =
+        {
+            new Station(-1.97f, 0.620f, 0.10f, 0.18f, 0.500f, -0.42f),
+            new Station(-1.90f, 0.700f, 0.13f, 0.21f, 0.560f, -0.48f),
+            new Station(-1.75f, 0.760f, 0.16f, 0.24f, 0.600f, -0.52f),
+            new Station(-1.45f, 0.790f, 0.19f, 0.26f, 0.620f, -0.54f),
+            new Station(-1.20f, 0.800f, 0.20f, 0.26f, 0.620f, -0.55f),
+            new Station(-0.95f, 0.790f, 0.19f, 0.26f, 0.600f, -0.55f),
+            new Station(-0.60f, 0.775f, 0.17f, 0.26f, 0.560f, -0.55f),
+            new Station(0.05f, 0.770f, 0.16f, 0.47f, 0.480f, -0.55f),
+            new Station(0.12f, 0.770f, 0.16f, 0.48f, 0.480f, -0.55f),
+            new Station(0.60f, 0.770f, 0.165f, 0.27f, 0.580f, -0.55f),
+            new Station(0.90f, 0.775f, 0.17f, 0.25f, 0.600f, -0.55f),
+            new Station(1.21f, 0.790f, 0.18f, 0.25f, 0.610f, -0.55f),
+            new Station(1.50f, 0.775f, 0.165f, 0.235f, 0.600f, -0.54f),
+            new Station(1.75f, 0.730f, 0.14f, 0.21f, 0.560f, -0.52f),
+            new Station(1.90f, 0.670f, 0.11f, 0.18f, 0.520f, -0.48f),
+            new Station(1.98f, 0.600f, 0.07f, 0.15f, 0.460f, -0.42f),
+        };
+
+        /// <summary>
+        /// A small open two-seater of the nineteen-sixties: a long nose, a short tail and no roof at all. The
+        /// wheelbase is as short as it may be: see <c>SurfaceRelief.ShortWavelength</c>.
+        /// </summary>
+        public static readonly CarProfile Roadster = new CarProfile(
+            "Roadster", RoadsterStations, new[] { 0.12f, 0.60f },
+            wheelbase: 2.42f,
+            trackFront: 1.44f, trackRear: 1.44f,
+            windscreenFrom: 0.12f, windscreenTo: 0.60f,
+            rearWindowFrom: 0f, rearWindowTo: 0f,
+            cabin: new[] { -0.60f, -0.30f, -0.20f, 0.05f },
+            noseZ: 1.99f, tailZ: -1.98f,
+            tailLamps: TailLampStyle.Round, tailLampCount: 1,
+            tailLampInner: 0.60f, tailLampOuter: 0.85f, tailLampHalfHeight: 0.08f,
+            headLamps: HeadLampStyle.Oval, grilleSpan: 0.40f,
+            exhaustCount: 2, exhaustRadius: 0.045f, exhaustSpread: 0.20f,
+            wheelRadius: 0.30f, suspensionRestLength: 0.42f,
+            tyreWidth: 0.185f, flareWidth: 0.045f,
+            archGap: 0.08f, rim: RimStyle.Mesh, rimFraction: 0.64f);
+
         /// <summary>
         /// Every shape the player may drive.
         ///
@@ -1810,6 +1888,7 @@ namespace Horizon.EditorTools
         {
             Fastback, Estate, Van, Pickup, Hatchback,
             Coupe, Liftback, Saloon, Notchback, Offroader,
+            Camper, Rally, Roadster,
         };
 
         /// <summary>

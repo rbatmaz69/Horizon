@@ -338,6 +338,15 @@ namespace Horizon.Vehicle
         public VehicleConfig ConfigOf(int bodyIndex) =>
             bodyIndex >= 0 && bodyIndex < BodyCount ? bodies[bodyIndex].Config : null;
 
+        public Mesh BodyMeshOf(int bodyIndex)
+        {
+            MeshRenderer body = bodyIndex >= 0 && bodyIndex < BodyCount ? bodies[bodyIndex].Renderer : null;
+            return body != null ? body.GetComponent<MeshFilter>().sharedMesh : null;
+        }
+
+        public Mesh WheelMeshOf(int bodyIndex) =>
+            bodyIndex >= 0 && bodyIndex < BodyCount ? bodies[bodyIndex].WheelMesh : null;
+
         public void SetRim(int rim)
         {
             ActiveRim = Mathf.Clamp(rim, 0, BodyCount);

@@ -52,6 +52,8 @@ namespace Horizon.EditorTools
             return mesh;
         }
 
+        private const float RoadsterShoulder = 0.10f;
+
         /// <summary>
         /// Says which vertices are roof, in the first texture coordinate, for a two-tone paint to read.
         ///
@@ -143,11 +145,40 @@ namespace Horizon.EditorTools
                 }
             }
 
+            // The camper's second roof stands on the first and has no window in it.
+            float top = float.MinValue;
+            shells.ForEach(shell => top = Mathf.Max(top, shell.max.y));
+            if (profile.Name == "Camper")
+            {
+                foreach (KeyValuePair<int, Bounds> piece in pieces)
+                {
+                    if (piece.Value.min.y > top - 0.15f)
+                    {
+                        glazed.Add(piece.Key);
+                    }
+                }
+            }
+
             for (int i = 0; i < paint.Length; i += 3)
             {
                 float triangle = Vector3.Cross(vertices[paint[i + 1]] - vertices[paint[i]],
                     vertices[paint[i + 2]] - vertices[paint[i]]).magnitude * 0.5f;
                 whole += triangle;
+
+                // An open car has no roof. Its second colour is everything above a line along its shoulders.
+                if (profile.Name == "Roadster")
+                {
+                    for (int k = 0; k < 3; k++)
+                    {
+                        float over = vertices[paint[i + k]].y - RoadsterShoulder;
+                        roof[paint[i + k]] = new Vector2(0.5f + over, 0f);
+                        high = Mathf.Max(high, vertices[paint[i + k]].y);
+                        area += over > 0f ? triangle / 3f : 0f;
+                    }
+
+                    low = RoadsterShoulder;
+                    continue;
+                }
 
                 if (!glazed.Contains(Root(paint[i])))
                 {
@@ -793,8 +824,9 @@ namespace Horizon.EditorTools
 
             float longer = model.size.z - hull.size.z;
             float wider = model.size.x - hull.size.x;
+            // The camper carries its bed and two boards on the roof, and they are not what it collides with.
             bool fits = front > 0f && rear < 0f && Mathf.Abs(longer) < 0.35f && Mathf.Abs(wider) < 0.15f
-                        && Mathf.Abs(model.max.y - hull.max.y) < 0.12f && Mathf.Abs(side) < 0.1f;
+                        && Mathf.Abs(model.max.y - hull.max.y) < (profile.Name == "Camper" ? 0.40f : 0.12f) && Mathf.Abs(side) < 0.1f;
 
             string line = $"[Horizon] Car model {profile.Name}: {mesh.triangles.Length / 3} triangles, "
                           + $"{mesh.vertexCount} vertices, {longer * 100f:+0;-0} cm in length and "

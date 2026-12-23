@@ -514,6 +514,12 @@ def wheel(spec, kind="five"):
                   (rim - 0.040, sg * w * 0.10)], RIM, sides)
         turn(sg, [(rim * 0.80, sg * w * 0.14), (rim * 0.80, sg * w * 0.24), (0.06, sg * w * 0.24)], TYRE, 24)
         hub = 0.070
+        if kind == "moon":
+            # One polished dome from the hub to the rim, with a painted ring round it.
+            turn(sg, [(rim - 0.030, sg * w * 0.62), (rim * 0.86, sg * w * 0.58), (rim * 0.80, sg * w * 0.58)], TYRE, sides)
+            turn(sg, [(rim * 0.82, sg * w * 0.56), (rim * 0.78, sg * w * 0.74), (rim * 0.55, sg * w * 0.92),
+                      (rim * 0.25, sg * w * 1.00), (0, sg * w * 1.02)], RIM, sides)
+            continue
         if kind in ("steel", "disc"):
             # A plain dish with a ring of holes. The holes are dark discs standing on it.
             holes, at, size = (8, 0.66, 0.036) if kind == "steel" else (15, 0.80, 0.020)
@@ -528,12 +534,12 @@ def wheel(spec, kind="five"):
             hub = 0.095 if kind == "steel" else 0.060
         else:
             n, hw, twist = {"five": (5, 1.0, 0), "six": (6, 0.62, 0), "ten": (10, 0.46, 0), "turbine": (14, 0.42, 0.35),
-                            "mesh": (10, 0.24, 0.42), "block": (6, 1.0, 0)}[kind]
+                            "mesh": (10, 0.24, 0.42), "block": (6, 1.0, 0), "eight": (8, 0.80, 0), "wire": (18, 0.11, 0.55)}[kind]
             keys = ((0.035, 0.040 * hw, 0.56), (0.085, 0.046 * hw, 0.62), (rim * 0.60, 0.040 * hw, 0.70), (rim - 0.020, 0.056 * hw, 0.80))
             for i in range(n):
                 a = 2 * math.pi * i / n + math.pi / 2
                 spoke(sg, a, keys, twist)
-                if kind == "mesh":
+                if kind in ("mesh", "wire"):
                     spoke(sg, a, keys, -twist)
         turn(sg, [(hub, sg * w * 0.50), (hub - 0.004, sg * w * 0.80), (hub - 0.020, sg * w * 0.86), (0, sg * w * 0.88)], RIM, 16)
     return p.to_object("Wheel", WHEEL_SLOTS, 34)

@@ -12,11 +12,12 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.dont_write_bytecode = True
 import horizon_car as hc
 
+OPEN = False
 box, revolve, to_object, path = hc.Part.box, hc.Part.revolve, hc.Part.to_object, hc.path
 
 
 def plain_box(self, c, s, mat, bevel=0.0, taper=(1, 1), rot=0.0, segments=1):
-    if mat != hc.INTERIOR:
+    if mat != hc.INTERIOR or OPEN:
         # The big painted ones keep a single chamfer: a mirror or a bonnet scoop is seen against the sky.
         box(self, c, s, mat, bevel if mat == hc.BODY and min(s) > 0.06 else 0.0, taper, rot, 1)
 
@@ -30,7 +31,8 @@ def plain_revolve(self, c, axis, profile, mats, sides=24, phase=0.0, squash=1.0)
 
 def finished(self, name, slots, sharp=32):
     if name == "Body":
-        inside = [f for f in self.bm.faces if f.material_index == hc.INTERIOR]
+        # Nothing hides the tub of an open car, so it stays.
+        inside = [] if OPEN else [f for f in self.bm.faces if f.material_index == hc.INTERIOR]
         bmesh.ops.delete(self.bm, geom=inside, context='FACES')
         # What is flat needs no rows across it.
         bmesh.ops.dissolve_limit(self.bm, angle_limit=0.03, verts=self.bm.verts, edges=self.bm.edges,
@@ -62,6 +64,7 @@ specs, models, names = args[0], args[1], args[2:]
 for name in names or [f[:-5] for f in sorted(os.listdir(specs)) if f.endswith(".json")]:
     module = importlib.import_module(name.lower())
     spec = json.load(open(os.path.join(specs, name + ".json")))
+    OPEN = getattr(module, 'OPEN', False)
     hc.reset()
     body, wheel = module.build(spec), module.wheel(spec)
     hc.export([body, wheel], os.path.join(models, f"Remote{name}.fbx"))

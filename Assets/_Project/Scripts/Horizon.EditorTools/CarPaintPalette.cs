@@ -158,6 +158,17 @@ namespace Horizon.EditorTools
             TwoTone("Red & Black", "RedBlack", new Color(0.68f, 0.10f, 0.09f), Black),
             TwoTone("Green & Sand", "GreenSand", new Color(0.09f, 0.24f, 0.16f), new Color(0.76f, 0.66f, 0.50f)),
             TwoTone("Plum & Sand", "PlumSand", new Color(0.36f, 0.13f, 0.27f), new Color(0.76f, 0.66f, 0.50f)),
+
+            // Gifts from here on. Rewards says what each one costs, by its place in this list.
+            new Paint("Glacier", MaterialsFolder + "/M_CarPaint_Glacier.mat",
+                new Color(0.30f, 0.66f, 0.68f), 0.31f, 0.08f),
+            new Paint("Terracotta", MaterialsFolder + "/M_CarPaint_Terracotta.mat",
+                new Color(0.62f, 0.27f, 0.17f), 0.22f, 0.02f),
+            new Paint("Blossom", MaterialsFolder + "/M_CarPaint_Blossom.mat",
+                new Color(0.88f, 0.56f, 0.64f), 0.27f, 0.03f),
+            TwoTone("Sea & Sand", "SeaSand", new Color(0.12f, 0.42f, 0.48f), new Color(0.84f, 0.75f, 0.58f)),
+            TwoTone("Night & Gold", "NightGold", new Color(0.05f, 0.06f, 0.10f), new Color(0.78f, 0.57f, 0.22f)),
+            TwoTone("Sunset", "Sunset", new Color(0.90f, 0.46f, 0.20f), new Color(0.44f, 0.15f, 0.30f)),
         };
 
         private static Color Chalk => new Color(0.88f, 0.87f, 0.83f);
