@@ -52,6 +52,10 @@ namespace Horizon.Racing
         private uint dice;
         private float slip;
         private float slipLeft;
+        private float wide;
+
+        /// <summary>The rate it is trying to turn at, radians a second.</summary>
+        public float Turning { get; private set; }
 
         public RivalDriver(RivalStyle style, int racer)
         {
@@ -108,19 +112,36 @@ namespace Horizon.Racing
             }
 
             Steer = Mathf.Clamp(angle / Mathf.Max(1f, car.SteerLimitDegrees), -1f, 1f);
+            Turning = speed * bend;
+            float yaw = Vector3.Dot(body.angularVelocity, Vector3.up);
+
+            // Full lock and still running wide: the front has let go, and only going slower brings it back.
+            float lacking = speed > 14f && Mathf.Abs(slide) < 7f && Mathf.Abs(Steer) > 0.96f
+                ? Mathf.Abs(Turning) - Mathf.Max(0f, yaw * Mathf.Sign(Turning)) * 1.08f : 0f;
+            wide = Mathf.MoveTowards(wide, lacking > 0.02f ? 1f : 0f, dt * (lacking > 0.02f ? 5f : 3f));
 
             float pace = style.Pace * Push * (1f - slip * 0.10f);
             float limit = Mathf.Min(
                 profile.LimitAt(at + 2f + speed * 0.12f), profile.LimitAt(at + speed * 0.30f)) * pace;
             limit *= 1f - 0.05f * Mathf.InverseLerp(0.7f, 1.2f, Mathf.Abs(across) / Mathf.Max(3f, route.HalfAt(at)));
+
+            // On the grass nothing is won by holding on. Slow down and come back in.
+            limit *= 1f - 0.45f * Mathf.InverseLerp(0.5f, 6f, Mathf.Abs(across) - route.HalfAt(at));
             limit = Mathf.Min(limit, Mathf.Min(mostSpeed, Ceiling));
 
             float over = speed - limit;
             Brake = over > 0.8f ? Mathf.Clamp01(0.25f + over * 0.22f) : 0f;
             Throttle = over < -0.6f ? 1f : over < 0.3f ? 0.45f : 0f;
-            if (Mathf.Abs(slide) > 9f)
+            if (wide > 0.3f)
             {
-                Throttle *= 0.45f;
+                Throttle = Mathf.Min(Throttle, 0.25f);
+                Brake = Mathf.Max(Brake, 0.4f * Mathf.InverseLerp(0.6f, 1f, wide));
+            }
+
+            if (Mathf.Abs(slide) > 7f)
+            {
+                Throttle *= speed > 22f ? 0.1f : 0.45f;
+                Brake *= speed > 22f ? 0.4f : 1f;
             }
 
             bool straight = Mathf.Abs(route.BendAt(at + speed * 0.6f)) < 0.004f
@@ -229,11 +250,15 @@ namespace Horizon.Racing
                 wanted = possible ? spot - line : wanted;
 
                 bool alreadyClear = Mathf.Abs(otherAcross - across) > need - 0.25f;
-                if (!alreadyClear && clear < Mathf.Max(3f, closing * (1.25f - 0.55f * style.Nerve)))
+                if (gap > 0f && !alreadyClear && clear < Mathf.Max(3f, closing * (1.25f - 0.55f * style.Nerve)))
                 {
                     // Not past it yet and running out of road: match its speed rather than its boot lid.
-                    float gapSpeed = theirs + Mathf.Max(0f, clear - 1.2f) * 1.3f;
-                    mostSpeed = Mathf.Min(mostSpeed, Mathf.Max(theirs > 0f ? theirs * 0.92f : 0f, gapSpeed));
+                    // Nose against its tail is worse than slow: a car that is being pushed cannot steer.
+                    float gapSpeed = theirs + (clear > 1.2f ? (clear - 1.2f) * 1.3f : speed > 25f ? (clear - 1.2f) * 2f : 0f);
+                    mostSpeed = Mathf.Min(mostSpeed, Mathf.Max(theirs > 0f ? theirs * 0.88f : 0f, gapSpeed));
+
+                    // Two that have stopped against one another would wait for each other for ever.
+                    mostSpeed = Mathf.Max(mostSpeed, 3.5f);
                 }
             }
 

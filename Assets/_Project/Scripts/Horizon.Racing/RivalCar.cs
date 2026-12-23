@@ -58,6 +58,83 @@ namespace Horizon.Racing
 
         private bool outside;
 
+        /// <summary>Everybody on the road, each at the place it keeps.</summary>
+        private static readonly RivalCar[] Field = new RivalCar[16];
+
+        private readonly float[] leaning = new float[16];
+        private readonly bool[] through = new bool[16];
+        private int place = -1;
+
+        private void OnEnable()
+        {
+            for (int i = 0; i < Field.Length && place < 0; i++)
+            {
+                if (Field[i] == null)
+                {
+                    Field[i] = this;
+                    place = i;
+                }
+            }
+        }
+
+        private void OnDisable()
+        {
+            if (place >= 0)
+            {
+                ForgetPairs();
+                Field[place] = null;
+                place = -1;
+            }
+        }
+
+        private void ForgetPairs()
+        {
+            for (int i = 0; i < Field.Length; i++)
+            {
+                leaning[i] = 0f;
+                if (through[i] && Field[i] != null)
+                {
+                    Physics.IgnoreCollision(hull, Field[i].hull, false);
+                }
+
+                through[i] = false;
+                if (Field[i] != null && place >= 0)
+                {
+                    Field[i].leaning[place] = 0f;
+                    Field[i].through[place] = false;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Two rivals that hang on one another for longer than a knock takes are let through each other until they
+        /// are apart. One with its nose at the other's tail takes its steering away, and both leave the road. The
+        /// player's car is never let through anything.
+        /// </summary>
+        private void Untangle(float dt)
+        {
+            for (int i = 0; i < place; i++)
+            {
+                RivalCar other = Field[i];
+                if (other == null)
+                {
+                    continue;
+                }
+
+                Vector3 to = transform.InverseTransformPoint(other.transform.position);
+                float wide = (hull.size.x + other.hull.size.x) * 0.5f;
+                float deep = (hull.size.z + other.hull.size.z) * 0.5f;
+                bool near = Mathf.Abs(to.x) < wide + 0.25f && Mathf.Abs(to.z) < deep + 0.25f && Mathf.Abs(to.y) < 2f;
+                leaning[i] = near ? Mathf.Min(0.6f, leaning[i] + dt) : Mathf.Max(0f, leaning[i] - dt);
+                bool let = through[i] ? leaning[i] > 0.2f : leaning[i] > 0.45f;
+                if (let != through[i] && hull.enabled && other.hull.enabled)
+                {
+                    through[i] = let;
+                    Physics.IgnoreCollision(hull, other.hull, let);
+                }
+            }
+        }
+
         public void SetParts(
             VehicleController newVehicle, VehicleBodySet newBodies, NitroSystem newNitro, Rigidbody newBody,
             BoxCollider newHull)
@@ -157,6 +234,7 @@ namespace Horizon.Racing
         private void SetRails(bool on)
         {
             OnRails = on;
+            ForgetPairs();
             hull.enabled = !on;
             if (on)
             {
@@ -212,6 +290,8 @@ namespace Horizon.Racing
             driver.Push = Push;
             driver.Ceiling = finished ? RollOut() : Cruise;
             driver.Think(dt, route, profile, vehicle, body, nitro, At, across, road);
+            Steady();
+            Untangle(dt);
 
             bool lost = Mathf.Abs(across) > route.HalfAt(At) + 14f
                         || Vector3.Dot(transform.up, Vector3.up) < 0.35f
@@ -232,6 +312,23 @@ namespace Horizon.Racing
                              + $"up {Vector3.Dot(transform.up, Vector3.up):0.00}";
                 Place(At + 6f, Mathf.Clamp(route.LineAt(At + 6f), -4f, 4f), 9f);
             }
+        }
+
+        /// <summary>
+        /// A tail that is coming round is held back by a hand the player does not have. A person feels a slide in
+        /// the seat before it can be seen; this driver only has numbers, and at two hundred they come too late.
+        /// </summary>
+        private void Steady()
+        {
+            float slide = Mathf.Abs(vehicle.SlipAngle);
+            if (slide < 3f || vehicle.ForwardSpeed < 12f || vehicle.GroundedWheelCount < 2)
+            {
+                return;
+            }
+
+            float over = driver.Turning - Vector3.Dot(body.angularVelocity, transform.up);
+            float hand = Mathf.InverseLerp(3f, 12f, slide);
+            body.AddTorque(transform.up * (Mathf.Clamp(over * 5f, -4f, 4f) * hand), ForceMode.Acceleration);
         }
 
         /// <summary>The race's own hand on the pace: a little more behind the player, a little less in front.</summary>

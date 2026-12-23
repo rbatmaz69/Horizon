@@ -37,6 +37,21 @@ namespace Horizon.Racing
                 // On a crest the car is lighter by its own speed squared, in a dip heavier.
                 float need = bend - lift - mu * Mathf.Clamp(route.Crest[i], -0.02f, 0.006f);
                 float most = need > 1e-5f ? Mathf.Sqrt(mu * Gravity / need) : top;
+
+                // Over the top of a rise with a bend behind it the wheels have to be on the road to turn at all.
+                float crest = 0f, turn = 0f;
+                for (int k = -3; k <= 12; k++)
+                {
+                    int j = route.Loop ? (i + k + n) % n : Mathf.Clamp(i + k, 0, n - 1);
+                    crest = k <= 3 ? Mathf.Max(crest, -route.Crest[j]) : crest;
+                    turn = Mathf.Max(turn, Mathf.Abs(route.Bend[j]));
+                }
+
+                if (turn > 0.0015f && crest > 0.0008f)
+                {
+                    most = Mathf.Min(most, Mathf.Sqrt(0.72f * Gravity / crest));
+                }
+
                 speed[i] = Mathf.Min(top, most);
             }
 

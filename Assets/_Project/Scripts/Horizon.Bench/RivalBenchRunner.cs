@@ -38,6 +38,9 @@ namespace Horizon.EditorTools
             public int Laps;
             public float Pace;
             public bool Wet;
+
+            /// <summary>Nobody races anybody for drift points or against the clock.</summary>
+            public bool Alone;
         }
 
         private void Start() => StartCoroutine(Run());
@@ -143,6 +146,9 @@ namespace Horizon.EditorTools
         }
 
         private float[] best;
+
+        /// <summary>The last seconds of every car, told only when one had to be put back.</summary>
+        private readonly Queue<string>[] past = new Queue<string>[8];
         private int[] told;
 
         private void Add(List<Entry> list, HashSet<string> seen, EventSpec spec, string route, RaceMode mode, string only)
@@ -156,13 +162,13 @@ namespace Horizon.EditorTools
             list.Add(new Entry
             {
                 Route = route, Class = spec.Class, Mode = mode == RaceMode.Drag ? RaceMode.Drag : RaceMode.Sprint,
-                Laps = 1, Pace = 0.92f, Wet = spec.Weather == 3,
+                Laps = 1, Pace = 0.92f, Wet = spec.Weather == 3, Alone = !EventSpec.FieldIn(mode),
             });
         }
 
         private void Begin(RaceRoute route, Entry entry, out VehicleBodySet set, out int[] cars)
         {
-            int count = Mathf.Min(world.RivalCount, entry.Mode == RaceMode.Drag ? 2 : 5);
+            int count = Mathf.Min(world.RivalCount, entry.Alone ? 1 : entry.Mode == RaceMode.Drag ? 2 : 5);
             set = world.Rival(0).Bodies;
             cars = Pick(set, entry.Class, count);
             field = new RivalCar[count];
@@ -239,14 +245,32 @@ namespace Horizon.EditorTools
                 car.Vehicle.HeldOnLine = !racing;
                 car.Drive(dt, car.transform.position, road, racing, session.Of(i).Finished);
                 session.Move(i, car.At, car.Across, car.Speed, dt);
+                past[i] ??= new Queue<string>();
+                if (trace && racing && Time.frameCount >= 0 && Mathf.FloorToInt(session.Now / 0.4f) != Mathf.FloorToInt((session.Now - dt) / 0.4f))
+                {
+                    past[i].Enqueue($"      {session.Now:0.0}s at {car.At:0} across {car.Across:0.0}/{session.Route.HalfAt(car.At):0.0} line "
+                                    + $"{session.Route.LineAt(car.At):0.0} aside {car.Driver.Aside:0.0} v {car.Speed * 3.6f:0} bend "
+                                    + $"{session.Route.BendAt(car.At) * 1000f:0} steer {car.Driver.Steer:0.00} gas {car.Driver.Throttle:0.00} "
+                                    + $"brake {car.Driver.Brake:0.00} slip {car.Vehicle.SlipAngle:0} wheels {car.Vehicle.GroundedWheelCount}");
+                    while (past[i].Count > 22)
+                    {
+                        past[i].Dequeue();
+                    }
+                }
+
                 if (car.LastRescue != null && car.Rescues != told[i])
                 {
+                    if (trace)
+                    {
+                        Debug.Log("[Past]\n" + string.Join("\n", past[i]));
+                    }
+
                     told[i] = car.Rescues;
                     Debug.Log($"[Rescue] {session.Route.Id} car {i} {session.Now:0.0}s {car.LastRescue}");
                 }
 
                 best[i] = Mathf.Max(best[i], car.Speed);
-                if (racing && trace && i == 0 && session.Now - lastTrace > 1f)
+                if (racing && trace && session.Of(0).Out && i == 0 && session.Now - lastTrace > 1f)
                 {
                     lastTrace = session.Now;
                     Debug.Log($"[Trace] {session.Now:0.0}s at {car.At:0} across {car.Across:0.0}/{session.Route.HalfAt(car.At):0.0} "
