@@ -169,6 +169,11 @@ namespace Horizon.EditorTools
             TwoTone("Sea & Sand", "SeaSand", new Color(0.12f, 0.42f, 0.48f), new Color(0.84f, 0.75f, 0.58f)),
             TwoTone("Night & Gold", "NightGold", new Color(0.05f, 0.06f, 0.10f), new Color(0.78f, 0.57f, 0.22f)),
             TwoTone("Sunset", "Sunset", new Color(0.90f, 0.46f, 0.20f), new Color(0.44f, 0.15f, 0.30f)),
+            new Paint("Olive Grove", MaterialsFolder + "/M_CarPaint_OliveGrove.mat",
+                new Color(0.36f, 0.38f, 0.17f), 0.26f, 0.05f),
+            new Paint("Harbour Fog", MaterialsFolder + "/M_CarPaint_HarbourFog.mat",
+                new Color(0.48f, 0.55f, 0.60f), 0.30f, 0.10f),
+            TwoTone("Winter Light", "WinterLight", new Color(0.90f, 0.91f, 0.90f), new Color(0.32f, 0.52f, 0.68f)),
         };
 
         private static Color Chalk => new Color(0.88f, 0.87f, 0.83f);

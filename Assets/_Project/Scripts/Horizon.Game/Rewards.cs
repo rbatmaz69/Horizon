@@ -7,6 +7,7 @@ namespace Horizon.Game
         Car = 0,
         Paint = 1,
         Rim = 2,
+        Cabin = 3,
     }
 
     /// <summary>
@@ -51,13 +52,18 @@ namespace Horizon.Game
             new Gift(47, GiftKind.Paint, 23, "Sea & Sand"),
             new Gift(55, GiftKind.Paint, 24, "Night & Gold"),
             new Gift(64, GiftKind.Paint, 25, "Sunset"),
+            new Gift(69, GiftKind.Cabin, 1, "Cognac"),
+            new Gift(74, GiftKind.Paint, 26, "Olive Grove"),
+            new Gift(79, GiftKind.Cabin, 2, "Cream"),
+            new Gift(84, GiftKind.Paint, 27, "Harbour Fog"),
+            new Gift(90, GiftKind.Paint, 28, "Winter Light"),
         };
 
         public static int Last => All[All.Length - 1].At;
 
         /// <summary>How many things there are to do in this world.</summary>
         public static int TotalOf(WorldMap map) =>
-            (map != null ? map.StopCount + map.MotifCount : 0) + ScenicDrives.All.Length;
+            (map != null ? map.StopCount + map.MotifCount : 0) + ScenicDrives.All.Length + DriveTasks.All.Length;
 
         /// <summary>How many more discoveries until this may be used. Nought for everything that is free.</summary>
         public static int Missing(GiftKind kind, int index)

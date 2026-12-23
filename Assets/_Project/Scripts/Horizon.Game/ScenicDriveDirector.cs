@@ -15,7 +15,8 @@ namespace Horizon.Game
         [SerializeField] private PauseMenu pauseMenu;
         [SerializeField] private StartScreen start;
 
-        private int drive = -1;
+        private string[] stops;
+        private System.Action finished;
         private int stop;
         private Vector2 at;
         private float setAt;
@@ -35,55 +36,98 @@ namespace Horizon.Game
             }
 
             ScenicDrives.Drive chosen = ScenicDrives.All[index];
-            int from = PlaceCalled(chosen.From);
-            if (from < 0)
+            Follow(chosen.From, chosen.Hours, chosen.Weather, chosen.Stops, () =>
             {
-                return;
+                if (!Rewards.Found(chosen.Key, "Drive finished: {0}", chosen.Name))
+                {
+                    Notices.Post(string.Format(UiText.Of("Drive finished: {0}"), UiText.Of(chosen.Name)));
+                }
+            });
+        }
+
+        /// <summary>Whether a way is being followed. Taking the pin off the map ends one.</summary>
+        public bool Following => stops != null;
+
+        /// <summary>
+        /// Puts the car at a start place and sets one stop after another. An hour or a weather left out is the
+        /// player's own. <paramref name="done"/> is called at the last one, and not when the way is given up.
+        /// </summary>
+        public bool Follow(string from, float? hours, WeatherPreset? weather, string[] way, System.Action done)
+        {
+            if (!SetOff(from, hours, weather))
+            {
+                return false;
+            }
+
+            stops = way;
+            finished = done;
+            stop = 0;
+            SetStop();
+            return stops != null;
+        }
+
+        /// <summary>The same for a motif, which is somewhere to look at and not somewhere to arrive.</summary>
+        public bool GoToMotif(string from, float? hours, WeatherPreset? weather, string region, string name)
+        {
+            for (int i = 0; i < map.MotifCount; i++)
+            {
+                if (map.RegionNameOf(i) == region && SetOff(from, hours, weather))
+                {
+                    stops = null;
+                    Vector3 motif = map.MotifAt(i);
+                    Destination.Set(new Vector2(motif.x, motif.z), UiText.Of(name));
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private bool SetOff(string from, float? hours, WeatherPreset? weather)
+        {
+            int place = start.WorldReady ? PlaceCalled(from) : -1;
+            if (place < 0)
+            {
+                return false;
             }
 
             // In somebody else's room the sky is theirs. The way is still worth driving.
             bool sky = !pauseMenu.ConditionsLocked;
-            start.DriveFrom(from, sky ? chosen.Hours : (float?)null, sky ? chosen.Weather : (WeatherPreset?)null);
-
-            drive = index;
-            stop = 0;
-            SetStop();
+            start.DriveFrom(place, sky ? hours : null, sky ? weather : null);
+            return true;
         }
 
         private void Update()
         {
-            if (drive < 0 || (Destination.Active && Destination.At == at))
+            if (stops == null || (Destination.Active && Destination.At == at))
             {
                 return;
             }
 
-            ScenicDrives.Drive current = ScenicDrives.All[drive];
+            // Somewhere else has been chosen, or the pin has been taken away.
             if (Destination.Active || Destination.ReachedAt < setAt)
             {
-                drive = -1;
+                stops = null;
                 return;
             }
 
             stop++;
-            if (stop < current.Stops.Length)
+            if (stop < stops.Length)
             {
                 SetStop();
                 return;
             }
 
-            drive = -1;
-            if (!Rewards.Found(current.Key, "Drive finished: {0}", current.Name))
-            {
-                Notices.Post(string.Format(UiText.Of("Drive finished: {0}"), UiText.Of(current.Name)));
-            }
+            stops = null;
+            finished?.Invoke();
         }
 
         private void SetStop()
         {
-            string name = ScenicDrives.All[drive].Stops[stop];
+            string name = stops[stop];
             if (!TryFind(name, out at))
             {
-                drive = -1;
+                stops = null;
                 return;
             }
 

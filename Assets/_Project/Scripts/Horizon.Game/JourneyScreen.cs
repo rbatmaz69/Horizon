@@ -38,6 +38,11 @@ namespace Horizon.Game
         [SerializeField] private Text[] driveWays = new Text[0];
         [SerializeField] private Image[] driveMarks = new Image[0];
 
+        [Header("Tasks")]
+        [SerializeField] private Text[] taskNames = new Text[0];
+        [SerializeField] private Text[] taskWays = new Text[0];
+        [SerializeField] private Image[] taskMarks = new Image[0];
+
         [Header("Photographs")]
         [SerializeField] private RawImage[] pictures = new RawImage[0];
         [SerializeField] private Text[] pictureNames = new Text[0];
@@ -99,6 +104,7 @@ namespace Horizon.Game
             FillHead();
             FillRegions();
             FillDrives();
+            FillTasks();
             FillPictures();
             FillRecords();
         }
@@ -207,6 +213,20 @@ namespace Horizon.Game
             }
         }
 
+        private static readonly string[] KindNames = { "Delivery", "Clean drive", "Photo job" };
+
+        private void FillTasks()
+        {
+            for (int i = 0; i < taskNames.Length && i < DriveTasks.All.Length; i++)
+            {
+                DriveTasks.Entry task = DriveTasks.All[i];
+                taskNames[i].text = UiText.Of(task.Name);
+                taskWays[i].text = UiText.Of(KindNames[(int)task.Kind]) + "\n"
+                    + (task.Kind == TaskKind.Photo ? task.From : $"{task.From} – {task.Stops[task.Stops.Length - 1]}");
+                taskMarks[i].color = PlayerChoices.HasVisited(task.Key) ? Destination.Tint : Waiting;
+            }
+        }
+
         private void FillPictures()
         {
             for (int i = 0; i < pictures.Length; i++)
@@ -266,6 +286,14 @@ namespace Horizon.Game
             Add(UiText.Of("Viewpoints"), $"{views}/{allViews}");
             Add(UiText.Of("Things beside the road"), $"{finds}/{allFinds}");
             Add(UiText.Of("Scenic drives"), $"{drives}/{ScenicDrives.All.Length}");
+
+            int tasks = 0;
+            for (int i = 0; i < DriveTasks.All.Length; i++)
+            {
+                tasks += PlayerChoices.HasVisited(DriveTasks.All[i].Key) ? 1 : 0;
+            }
+
+            Add(UiText.Of("Tasks"), $"{tasks}/{DriveTasks.All.Length}");
 
             // The circuits are asked rather than listed, so a third one is on this page by being built.
             foreach (LapTiming circuit in FindObjectsByType<LapTiming>(FindObjectsSortMode.None))

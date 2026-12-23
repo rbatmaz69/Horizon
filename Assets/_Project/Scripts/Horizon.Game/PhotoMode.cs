@@ -661,6 +661,11 @@ namespace Horizon.Game
                     said = string.Format(UiText.Of("Motif photographed: {0}"), UiText.Of(map.MotifNameOf(motif)));
                 }
 
+                if (motif >= 0 && clock != null)
+                {
+                    TaskDirector.Photographed(map.RegionNameOf(motif), clock.TimeOfDayHours, PlayerChoices.WeatherNow);
+                }
+
                 if (shotLabel != null)
                 {
                     shotLabel.text = said;
