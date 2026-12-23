@@ -135,6 +135,46 @@ namespace Horizon.World
         }
 
         /// <summary>
+        /// A road that comes down onto the westbound carriageway over an acceleration lane.
+        ///
+        /// <para>Every ramp here points with the traffic it joins, so a car can come off one and none can turn
+        /// into one: it would have to go round in the mouth, against whoever is coming down. What drives up such
+        /// a road has started on it.</para>
+        /// </summary>
+        public readonly struct Interchange
+        {
+            /// <summary>The road, walked away from the motorway.</summary>
+            public readonly IRoadPath Path;
+
+            public readonly RoadShape Shape;
+
+            /// <summary>Where its end cap and the end of its wedge lie, along the median.</summary>
+            public readonly float Cap;
+
+            public readonly float Merge;
+
+            /// <summary>
+            /// How far up the road the slip road begins, or nought where all of it is one. Above that it is an
+            /// ordinary road with a lane each way, and dead at its far end.
+            /// </summary>
+            public readonly float SlipLength;
+
+            /// <summary>Its limit above there, m/s.</summary>
+            public readonly float Speed;
+
+            public Interchange(
+                IRoadPath path, in RoadShape shape, float cap, float merge, float slipLength = 0f, float speed = 0f)
+            {
+                Path = path;
+                Shape = shape;
+                Cap = cap;
+                Merge = merge;
+                SlipLength = slipLength;
+                Speed = speed;
+            }
+        }
+
+        /// <summary>
         /// One place a road's lane pair has to be broken, and how much room the mouth there takes.
         ///
         /// <para>A town entrance produces one of these from the street graph and a fork produces one
@@ -265,10 +305,7 @@ namespace Horizon.World
             float carriagewayOffset = 0f,
             int highwayEndTown = -1,
             int highwayEndNode = -1,
-            IRoadPath link = null,
-            RoadShape linkShape = default,
-            float rampCapDistance = 0f,
-            float rampMergeDistance = -1f,
+            IReadOnlyList<Interchange> interchanges = null,
             IReadOnlyList<TrafficSignalPlan> signalPlans = null,
             IRoadPath coast = null,
             RoadShape coastShape = default,
@@ -363,14 +400,28 @@ namespace Horizon.World
                 }
             }
 
-                        bool merging = link != null && highway != null && rampMergeDistance >= 0f
-                           && rampMergeDistance < highway.Length;
-
-            int interchangeNode = -1;
-            if (merging)
+            // The far one first, which is the order a car on the westbound carriageway comes to them in.
+            var joins = new List<Interchange>();
+            for (int i = 0; highway != null && interchanges != null && i < interchanges.Count; i++)
             {
-                interchangeNode = nodeCount;
-                nodeCount += 1;
+                if (interchanges[i].Path != null && interchanges[i].Merge >= 0f
+                    && interchanges[i].Merge < highway.Length)
+                {
+                    joins.Add(interchanges[i]);
+                }
+            }
+
+            joins.Sort((x, y) => y.Merge.CompareTo(x.Merge));
+
+            var joinNode = new int[joins.Count];
+            var slipNode = new int[joins.Count];
+            var topNode = new int[joins.Count];
+
+            for (int i = 0; i < joins.Count; i++)
+            {
+                joinNode[i] = nodeCount++;
+                slipNode[i] = joins[i].SlipLength > 0f ? nodeCount++ : roadStartNode;
+                topNode[i] = joins[i].SlipLength > 0f ? nodeCount++ : -1;
             }
 
             // Unless the motorway ends somewhere real. Where it runs into a city, its far end and that
@@ -460,7 +511,7 @@ namespace Horizon.World
                 }
             }
 
-            if (merging)
+            for (int i = 0; i < joins.Count; i++)
             {
                 // On the nearside lane itself, not on the median: this is the point the ramp's lane and
                 // the carriageway's two halves all end or begin at, and AddConnector shapes every turn
@@ -469,8 +520,13 @@ namespace Horizon.World
                 float across = (-(carriagewayOffset + 1.5f * HighwayLaneWidth) + carriagewayOffset)
                                / Mathf.Max(0.001f, highwayShape.HalfWidth);
 
-                nodeAt[interchangeNode] = LanePoint(
-                    nearside, highwayShape, rampMergeDistance, across);
+                nodeAt[joinNode[i]] = LanePoint(nearside, highwayShape, joins[i].Merge, across);
+
+                if (topNode[i] >= 0)
+                {
+                    nodeAt[slipNode[i]] = joins[i].Path.GetPositionAtDistance(joins[i].SlipLength);
+                    nodeAt[topNode[i]] = joins[i].Path.GetPositionAtDistance(joins[i].Path.Length);
+                }
             }
 
             var entryNode = new List<int>(256);
@@ -595,16 +651,27 @@ namespace Horizon.World
                     TrunkForkBuilder.MouthHalfWidth(branch.Shape, branch.LeavesShape));
             }
 
-            if (highway != null)
+            for (int i = 0; i < joins.Count; i++)
             {
-                AddHighwayLanes(highway, highwayShape, carriagewayOffset, coastShape, highwayEastShape,
-                    highwayWestNode, highwayEastNode, lanes, entryNode, exitNode,
-                    merging, rampMergeDistance, interchangeNode);
+                if (topNode[i] >= 0)
+                {
+                    AddTrunkLanes(null, joins[i].Path, joins[i].Shape, slipNode[i], topNode[i],
+                        lanes, entryNode, exitNode, 0, null, 0f, joins[i].SlipLength, joins[i].Speed);
+                }
             }
 
-            if (merging)
+            if (highway != null)
             {
-                // Appended last, and as a pair, so the lane^1 arithmetic AddConnectors depends on keeps
+                bool cut = joins.Count > 0;
+                AddHighwayLanes(highway, highwayShape, carriagewayOffset, coastShape, highwayEastShape,
+                    highwayWestNode, highwayEastNode, lanes, entryNode, exitNode,
+                    cut, cut ? joins[joins.Count - 1].Merge : 0f, cut ? joinNode[joins.Count - 1] : -1);
+            }
+
+            int firstJoinLane = lanes.Count;
+            for (int i = 0; i < joins.Count; i++)
+            {
+                // Appended last, and as pairs, so the lane^1 arithmetic AddConnectors depends on keeps
                 // landing on an even boundary. Everything before this is emitted two at a time.
                 if ((lanes.Count & 1) != 0)
                 {
@@ -615,9 +682,8 @@ namespace Horizon.World
                 }
 
                 AddInterchangeLanes(highway, highwayShape, carriagewayOffset, coastShape, highwayEastShape,
-                    link, linkShape,
-                    rampCapDistance, rampMergeDistance, highwayEastNode, roadStartNode, interchangeNode,
-                    lanes, entryNode, exitNode);
+                    joins[i], i > 0 ? joins[i - 1].Merge : -1f, i > 0 ? joinNode[i - 1] : highwayEastNode,
+                    slipNode[i], joinNode[i], lanes, entryNode, exitNode);
             }
 
             // Records the road as one lanes were laid on and hands back whatever forks it carries.
@@ -641,9 +707,9 @@ namespace Horizon.World
             int[] exitStart = BuildExitTable(
                 drivenLanes, connectorsOf, connectorTarget, out int[] exits);
 
-            if (merging)
+            for (int i = 0; i < joins.Count; i++)
             {
-                ReportInterchange(lanes, exitStart, exits, connectorTarget, drivenLanes);
+                ReportInterchange(lanes, exitStart, firstJoinLane + i * 2, joins[i]);
             }
 
             ReportForks(branches, branchForkNode, exitNode, exitStart, drivenLanes);
@@ -825,7 +891,9 @@ namespace Horizon.World
             List<int> exitNode,
             int nodeOffset = 0,
             IReadOnlyList<TrunkCut> forks = null,
-            float endGap = 0f)
+            float endGap = 0f,
+            float startAt = 0f,
+            float speed = TrunkSpeed)
         {
             if (trunk == null || trunk.Length < MinimumTrunkLane)
             {
@@ -833,7 +901,7 @@ namespace Horizon.World
             }
 
             var cutNode = new List<int>(8) { roadStartNode };
-            var cutAt = new List<float>(8) { 0f };
+            var cutAt = new List<float>(8) { startAt };
             var cutGap = new List<float>(8) { 0f };
 
             for (int i = 0; network != null && i < network.Nodes.Count; i++)
@@ -893,11 +961,11 @@ namespace Horizon.World
                     to = middle + MinimumTrunkLane * 0.5f;
                 }
 
-                AddTrunkLane(trunk, trunkShape, from, to, true, lanes);
+                AddTrunkLane(trunk, trunkShape, from, to, true, lanes, speed);
                 entryNode.Add(cutNode[s]);
                 exitNode.Add(cutNode[s + 1]);
 
-                AddTrunkLane(trunk, trunkShape, to, from, false, lanes);
+                AddTrunkLane(trunk, trunkShape, to, from, false, lanes, speed);
                 entryNode.Add(cutNode[s + 1]);
                 exitNode.Add(cutNode[s]);
             }
@@ -1013,16 +1081,9 @@ namespace Horizon.World
         /// stopped on a slip road. Both counts below are two if it is wired right — the ramp reaching the
         /// carriageway, and the carriageway's upstream half reaching its downstream half.</para>
         /// </summary>
-        private static void ReportInterchange(
-            LaneBuffer lanes,
-            int[] exitStart,
-            int[] exits,
-            List<int> connectorTarget,
-            int drivenLanes)
+        private static void ReportInterchange(LaneBuffer lanes, int[] exitStart, int upstream, in Interchange join)
         {
-            // The pair appended last: the cut lane's upstream half, then the ramp.
-            int upstream = drivenLanes - 2;
-            int ramp = drivenLanes - 1;
+            int ramp = upstream + 1;
 
             int RunsInto(int lane)
             {
@@ -1037,13 +1098,13 @@ namespace Horizon.World
             if (fromRamp == 0 || fromUpstream == 0)
             {
                 Debug.LogError(
-                    $"[Horizon] The interchange is not wired: the ramp has {fromRamp} way(s) on and the "
+                    $"[Horizon] The interchange at {join.Merge:0} m is not wired: the ramp has {fromRamp} way(s) on and the "
                     + $"motorway's upstream nearside lane has {fromUpstream}. Both need at least one, and "
                     + "they need to be the same lane — see AddInterchangeLanes.");
                 return;
             }
 
-            Debug.Log($"[Horizon] Interchange: the ramp is {lanes.Length[ramp]:0} m of lane off the pass "
+            Debug.Log($"[Horizon] Interchange at {join.Merge:0} m: the ramp is {lanes.Length[ramp]:0} m of lane "
                       + $"with {fromRamp} way(s) onto the motorway, and the nearside carriageway lane is "
                       + $"cut into {lanes.Length[upstream]:0} m before the merge plus the rest after it, "
                       + $"with {fromUpstream} way(s) on. Traffic joins the motorway here rather than "
@@ -1145,11 +1206,9 @@ namespace Horizon.World
             float carriagewayOffset,
             in RoadShape westShape,
             in RoadShape eastShape,
-            IRoadPath link,
-            in RoadShape linkShape,
-            float capDistance,
-            float mergeDistance,
-            int eastNode,
+            in Interchange join,
+            float upstreamFrom,
+            int upstreamNode,
             int rampFromNode,
             int interchangeNode,
             LaneBuffer lanes,
@@ -1158,11 +1217,11 @@ namespace Horizon.World
         {
             float across = carriagewayOffset + 1.5f * HighwayLaneWidth;
 
-            // Upstream half of the nearside lane: from the far end down to the merge point.
+            // The nearside lane upstream of here, from the far end or from the interchange before this one.
             AddHighwayLane(centre, shape, -carriagewayOffset, westShape, eastShape, -across, false, HighwayLaneSpeeds[0],
-                lanes, fromDistance: mergeDistance, toDistance: -1f);
+                lanes, fromDistance: join.Merge, toDistance: upstreamFrom);
 
-            entryNode.Add(eastNode);
+            entryNode.Add(upstreamNode);
             exitNode.Add(interchangeNode);
 
             // The ramp. Its lane ends where the nearside lane's two halves meet, having already moved
@@ -1170,8 +1229,8 @@ namespace Horizon.World
             var carriageway = new OffsetRoadPath(centre, -carriagewayOffset);
             float nearsideFraction = (-across + carriagewayOffset) / Mathf.Max(0.001f, shape.HalfWidth);
 
-            AddRampLane(link, linkShape, carriageway, shape, capDistance, mergeDistance,
-                nearsideFraction, lanes);
+            AddRampLane(join.Path, join.Shape, carriageway, shape, join.Cap, join.Merge,
+                nearsideFraction, join.SlipLength > 0f ? join.SlipLength : join.Path.Length, lanes);
 
             entryNode.Add(rampFromNode);
             exitNode.Add(interchangeNode);
@@ -1256,13 +1315,13 @@ namespace Horizon.World
             float capDistance,
             float mergeDistance,
             float nearsideFraction,
+            float linkLength,
             LaneBuffer lanes)
         {
             // Travelling down the link means walking its course backwards, so the driver's right hand is
             // the path's left: the lane sits on the negative side of the centreline.
             const float rampFraction = -0.5f;
 
-            float linkLength = link.Length;
             int linkCount = Mathf.Max(2, Mathf.CeilToInt(linkLength / SampleSpacing) + 1);
 
             for (int i = 0; i < linkCount; i++)
@@ -1331,7 +1390,8 @@ namespace Horizon.World
 
         /// <summary>One directed lane down a stretch of trunk road.</summary>
         private static void AddTrunkLane(
-            IRoadPath trunk, in RoadShape shape, float from, float to, bool forward, LaneBuffer lanes)
+            IRoadPath trunk, in RoadShape shape, float from, float to, bool forward, LaneBuffer lanes,
+            float speed)
         {
             float span = Mathf.Abs(to - from);
             int count = Mathf.Max(2, Mathf.CeilToInt(span / SampleSpacing) + 1);
@@ -1342,7 +1402,7 @@ namespace Horizon.World
                 lanes.Points.Add(TrunkLanePoint(trunk, shape, at, forward ? 1f : -1f));
             }
 
-            lanes.Close(span, count, -1, TrafficLaneKind.Trunk, TrunkSpeed);
+            lanes.Close(span, count, -1, TrafficLaneKind.Trunk, speed);
         }
 
         /// <summary>

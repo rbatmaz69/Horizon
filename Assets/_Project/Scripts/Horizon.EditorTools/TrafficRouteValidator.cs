@@ -676,9 +676,6 @@ namespace Horizon.EditorTools
                 // list is one whose own lanes get measured against something further away and reported,
                 // by the kilometre, as cars in a field.
                 Paved("Stadtfeld", StadtfeldCourse.Build()),
-                // No traffic on it either, and here for the same reason: this check holds every
-                // lane in the world against the nearest paved road, so one missing from the list
-                // is one that lanes near it get measured against something further away.
                 Paved("Weissjoch", WeissjochCourse.Build()),
                 Paved("Coast", CoastCourse.Build()),
                 Paved("Kalkgrat", KalkgratCourse.Build()),
