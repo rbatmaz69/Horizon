@@ -139,7 +139,7 @@ in Play mode and the changes persist — that is the intended tuning loop.
 
 ## Performance budget (mid-range Android, 60 fps)
 
-- Forward renderer, SRP Batcher on, GPU instancing on, static batching for props
+- Forward renderer, SRP Batcher on, GPU instancing on, no static batching (see *What the app weighs*)
 - Baked lightmaps + light probes; realtime shadows from the sun only, tight cascade distance
 - Post: tonemapping + colour grading always; bloom on Balanced/High only; no realtime reflections, no
   motion blur — see *The frame* for what this specified for years without existing
@@ -1333,6 +1333,25 @@ is not. So the instanced path itself has to be looked at in Play mode.
 
 `Render Plant Preview` and `Render Building Preview` need no world. Look there first; a rebuild is minutes.
 
+## What the app weighs
+
+Meshes were nineteen twentieths of the app: 1.3 GB unpacked, and the baked plants were a gigabyte of it, with
+24 bytes a corner and three corners to every facet. They are 454 MB now, and the pictures are the same.
+
+- **`Horizon/FarPlant` works a facet's normal out from the pixels next to it**, so a baked plant carries none and its
+  corners are shared. A corner is 16 bytes: a place as a share of the tile's own box, a colour, the way to its trunk.
+  The object is therefore scaled by the box (`VegetationBuilder.BuildTile`'s `frame`). Anything that needs a normal of
+  its own does not belong in that mesh.
+- `HorizonAssetUtility.PackNormals` puts every other tile's normals into four bytes. Its places stay whole floats,
+  because a collider is cooked from nothing else.
+- `DropCpuCopy` marks a mesh as never read again. **Never on a mesh with a collider or one the game reads.** A readable
+  mesh is in a phone's memory twice.
+- **Static batching is off**, in `AndroidBuild.Configure`. It writes every static mesh into the scene a second time.
+- `com.unity.ai.inference` was in the manifest, unused, and put its compute shaders into the app. It had also brought
+  `com.unity.modules.androidjni` along, which the multicast lock needs and the manifest now names itself.
+
+A phone with less than four gigabytes starts on Low until somebody chooses (`PlayerChoices.FirstQuality`).
+
 ## The ground and the water have shaders of their own
 
 `Horizon/Ground` draws roads, verges, streets, terrain, rock and laid stone; `Horizon/Water` draws every body
@@ -1456,6 +1475,10 @@ is *doing* from `MeshRenderer.SetShaderUserValue`: wheel angle, brake, left, rig
 the SRP batcher already sends, where a `MaterialPropertyBlock` would have dropped all ninety-six out of it. It
 took 288 slots off the budget report. The part list is in two files, `CarModels.TrafficPart` and the shader.
 `CarPreview_Traffic_<name>_Front.png` and `_Rear.png` show the lamps lit; nothing else outside Play mode does.
+
+**`ContactShade` is the dark under a car.** The sun's shadow starts a hand's width from a tyre because of its bias, and
+at dusk there is hardly any, so every car hung over the road. It is laid on the plane of the four wheels, for the
+player's car and the remote ones, and goes when two wheels are off the ground.
 
 **Blender draws both sides of a face and the game draws one.** Every tyre and every round headlamp was
 wound inside out, on the approved Fastback too, and no Blender render said so: the wheels came out as rims
@@ -3731,6 +3754,12 @@ saying nothing about how the app looks before any of them matter.
 `HorizonAssetUtility.LoadOrCreateAppIcon` is the same per-pixel machinery the touch glyphs and the car
 marker already use, and it hands an existing file back untouched, so a retouched icon survives a
 rebuild exactly as a hand-tuned config does.
+
+**The car on it is the real one**, from `CarPreviewRenderer.RenderIconCar`, laid over the drawn sky, peaks and road. It
+has to stay inside the circle a launcher cuts, which `IconPreview_Adaptive.png` shows and the source does not.
+
+`Tools > Horizon > Render Store Pictures` writes eight pictures and the wide one into `Store/`, which is committed. They
+are taken in the finished world, so none can show what the game does not have.
 
 **The kinds are asked for, never named.** `PlayerSettings.GetSupportedIconKinds` returns Adaptive,
 Round and Legacy; `AndroidPlatformIconKind` lives in an Android-only editor assembly whose members

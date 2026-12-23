@@ -4,10 +4,12 @@ An Android driving game about the experience of driving through a beautiful open
 times, no pressure. Mountain passes, cities, country roads and highway, one seamless world, warm
 stylized low-poly art. See [CLAUDE.md](CLAUDE.md) for the full concept and working conventions.
 
+![A red fastback on the avenue through the Ebental](Store/Horizon_Feature.png)
+
 **Status:** playable. Seventy-five kilometres of road across fourteen courses, four towns, two
-circuits and a motorway; day and night, weather, traffic, ten cars, and up to eight people in one
-world over the local network. The world itself is not committed — it is generated from code by a
-menu command (step 3 below), so a fresh clone builds it in about three minutes.
+circuits and a motorway; day and night, weather, traffic, thirteen cars, forty hidden finds, music for
+every region, and up to eight people in one world over the local network. The world itself is not committed — it is generated from code by a
+menu command (step 3 below), so a fresh clone builds it in about ten minutes.
 
 ## Setup
 

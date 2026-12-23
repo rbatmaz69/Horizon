@@ -136,10 +136,13 @@ fi
 git tag -a "$TAG" -m "Horizon $VERSION"
 git push origin main --follow-tags
 
+# What is new comes from Tools/release-notes.md. Write that file before every release: the game shows it too.
 gh release create "$TAG" "$ASSET" \
   --title "Horizon $VERSION" \
-  --notes "Android APK, ARM64 only. Sideload it: download on the phone, then allow your browser to install unknown apps when prompted.
+  --notes "$(cat "$REPO/Tools/release-notes.md")
 
-Requires Android 7.1 (API 25) or newer."
+Android APK, ARM64 only. Sideload it: download on the phone, then allow your browser to install unknown apps when prompted.
+
+Requires Android 8.0 (API 26) or newer."
 
 echo "release: published $(gh release view "$TAG" --json url --jq .url)"
