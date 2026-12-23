@@ -88,7 +88,7 @@ Shader "Horizon/CarPaint"
                 // Half is the edge, wherever in a triangle that falls, and it is one pixel wide.
                 half roof = _RoofColor.a * saturate((input.roof - 0.5) / max(fwidth(input.roof), 1e-4) + 0.5);
                 HorizonCarSurface surface = { lerp(_BaseColor.rgb, _RoofColor.rgb, roof), _Smoothness, _Metallic, _Coat };
-                half4 lit = HorizonCarLit(surface, input.positionWS, normalize(input.normalWS), input.ambient);
+                half4 lit = HorizonCarLit(surface, input.positionWS, SafeNormalize(input.normalWS), input.ambient);
 
                 // What glass reflects it does not let through, so a glancing windscreen closes up.
                 half alpha = saturate(_BaseColor.a + lit.a);

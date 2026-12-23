@@ -132,7 +132,7 @@ Shader "Horizon/Ground"
 
             half4 Fragment(Varyings input, bool front : SV_IsFrontFace) : SV_Target
             {
-                half3 normal = normalize(input.normalWS) * (front ? 1.0h : -1.0h);
+                half3 normal = SafeNormalize(input.normalWS) * (front ? 1.0h : -1.0h);
                 half3 albedo = _BaseColor.rgb * input.colour.rgb;
                 half smoothness = _Smoothness;
                 float3 at = input.positionWS;

@@ -102,7 +102,7 @@ Shader "Horizon/Water"
 
                 // The sun, on ripples steeper than the ones that carry the sky, so it falls to pieces.
                 half3 steep = normalize(half3(lean.x * 0.55h, 1.0h, lean.y * 0.55h));
-                half spark = pow(saturate(dot(steep, normalize(sun.direction + view))), 340.0h);
+                half spark = pow(saturate(dot(steep, SafeNormalize(sun.direction + view))), 340.0h);
                 colour += light * spark * _Glitter;
 
                 // Foam: three lines of it at different depths, all moving in, all broken.

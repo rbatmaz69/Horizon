@@ -24,7 +24,7 @@ half4 HorizonCarLit(HorizonCarSurface surface, float3 positionWS, half3 normal, 
     half3 colour = base * (light * saturate(dot(normal, sun.direction)) + ambient)
                  * (1.0h - surface.metallic * 0.55h);
 
-    half3 halfway = normalize(sun.direction + view);
+    half3 halfway = SafeNormalize(sun.direction + view);
     half nh = saturate(dot(normal, halfway));
     half lit = saturate(dot(normal, sun.direction) * 4.0h);
     half wide = pow(nh, exp2(2.0h + surface.smoothness * 7.0h));

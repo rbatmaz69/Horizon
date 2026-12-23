@@ -164,7 +164,7 @@ Shader "Horizon/Traffic"
             half4 Fragment(Varyings input) : SV_Target
             {
                 HorizonCarSurface surface = { input.base.rgb, input.finish.x, input.finish.y, input.finish.z };
-                half3 lit = HorizonCarLit(surface, input.positionWS, normalize(input.normalWS), input.ambient).rgb;
+                half3 lit = HorizonCarLit(surface, input.positionWS, SafeNormalize(input.normalWS), input.ambient).rgb;
                 return half4(MixFog(input.base.a > 0.5h ? input.base.rgb : HorizonMist(lit, input.positionWS), input.fogFactor), 1);
             }
             ENDHLSL

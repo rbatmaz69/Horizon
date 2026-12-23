@@ -103,7 +103,7 @@ Shader "Horizon/Plant"
 
                 InputData lighting = (InputData)0;
                 lighting.positionWS = input.positionWS;
-                lighting.normalWS = normalize(input.normalWS);
+                lighting.normalWS = SafeNormalize(input.normalWS);
                 lighting.viewDirectionWS = GetWorldSpaceNormalizeViewDir(input.positionWS);
                 lighting.shadowCoord = TransformWorldToShadowCoord(input.positionWS);
                 lighting.fogCoord = input.fogFactor;

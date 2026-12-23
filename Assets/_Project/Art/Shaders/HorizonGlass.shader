@@ -78,7 +78,7 @@ Shader "Horizon/Glass"
 
             half4 Fragment(Varyings input) : SV_Target
             {
-                half3 normal = normalize(input.normalWS);
+                half3 normal = SafeNormalize(input.normalWS);
                 half3 view = GetWorldSpaceNormalizeViewDir(input.positionWS);
                 half facing = saturate(dot(normal, view));
                 half away = 1.0h - facing;

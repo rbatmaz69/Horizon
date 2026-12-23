@@ -278,8 +278,11 @@ Shader "Horizon/Sky"
                     float angle = degrees(acos(clamp(dot(direction, -_HorizonSun.xyz), -1.0, 1.0)));
                     float inner = (42.6 - angle) / 2.6;
                     float outer = (angle - 50.2) / 3.4;
-                    float3 bow = exp(-pow((inner - float3(0.18, 0.48, 0.80)) / 0.21, 2.0))
-                               + exp(-pow((outer - float3(0.18, 0.48, 0.80)) / 0.21, 2.0)) * 0.3;
+                    // Squared by hand: pow of a negative number is not a number on a phone.
+                    float3 inside = (inner - float3(0.18, 0.48, 0.80)) / 0.21;
+                    float3 outside = (outer - float3(0.18, 0.48, 0.80)) / 0.21;
+                    float3 bow = exp(-inside * inside)
+                               + exp(-outside * outside) * 0.3;
                     float within = smoothstep(42.0, 36.0, angle) * 0.05;
                     colour += (bow * float3(0.26, 0.20, 0.24) + within) * _HorizonRainbow
                             * smoothstep(-0.02, 0.06, _HorizonSun.y) * smoothstep(-0.01, 0.05, direction.y);

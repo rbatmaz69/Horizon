@@ -86,7 +86,7 @@ Shader "Horizon/Fall"
                 half white = saturate(input.colour.g * 1.15h + (threads - 0.5h) * 2.4h - 0.12h);
 
                 Light sun = GetMainLight(TransformWorldToShadowCoord(input.positionWS));
-                half3 normal = normalize(input.normalWS);
+                half3 normal = SafeNormalize(input.normalWS);
 
                 // Light goes through it, so its dark side is not dark.
                 half3 lit = sun.color * sun.shadowAttenuation * (saturate(dot(normal, sun.direction)) * 0.7h + 0.3h)
