@@ -1,12 +1,15 @@
-The driver's seat is worth sitting in, and the picture no longer flickers.
+Horizon 1.0: free driving as before, and a racing career in the same world.
 
-- Fixed: fragments of trees flashing across the screen while driving
-- A cockpit of its own for each of the thirteen cars, with a clear view of the road
-- Working instruments that light up at night, rain on the windscreen and wipers
-- Seat height and width of view can be set
-- Indicators and a horn, and traffic that makes way
-- Traffic on the mountain road to the Weissjoch
-- 18 tasks in the journal: deliveries, clean drives and photo jobs, with five new gifts
-- Holds the frame rate by itself when a phone runs hot. This can be switched off
+- A career with fifty driver levels, 90 events and six bosses, and a ladder that shows every reward beforehand
+- Races against up to five rivals: circuits, sprints, knockouts, mountain duels, drag, drift, time trials and runs through traffic
+- Nitro, slipstream, and gears by hand if you like
+- Five new cars, eighteen in all, in the classes D, C, B, A and S
+- Tuning in nine areas with fine adjustment, and 285 parts, 24 vinyls, neon and mixed colours to dress a car in
+- New roads: the way down from the Weissjochring, an expressway in the east, a ring road and a freight yard in Hochstadt, and an airfield
+- 40 cameras, drift zones, timed stretches and ramps, meeting points, and rivals to challenge on the road
+- Navigation on both maps, signs with place names, and weather that changes by itself if you want it to
+- Races with everybody in the room over the same Wi-Fi
+
+Everybody begins the career with a first car, on an old save too: cars, paints and rims have to be earned again. What you discovered stays in the journal.
 
 Players on an older version cannot join a room with this one.

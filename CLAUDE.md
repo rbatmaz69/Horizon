@@ -1,13 +1,15 @@
 # Horizon
 
-An Android driving game about the *experience* of driving, not racing.
+An Android driving game: free driving through a beautiful open world, and a racing career in it.
 
 ## Concept
 
-The player steers a vehicle freely through a large, contiguous open world. There is no fixed
-goal and no time limit — what matters is the feeling of freedom, exploration, and the visual
-beauty of the world. The relaxed atmosphere of *Alto's Odyssey* or *Art of Rally*, applied to
-free-roam driving.
+The player steers a vehicle freely through a large, contiguous open world. Free driving has no fixed
+goal and no time limit: the relaxed atmosphere of *Alto's Odyssey* or *Art of Rally*. Beside it stands
+a career with a visible ladder: fifty driver levels, ninety events, twelve named rivals, eighteen cars
+to earn, to tune and to dress. **Neither may spoil the other.** Nobody is made to race, nothing is lost
+by losing, there is no real money and nothing to wait for, and whatever is still locked is shown with
+exactly what it asks for.
 
 ## World & environments
 
@@ -23,11 +25,11 @@ Transitions between zones must feel seamless, so the world reads as one whole.
 
 ## Gameplay
 
-- Free driving with no forced objective
+- Free driving with no forced objective, and races whenever the player wants one
 - Realistic but *accessible* handling — not arcade, not a hardcore simulation
 - Day/night cycle and dynamic weather (sunsets, rain, fog) for mood
 - Points of interest / viewpoints where the player can stop and enjoy the view
-- Later: photo mode; gentle progression (new vehicles, new regions) without pressure
+- A career: events, bosses, credits, tuning and looks. See *The career* and *Racing*
 
 ## Visual style
 
@@ -63,10 +65,13 @@ Horizon.World          -> Horizon.Core
 Horizon.World.Splines  -> Horizon.World, Unity.Splines (optional, see below)
 Horizon.Atmosphere     -> Horizon.Core
 Horizon.Music          no dependencies, not even the engine (the tunes and what plays them)
+Horizon.Net            no dependencies (the wire, the LAN transport, a room's race)
+Horizon.Career         no dependencies, not even the engine (levels, credits, events, the save file)
+Horizon.Racing         -> Core, Career, Input, Vehicle, World (courses, racing line, rivals, rules)
 Horizon.Updates        no dependencies (GitHub release feed)
 Horizon.Game           -> everything (leaf assembly: scene wiring, debug overlay)
 Horizon.EditorTools    -> everything (Editor platform only)
-Horizon.Bench          -> Horizon.Core, Horizon.Input, Horizon.Vehicle (compiled in the editor only)
+Horizon.Bench          -> everything but the editor tools (compiled in the editor only)
 ```
 
 Optional package integrations get their own assembly with a `defineConstraints` entry, so the
@@ -961,7 +966,7 @@ is a budget. That is what `LandRegion.Weissjochring`'s lower density bought.
 **The starting grid is data, not paint.** Twelve slots, staggered either side, six rows — and the
 poses come out of the same `CircuitMeshes.GridSlot` table the boxes are painted from. Two copies of
 that arithmetic would be twelve cars parked beside their boxes rather than on them: obvious in a
-picture and impossible to attribute, because each half looks right on its own. Nothing races yet;
+picture and impossible to attribute, because each half looks right on its own.
 `StartingGrid` exists because deriving those places later, off a finished mesh, would be guesswork —
 the argument `RoadCourse` already makes for carrying its features rather than re-reading them.
 
@@ -1448,7 +1453,7 @@ in every build. `AddFramedWindow` stands the pane on the wall.
 
 ## The modelled cars
 
-`Tools/Blender/cars/` builds all thirteen player cars from scripts and the dimensions `Export Car Dimensions`
+`Tools/Blender/cars/` builds all eighteen player cars from scripts and the dimensions `Export Car Dimensions`
 writes out of `CarProfile`, so wheelbase, track and hull cannot drift from the physics. `CarModels` uses
 the FBX where one exists and `CarMeshBuilder` where none does; traffic has models of its own, below. Submesh order is
 `CarMeshBuilder`'s, with the interior and the black trim appended after it. Paint is `Horizon/CarPaint`,
@@ -2747,7 +2752,7 @@ That last pair is what says the new lanes were baked against the right `RoadShap
 `CheckLanesFollowTheTrunkRoad` exists for, on a road that had been in its list, uselessly, since before
 it carried anything.
 
-**Both circuits are empty on purpose.** The Weissjoch has its lanes from `Interchange`, not from a fork.
+**Both circuits are empty of traffic on purpose.** The Weissjoch has its lanes from `Interchange`, not from a fork.
 
 ## The car in its own shadow
 
@@ -3295,9 +3300,9 @@ seventy-five kilometres of road, four towns, nine bores and something over fifty
 with no signs on it does not read as a quiet road. It reads as a road nobody has finished building,
 which is most of what "it looks like a beta" meant.
 
-**Everything is a pictogram, and that is a constraint rather than a style.** There is no world-space
-text rendering anywhere in this project and adding one would mean a font atlas, a second material and
-a per-sign mesh. A silhouette costs six triangles, survives being twenty pixels wide and needs no
+**Everything but the boards at a fork is a pictogram, and that is a constraint rather than a style.**
+Text rendering would mean a font atlas, a second material and a per-sign mesh; a place name is drawn in
+strokes instead, see *The rings and the race city*. A silhouette costs six triangles, survives being twenty pixels wide and needs no
 language — the argument `MapGraphic` already makes for drawing its marks as shapes rather than as four
 colours of one diamond.
 
@@ -3312,13 +3317,9 @@ where the houses start and a bake marks a corner already under the wheels, so a 
 the road to find easier ground would be marking somewhere else. Where the spot is not clear they are
 dropped, and the count is in the log.
 
-**Three kinds, and the fourth is missing on purpose.** A board that *points* has to know which way,
-and which side a branch leaves on is the one thing about a fork `RoadCourse` does not record —
-`AddJunction` takes a name and a reach, and `RoadFeature.Side`, the field that would carry it, is set
-by filling stations alone. Guessing would make the single sign in this world whose entire job is to
-point the single sign that points wrong, at three forks, for ever. The honest version is a side
-threaded through `AddJunction`'s eight call sites and it is its own change. **Portal boards are bores
-only** for the same kind of reason: the pictogram is an arch and a viaduct is not one.
+**Three kinds here, and the boards that point are made somewhere else.** Which side a branch leaves on is the one
+thing about a fork `RoadCourse` does not record, so `PrototypeSetup.Directions.cs` measures it off the roads' own
+paths, fork by fork, and nobody has to say it. **Portal boards are bores only**: the pictogram is an arch and a viaduct is not one.
 
 **A bake points at the centre of the curve, which is why one board does for both directions.** The
 inside of a bend is in the same place whichever way you drive through it, so the pointer is a
@@ -3706,7 +3707,7 @@ twelve bobbing at a pontoon, and it is its own change.
 
 ## The menu
 
-**Twelve pages, each a column down the left and the world to the right of it.** `MenuUiSetup.Page` draws the shade
+**Every page is a column down the left and the world to the right of it.** `MenuUiSetup.Page` draws the shade
 and hands back the column; a page is what is shown, so `Register` takes the column's parent. The title and the way
 back stand in the same place everywhere, which is why Back is not in the column. A column has 880 units, and
 `ValidatePageHeights` lays out every tab in turn to measure it. The map, the photo page and the layout page have
@@ -3758,7 +3759,7 @@ springs would hold them. The real one stays parked in the world.
   touch. Fuel comes back by itself when it is low.
 - **A destination is a point and not a route.** Tapping the map sets it, and the pin rides the rim of the minimap when
   the place is off it. `Destination` is static and is not saved.
-- **`DriveHints` is seven lines and leaves by itself.** A step already done is skipped, and it never stops the car.
+- **`DriveHints` is eight lines and leaves by itself.** A step already done is skipped, and it never stops the car.
 
 ## Before it starts
 
@@ -4097,6 +4098,92 @@ the two have to be changed together.
 Pictures go to the gallery through `MediaStore` from Android 10, which needs no permission; before that, and in the
 editor, to `persistentDataPath`.
 
+## The career
+
+- **`Horizon.Career` holds every rule and no picture**, and knows no engine, so `Tools/CareerSim` can play a
+  thousand careers in a second: `dotnet run --project Tools/CareerSim`. It says how many hours each kind of player
+  needs, whether anybody gets stuck and how often a race has to be driven twice. **Run it after touching a price, a
+  reward or `LevelCurve`.** `Validate Career` asks the built world the rest: does every course exist, is every bonus
+  within reach, has every text a German one.
+- **Reputation is never spent and never lost.** It makes the level, and a level opens things. Credits buy them.
+- `CareerBook` is the only door to it for the running game. The save is `career.json` in `persistentDataPath`, written
+  beside itself and moved into place, with the one before kept. `PlayerPrefs` keeps settings and the journal.
+- **An unknown version is refused and not guessed at.** A new field needs a default that means "as before".
+- Everything a save holds by index is appended to and never inserted into: cars, paints, rims, parts, looks. Events,
+  spots and chapters are held by their id.
+- What is still locked can be tried on. `StartScreen`'s `try…` fields are what is on the car only to be looked at;
+  nothing in the save may change while one is set, and a race clears all of them.
+
+## Racing
+
+- **A course is authored as pieces of roads** in `PrototypeSetup.Racing.cs` and baked by `RaceRouteBuilder` into
+  arrays at one even spacing: centre, width, racing line, curvature. An event names a course by id.
+  `Rebuild Race Courses Only` takes half a minute.
+- **Rivals are cars with the player's own physics**, driven by `RivalDriver` along `SpeedProfile`. Past 170 m from the
+  player they run along the line on rails, because the road under them may not be loaded. They are helped or slowed by
+  at most four per cent for the player's sake, and not at all on hard.
+- `RaceSession` is the rules and moves nobody, so a dead heat or a lost packet can be tried without a world.
+- **`RaceDirector.GiveBack` returns whatever a race borrowed**: hour, sky, traffic, gears, fuel, configuration. Anything
+  new a race changes is given back there, or it leaks into free driving.
+- **`Measure Rivals` drives every course with every class it is raced in** and says who arrived, who had to be put back
+  and where. A road, a mouth or a tyre that changes wants it run again. Several copies of the project can share it with
+  `-benchPart 1/3`.
+- `BuildSlipRoads` paves the corner wherever a course turns off at speed. Rivals took off over the verge there.
+- The class is worked out from the configuration by `PerformanceIndex`: D to 439, C to 539, B to 649, A to 779, then S.
+  A car too good for an event is throttled to its ceiling on a copy (`CarTuning.BringTo`).
+
+### Nitro, tow and gears
+
+`NitroSystem` fills by driving well: a slide, a tow, a close pass. Most of the push is torque and goes through the tyres.
+`DrivingSkills` is what stands between the thumb and it. Gears by hand are a choice, and given in a drag race.
+
+## Tuning and looks
+
+- **`CarTuning.Build` works on a copy; the asset is never touched.** More grip brings the centre of mass down with it, so
+  no part brings a car nearer to tipping. `Validate Tuning` builds every car at every stage and asks that, whether it
+  sits on its floor, and whether it stays within two classes.
+- **Bolted-on parts come out of one Blender script, `parts.py`, which knows no car by name.** It feels along the finished
+  bodywork, so a new car gets its parts by existing. `CarDresser` joins what is chosen into one mesh of three materials.
+- Vinyls are `VinylPainter`: three masks and a number in one texture, coloured in the shader.
+- `Render Look Sheets` shows every car with every part. Raise `CarLooks.Version` when the painter changes.
+- A mixed colour lies over every paint, so whoever sets a paint has to hand the dresser the look again.
+
+## The rings and the race city
+
+- **The Nordabfahrt closes the western half and the Ostschnellstraße the eastern one**, so the map is two rings that
+  share Hochstadt. Both hang off existing roads through `PrototypeSetup.NewRoads.cs`, one `AddedRoad` each.
+- Hochstadt has a ring of four-lane streets round its grid, a freight yard with a drift course in the south, and an
+  airfield with a runway for drag races beside the Schnellstraße.
+- **Place names on boards are strokes** (`RoadLettering`, over `Core.StrokeFont`): bars in the sign's own mesh, with no font
+  and no draw call.
+- Neon is window glass with a mark in its vertices (`AddNeon`), so a street of it costs no draw call either.
+
+## The open world
+
+- `SpotCatalog` lists forty cameras, drift zones, timed stretches and ramps. Driving through is taking part; three stars
+  each. `SpotDirector` watches them while nobody races.
+- **The five rivals' cars are the same five a race uses.** `FreeRoam` parks four at the nearest meeting point and sends one
+  out to be met; flash the lamps behind it (F, or the button) and it is a duel. A race takes all of them first.
+
+## Racing together
+
+`RaceRoom` in `Horizon.Net` is one race as a picture that is sent again and again, like the rest of a room: which race,
+how long until green, how far everybody is. A lost packet is a fifth of a second and never a lost start.
+
+- **Everybody times themselves.** The host only collects, and the result is the same on every device because it is one list.
+- The cars stay ghosts for one another, and such a race pays nothing: it could be given away between friends.
+- **Peer numbers are given out again**, so a race's row can belong to somebody who has left. Only a row still waiting for
+  the lights begins a race on this device.
+- `Validate Shared Races` runs eight devices with up to two fifths of the packets lost; `Drive a Shared Race` goes through the
+  pages as host and as guest. None of it has been driven on two real phones.
+- The protocol is at version 2. A build with another version is told so and cannot join.
+
+## Trying it without a phone
+
+- `Drive the Career Flow`, `Drive the Open World` and `Drive a Shared Race` play the game through its own pages in Play mode and
+  end with a count of what was wrong. In batch they take one to four minutes and `-only` picks a part.
+- `Measure a Race's Frames` wants under a hundred bytes of garbage a frame, with a full field on the road.
+
 ## A connection that stopped short
 
 **`ConnectTo` promises in its own remarks that "the tangent points are exact, so the walk ends on the
@@ -4279,11 +4366,9 @@ failure mode is a room that disagrees with itself and no way to tell which end i
 `Room` message that buys this, and every other decision in the protocol leans on it.
 
 **A remote car has no `VehicleController`, and that is the single most important thing about it.**
-Seventeen places in this project resolve the player's car with `FindFirstObjectByType<VehicleController>()`
-— the instruments, the fuel gauge, the minimap, the lap timer, the traffic recycler, the haptics — and
-`InstrumentCluster` repeats the search every frame until it finds one. A second controller in the scene
-turns every one of those into a coin toss whose losing side is a rev counter reading a friend's engine.
-So a remote car is a pool of dumb transforms and all seventeen are untouched.
+It would be simulated, which the next paragraph rules out. Rivals do have one, so **the player's car is
+`PlayerVehicle.Current` and never a scene search**: a search hands back whichever controller it meets first,
+and that is a rev counter reading somebody else's engine.
 
 **Nor does it simulate.** Feeding one through `SetInput` with the sender's pedals is the tempting design
 because that seam already exists — and two devices integrating the same car from the same inputs come
