@@ -49,6 +49,8 @@ namespace Horizon.Game
         private bool arranging;
 
         /// <summary>Shows the controls behind the page they are moved on, although the game is paused.</summary>
+        public bool Arranging => arranging;
+
         public void SetArranging(bool value)
         {
             arranging = value;

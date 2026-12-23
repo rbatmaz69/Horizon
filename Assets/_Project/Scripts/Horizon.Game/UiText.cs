@@ -35,7 +35,8 @@ namespace Horizon.Game
         public static string Of(string english)
         {
             if (Current == UiLanguage.German && english != null
-                && (German.TryGetValue(english, out string german) || Career.TryGetValue(english, out german)))
+                && (German.TryGetValue(english, out string german) || Career.TryGetValue(english, out german)
+                    || Roaming.TryGetValue(english, out german)))
             {
                 return german;
             }

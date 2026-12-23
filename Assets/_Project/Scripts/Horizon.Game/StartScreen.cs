@@ -432,7 +432,7 @@ namespace Horizon.Game
                 if (hours.HasValue && timeOfDay != null)
                 {
                     timeOfDay.TimeOfDayHours = hours.Value;
-                    timeOfDay.Overcast = PlayerChoices.OvercastFor(weather ?? PlayerChoices.Weather);
+                    timeOfDay.Overcast = PlayerChoices.OvercastFor(weather ?? PlayerChoices.WeatherNow);
                     timeOfDay.Apply();
                 }
 
@@ -586,7 +586,7 @@ namespace Horizon.Game
             }
 
             timeOfDay.TimeOfDayHours = Mathf.Repeat(PlayerChoices.Hours, 24f);
-            timeOfDay.Overcast = PlayerChoices.OvercastFor(PlayerChoices.Weather);
+            timeOfDay.Overcast = PlayerChoices.OvercastFor(PlayerChoices.WeatherNow);
             timeOfDay.Apply();
         }
 
@@ -625,7 +625,7 @@ namespace Horizon.Game
             Highlight(cabinRows, ShownCabin);
             Highlight(carRows, ShownCar(cars));
             Highlight(placeRows, PlayerChoices.SpawnIn(places));
-            Highlight(weatherRows, (int)PlayerChoices.WeatherNow);
+            Highlight(weatherRows, PlayerChoices.WeatherButton);
             Highlight(qualityRows, (int)PlayerChoices.Quality);
 
             // The paint swatches carry their own colour, so tinting them to show selection would repaint
@@ -644,7 +644,7 @@ namespace Horizon.Game
             SetText(carLabel, bodySet != null ? UiText.Of(bodySet.NameOf(PlayerChoices.CarIn(cars))) : "—");
             SetText(paintLabel, chosenPaint < paintNames.Length ? UiText.Of(paintNames[chosenPaint]) : "—");
             SetText(placeLabel, NameOfPlace(PlayerChoices.SpawnIn(places)));
-            SetText(weatherLabel, UiText.Of(PlayerChoices.WeatherNames[(int)PlayerChoices.WeatherNow]));
+            SetText(weatherLabel, UiText.Of(PlayerChoices.WeatherNames[PlayerChoices.WeatherButton]));
             SetText(qualityLabel, UiText.Of(PlayerChoices.QualityNames[(int)PlayerChoices.Quality]));
 
             ShowChosenPlace();

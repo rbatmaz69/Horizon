@@ -101,6 +101,7 @@ namespace Horizon.Game
         private bool hasLastSent;
 
         private WeatherPreset restoreWeather;
+        private bool restoreChanges;
         private float restoreHours;
         private bool hasRestore;
 
@@ -1160,6 +1161,8 @@ namespace Horizon.Game
             }
 
             restoreWeather = PlayerChoices.Weather;
+            restoreChanges = PlayerChoices.WeatherChanges;
+            PlayerChoices.WeatherChanges = false;
             restoreHours = timeOfDay != null ? timeOfDay.TimeOfDayHours : PlayerChoices.Hours;
             hasRestore = true;
         }
@@ -1173,9 +1176,13 @@ namespace Horizon.Game
 
             hasRestore = false;
 
-            if (pauseMenu != null && PlayerChoices.Weather != restoreWeather)
+            if (pauseMenu != null)
             {
                 pauseMenu.SetWeather((int)restoreWeather);
+                if (restoreChanges)
+                {
+                    pauseMenu.SetWeather(PlayerChoices.WeatherNames.Length - 1);
+                }
             }
 
             if (timeOfDay != null)

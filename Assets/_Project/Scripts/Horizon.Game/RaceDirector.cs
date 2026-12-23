@@ -190,6 +190,7 @@ namespace Horizon.Game
         private void StartLeg()
         {
             GiveBack();
+            FreeRoam.Current?.Release();
             Route = RouteOf(leg == 1 && !string.IsNullOrEmpty(Event.SecondRoute) ? Event.SecondRoute : Event.Route);
             RaceMode mode = ModeOfLeg;
             int rivals = EventSpec.FieldIn(mode) ? Mathf.Min(Event.IsBoss ? 1 : Event.Rivals, FieldLimit()) : 0;
@@ -240,6 +241,7 @@ namespace Horizon.Game
             menu?.Resume();
             rig?.SnapToTarget();
             MapRoute.ShowCourse(Route);
+            world.Dressing?.Dress(Route, PlayerChoices.Quality == QualityPreset.Low ? 0.2f : 0.35f + 0.13f * (int)Event.Class);
             Began?.Invoke();
         }
 
@@ -465,6 +467,7 @@ namespace Horizon.Game
             bool racing = Session.Phase == RacePhase.Running || Session.Phase == RacePhase.Over;
             Vector3 eye = vehicle.transform.position;
             See(eye);
+            world.Dressing?.Look(eye);
 
             Session.Follow(0, eye, vehicle.ForwardSpeed, dt);
             RaceTracker own = Session.Of(0);
@@ -790,6 +793,11 @@ namespace Horizon.Game
             }
 
             MapRoute.Clear();
+            if (world != null && world.Dressing != null)
+            {
+                world.Dressing.Clear();
+            }
+
             Session.Ended -= OnEnded;
             Session.Green -= OnGreen;
             for (int i = 0; world != null && i < world.RivalCount; i++)
@@ -840,7 +848,7 @@ namespace Horizon.Game
             {
                 clock.Running = true;
                 clock.TimeOfDayHours = hoursBefore;
-                clock.Overcast = PlayerChoices.OvercastFor(PlayerChoices.Weather);
+                clock.Overcast = PlayerChoices.OvercastFor(PlayerChoices.WeatherNow);
                 clock.Apply();
             }
 

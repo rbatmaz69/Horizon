@@ -66,6 +66,7 @@ namespace Horizon.Game
         private const string SpawnKey = "Horizon.Spawn";
         private const string HoursKey = "Horizon.TimeOfDay";
         private const string WeatherKey = "Horizon.Weather";
+        private const string WeatherChangesKey = "Horizon.WeatherChanges";
         private const string QualityKey = "Horizon.Quality";
         private const string NameKey = "Horizon.Name";
 
@@ -193,7 +194,17 @@ namespace Horizon.Game
         public static WeatherPreset? WeatherForNow { get; set; }
 
         /// <summary>What is overhead now. Everything that acts on the weather reads this one.</summary>
-        public static WeatherPreset WeatherNow => WeatherForNow ?? Weather;
+        public static WeatherPreset WeatherNow => WeatherForNow ?? (WeatherChanges ? WeatherPassing : Weather);
+
+        /// <summary>The sky is left to itself. <see cref="WeatherDrift"/> decides what comes next.</summary>
+        public static bool WeatherChanges { get; set; }
+
+        /// <summary>What it has come to by itself. Not saved.</summary>
+        public static WeatherPreset WeatherPassing { get; set; }
+
+        /// <summary>Which weather button is the one in force.</summary>
+        public static int WeatherButton =>
+            WeatherForNow == null && WeatherChanges ? WeatherNames.Length - 1 : (int)WeatherNow;
 
         /// <summary>Whether the best lap drives along on a circuit.</summary>
         public static bool Ghost { get; set; } = true;
@@ -449,6 +460,8 @@ namespace Horizon.Game
             Weather = (WeatherPreset)Mathf.Clamp(
                 PlayerPrefs.GetInt(WeatherKey, (int)WeatherPreset.Clear),
                 (int)WeatherPreset.Clear, (int)WeatherPreset.Rain);
+            WeatherChanges = PlayerPrefs.GetInt(WeatherChangesKey, 0) != 0;
+            WeatherPassing = Weather;
 
             Quality = (QualityPreset)Mathf.Clamp(
                 PlayerPrefs.GetInt(QualityKey, (int)FirstQuality),
@@ -520,6 +533,7 @@ namespace Horizon.Game
             PlayerPrefs.SetInt(SpawnKey, Spawn);
             PlayerPrefs.SetFloat(HoursKey, Hours);
             PlayerPrefs.SetInt(WeatherKey, (int)Weather);
+            PlayerPrefs.SetInt(WeatherChangesKey, WeatherChanges ? 1 : 0);
             PlayerPrefs.SetInt(QualityKey, (int)Quality);
             PlayerPrefs.SetString(NameKey, Name != null ? Name : string.Empty);
             PlayerPrefs.SetFloat(MasterVolumeKey, MasterVolume);
@@ -607,8 +621,8 @@ namespace Horizon.Game
             }
         }
 
-        /// <summary>What the weather buttons say. Index matches <see cref="WeatherPreset"/>.</summary>
-        public static readonly string[] WeatherNames = { "Clear", "Hazy", "Overcast", "Rain" };
+        /// <summary>What the weather buttons say. Index matches <see cref="WeatherPreset"/>, and the last leaves it to the sky.</summary>
+        public static readonly string[] WeatherNames = { "Clear", "Hazy", "Overcast", "Rain", "Changing" };
 
         /// <summary>
         /// The quality a phone starts on before anybody has chosen one. A phone sold with four gigabytes reports

@@ -453,11 +453,21 @@ namespace Horizon.Game
                 return;
             }
 
+            WeatherPreset before = PlayerChoices.WeatherNow;
             PlayerChoices.WeatherForNow = null;
-            PlayerChoices.Weather = (WeatherPreset)Mathf.Clamp(
-                preset, (int)WeatherPreset.Clear, (int)WeatherPreset.Rain);
+            PlayerChoices.WeatherChanges = preset > (int)WeatherPreset.Rain;
+            if (PlayerChoices.WeatherChanges)
+            {
+                // It goes on from whatever is overhead.
+                PlayerChoices.WeatherPassing = before;
+            }
+            else
+            {
+                PlayerChoices.Weather = (WeatherPreset)Mathf.Max(preset, (int)WeatherPreset.Clear);
+            }
 
-            timeOfDay.Overcast = PlayerChoices.OvercastFor(PlayerChoices.Weather);
+
+            timeOfDay.Overcast = PlayerChoices.OvercastFor(PlayerChoices.WeatherNow);
             timeOfDay.Apply();
 
             PlayerChoices.Save();
