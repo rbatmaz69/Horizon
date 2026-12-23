@@ -259,16 +259,7 @@ namespace Horizon.Vehicle
             Body body = bodies[bodyIndex];
             ActiveBody = bodyIndex;
 
-            if (body.WheelMesh != null)
-            {
-                for (int i = 0; i < wheelFilters.Length; i++)
-                {
-                    if (wheelFilters[i] != null)
-                    {
-                        wheelFilters[i].sharedMesh = body.WheelMesh;
-                    }
-                }
-            }
+            FitWheels();
 
             // Where each wheel stands, from the body's own config. At run time the controller moves the
             // pivots every step anyway; this is what puts a remote car and an edit-time preview on the
@@ -334,6 +325,63 @@ namespace Horizon.Vehicle
         /// class is editor-only and this one has to run in a build. Both are zero and neither can move:
         /// the paint is the first submesh a body writes.</para>
         /// </summary>
+        /// <summary>Which wheel is on the car: 0 its own, n the one body n - 1 was drawn with.</summary>
+        public int ActiveRim { get; private set; }
+
+        /// <summary>The body as it stands, for whoever wants to put a copy of it somewhere.</summary>
+        public GameObject ActiveRoot =>
+            ActiveBody >= 0 && ActiveBody < BodyCount ? bodies[ActiveBody].Root : null;
+
+        public MeshFilter WheelFilter(int index) =>
+            index >= 0 && index < wheelFilters.Length ? wheelFilters[index] : null;
+
+        public VehicleConfig ConfigOf(int bodyIndex) =>
+            bodyIndex >= 0 && bodyIndex < BodyCount ? bodies[bodyIndex].Config : null;
+
+        public void SetRim(int rim)
+        {
+            ActiveRim = Mathf.Clamp(rim, 0, BodyCount);
+            if (ActiveBody >= 0)
+            {
+                FitWheels();
+            }
+        }
+
+        /// <summary>
+        /// Another car's wheel is scaled to the size of this car's own, tyre included, so a choice of rim
+        /// is a choice of looks: the radius the physics rolls on never moves.
+        /// </summary>
+        private void FitWheels()
+        {
+            Mesh own = bodies[ActiveBody].WheelMesh;
+            Mesh mesh = ActiveRim > 0 && ActiveRim <= BodyCount ? bodies[ActiveRim - 1].WheelMesh : own;
+            if (own == null || mesh == null)
+            {
+                return;
+            }
+
+            Vector3 from = mesh.bounds.size;
+            Vector3 to = own.bounds.size;
+            var fit = mesh == own
+                ? Vector3.one
+                : new Vector3(
+                    to.x / Mathf.Max(0.01f, from.x), to.y / Mathf.Max(0.01f, from.y), to.y / Mathf.Max(0.01f, from.y));
+
+            for (int i = 0; i < wheelFilters.Length; i++)
+            {
+                if (wheelFilters[i] == null)
+                {
+                    continue;
+                }
+
+                wheelFilters[i].sharedMesh = mesh;
+
+                // A remote car's left-hand wheels are mirrored by this same scale.
+                float side = wheelFilters[i].transform.localScale.x < 0f ? -1f : 1f;
+                wheelFilters[i].transform.localScale = new Vector3(fit.x * side, fit.y, fit.z);
+            }
+        }
+
         private const int CarBodySubmesh = 0;
     }
 }

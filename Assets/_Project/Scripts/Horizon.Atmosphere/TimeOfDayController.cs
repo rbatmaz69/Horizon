@@ -195,6 +195,12 @@ namespace Horizon.Atmosphere
                 return;
             }
 
+            if (studio)
+            {
+                ApplyStudio();
+                return;
+            }
+
             float t = NormalizedTime;
             float sunDim = 1f - Overcast * 0.75f;
             lastAppliedHours = TimeOfDayHours;
@@ -539,6 +545,67 @@ namespace Horizon.Atmosphere
         }
 
         private static readonly int MistId = Shader.PropertyToID("_HorizonMist");
+
+        private bool studio;
+
+        /// <summary>
+        /// The garage's light in place of the hour's.
+        ///
+        /// <para>It lives here because this class is the only writer of the sun, the ambient, the fog and the
+        /// sky's globals. The car paint reflects those globals, so a studio that brought lamps of its own
+        /// and left them alone would show a car with the evening outside in its doors.</para>
+        /// </summary>
+        public bool Studio
+        {
+            get => studio;
+            set
+            {
+                if (studio == value)
+                {
+                    return;
+                }
+
+                studio = value;
+                lastEnvironmentHours = float.NaN;
+                lastEnvironmentAt = float.NegativeInfinity;
+                Apply();
+            }
+        }
+
+        private void ApplyStudio()
+        {
+            var key = new Color(1f, 0.955f, 0.89f);
+
+            if (sun != null)
+            {
+                RenderSettings.sun = sun;
+                sun.transform.rotation = Quaternion.Euler(47f, 38f, 0f);
+                sun.color = key;
+                sun.intensity = 1.25f;
+                sun.shadows = Shadows ? LightShadows.Soft : LightShadows.None;
+                sun.enabled = true;
+            }
+
+            RenderSettings.fog = false;
+            RenderSettings.fogColor = new Color(0.20f, 0.17f, 0.15f);
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = new Color(0.60f, 0.58f, 0.58f);
+            RenderSettings.ambientEquatorColor = new Color(0.44f, 0.41f, 0.40f);
+            RenderSettings.ambientGroundColor = new Color(0.25f, 0.21f, 0.19f);
+
+            // A light wall round a dark ceiling: that edge is what a car's flank shows in a studio.
+            Shader.SetGlobalVector(SkyHorizonId, (Vector4)new Color(0.80f, 0.74f, 0.68f).linear);
+            Shader.SetGlobalVector(SkyZenithId, (Vector4)new Color(0.17f, 0.16f, 0.17f).linear);
+            Shader.SetGlobalVector(CloudLitId, (Vector4)new Color(0.5f, 0.47f, 0.45f).linear);
+            Shader.SetGlobalVector(CloudShadeId, (Vector4)new Color(0.4f, 0.37f, 0.36f).linear);
+            Vector3 toSun = sun != null ? -sun.transform.forward : Vector3.up;
+            Shader.SetGlobalVector(SunId, new Vector4(toSun.x, toSun.y, toSun.z, 2.5f));
+            Shader.SetGlobalVector(SunTintId, new Vector4(key.r, key.g, key.b, 1f));
+            Shader.SetGlobalFloat(OvercastId, 0f);
+            Shader.SetGlobalVector(MistId, Vector4.zero);
+
+            RefreshEnvironment();
+        }
 
         /// <summary>
         /// Mist on low ground from first light until the sun has burnt it off. The air's own colour and a

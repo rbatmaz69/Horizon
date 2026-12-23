@@ -20,6 +20,9 @@ namespace Horizon.Game
         [Tooltip("Streaming updates per second.")]
         [SerializeField] private float updatesPerSecond = 4f;
 
+        /// <summary>Set while the camera is away in the garage, so the world round the car stays loaded.</summary>
+        public static bool Hold { get; set; }
+
         private Transform viewer;
         private float countdown;
 
@@ -63,7 +66,14 @@ namespace Horizon.Game
                 return;
             }
 
-            countdown -= Time.deltaTime;
+            if (Hold)
+            {
+                return;
+            }
+
+            // Unscaled: choosing a place happens in a paused menu, and on scaled time the world round
+            // the new place only arrived once the car was driven.
+            countdown -= Time.unscaledDeltaTime;
             if (countdown > 0f)
             {
                 return;
