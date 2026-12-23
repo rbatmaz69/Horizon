@@ -1,3 +1,6 @@
+using System.Collections.Generic;
+using Horizon.Career;
+using Horizon.Racing;
 using Horizon.Vehicle;
 using Horizon.World;
 using UnityEngine;
@@ -65,6 +68,28 @@ namespace Horizon.Game
         [SerializeField] private Text footer;
         [SerializeField] private GameObject clearButton;
 
+        [Header("Races")]
+        [SerializeField] private Image[] badges = new Image[0];
+        [SerializeField] private Text[] badgeLetters = new Text[0];
+        [SerializeField] private EventsScreen events;
+        [SerializeField] private Text filterLabel;
+
+        private static readonly string[] Filters = { "Races: open", "Races: all", "Challenges", "Races: none" };
+
+        /// <summary>One start line, and the event that is offered there.</summary>
+        private struct Gate
+        {
+            public Vector2 At;
+            public EventSpec Event;
+            public SpotSpec Spot;
+            public string Meeting;
+            public bool Open;
+            public int Count;
+        }
+
+        private readonly List<Gate> gates = new List<Gate>();
+        private int filter;
+
         private const float TapReach = 46f;
         private const float LetterWidth = 11.5f;
         private const float KeyWidth = 460f;
@@ -92,13 +117,173 @@ namespace Horizon.Game
 
             if (vehicle == null)
             {
-                vehicle = FindFirstObjectByType<VehicleController>();
+                vehicle = PlayerVehicle.Current;
             }
 
             // Opened on the car rather than on the whole world. Somebody who taps a minimap is asking
             // about where they are; the Fit button is one press away for the other question.
+            FindGates();
             CentreOnCar();
         }
+
+        public void CycleFilter()
+        {
+            filter = (filter + 1) % Filters.Length;
+            FindGates();
+            Refresh();
+        }
+
+        /// <summary>One badge to a start line. The first race there that is still to be won is the one it stands for.</summary>
+        private void FindGates()
+        {
+            gates.Clear();
+            if (filterLabel != null)
+            {
+                filterLabel.text = UiText.Of(Filters[filter]);
+            }
+
+            var world = FindFirstObjectByType<RaceWorld>(FindObjectsInactive.Include);
+            if (world == null || filter == Filters.Length - 1)
+            {
+                return;
+            }
+
+            CareerState state = CareerBook.State;
+            FindSpots(state);
+            if (filter == 2)
+            {
+                return;
+            }
+
+            foreach (EventSpec spec in EventCatalog.All)
+            {
+                RaceRoute route = world.Routes.Find(spec.Route);
+                bool open = CareerRules.LockOf(state, spec).Open;
+                if (route == null || (filter == 0 && !open))
+                {
+                    continue;
+                }
+
+                Vector3 line = route.CentreAt(route.StartAt);
+                var at = new Vector2(line.x, line.z);
+                bool fresh = !state.Beaten(spec.Id);
+                int same = gates.FindIndex(g => g.Event != null && (g.At - at).sqrMagnitude < 90f * 90f);
+                if (same < 0)
+                {
+                    gates.Add(new Gate { At = at, Event = spec, Open = open, Count = 1 });
+                    continue;
+                }
+
+                Gate gate = gates[same];
+                gate.Count++;
+                bool better = (open && fresh) && !(gate.Open && !state.Beaten(gate.Event.Id));
+                if (better || (open && !gate.Open))
+                {
+                    gate.Event = spec;
+                    gate.Open = open;
+                }
+
+                gates[same] = gate;
+            }
+        }
+
+        /// <summary>The meeting points always, and the challenges when they are what is asked for.</summary>
+        private void FindSpots(CareerState state)
+        {
+            var open = FindFirstObjectByType<OpenWorld>(FindObjectsInactive.Include);
+            if (open == null)
+            {
+                return;
+            }
+
+            for (int i = 0; filter == 2 && i < open.SpotCount; i++)
+            {
+                Vector3 at = open.Spot(i).Middle;
+                SpotSpec spec = SpotCatalog.Find(open.Spot(i).Id);
+                gates.Add(new Gate
+                {
+                    At = new Vector2(at.x, at.z), Spot = spec, Open = state.StarsOf(spec.Id) < 3,
+                });
+            }
+
+            for (int i = 0; i < open.MeetingCount; i++)
+            {
+                Vector3 at = open.Meeting(i).Middle;
+                gates.Add(new Gate { At = new Vector2(at.x, at.z), Meeting = open.Meeting(i).Name, Open = true });
+            }
+        }
+
+        private static readonly Color[] SpotTints =
+        {
+            new Color(0.86f, 0.22f, 0.18f), new Color(0.86f, 0.36f, 0.62f), new Color(0.24f, 0.52f, 0.90f),
+            new Color(0.92f, 0.68f, 0.18f),
+        };
+
+        private static readonly string[] SpotLetters = { "S", "D", "T", "J" };
+
+        private void PlaceGates()
+        {
+            Rect page = ((RectTransform)graphic.transform).rect;
+            int used = 0;
+            for (int i = 0; i < gates.Count && used < badges.Length; i++)
+            {
+                Vector2 at = graphic.LocalPointOf(gates[i].At);
+                if (!page.Contains(at))
+                {
+                    continue;
+                }
+
+                Gate gate = gates[i];
+                Color tint = gate.Spot != null ? SpotTints[(int)gate.Spot.Kind]
+                    : gate.Meeting != null ? new Color(0.50f, 0.34f, 0.80f) : EventWords.ClassTints[(int)gate.Event.Class];
+                tint.a = gates[i].Open ? 1f : 0.4f;
+                badges[used].color = tint;
+                badges[used].rectTransform.anchoredPosition = at;
+                badgeLetters[used].text = gate.Spot != null ? SpotLetters[(int)gate.Spot.Kind]
+                    : gate.Meeting != null ? "M" : gates[i].Event.IsBoss ? "!" : gates[i].Event.Class.ToString();
+                badges[used].gameObject.SetActive(true);
+                used++;
+            }
+
+            for (; used < badges.Length; used++)
+            {
+                badges[used].gameObject.SetActive(false);
+            }
+        }
+
+        private bool TapGate(Vector2 tap)
+        {
+            int found = -1;
+            float best = 34f;
+            for (int i = 0; i < gates.Count; i++)
+            {
+                float away = (graphic.LocalPointOf(gates[i].At) - tap).magnitude;
+                if (away < best)
+                {
+                    best = away;
+                    found = i;
+                }
+            }
+
+            if (found < 0 || events == null || RaceDirector.IsRacing)
+            {
+                return false;
+            }
+
+            if (gates[found].Event == null)
+            {
+                Gate gate = gates[found];
+                Destination.Set(gate.At, gate.Spot != null
+                    ? $"{UiText.Of(gate.Spot.Name)}  {CareerBook.State.StarsOf(gate.Spot.Id)}/3"
+                    : string.Format(UiText.Of("Street meet {0}"), UiText.Of(gate.Meeting)));
+                Refresh();
+                return true;
+            }
+
+            events.OpenOn(gates[found].Event);
+            return true;
+        }
+
 
         /// <summary>Wired to the map page's own buttons, so each is one baked call.</summary>
         public void ZoomIn()
@@ -164,6 +349,11 @@ namespace Horizon.Game
             if (eventData.dragging || graphic == null || graphic.Map == null
                 || !RectTransformUtility.ScreenPointToLocalPointInRectangle(
                     (RectTransform)graphic.transform, eventData.position, eventData.pressEventCamera, out Vector2 tap))
+            {
+                return;
+            }
+
+            if (TapGate(tap))
             {
                 return;
             }
@@ -387,6 +577,7 @@ namespace Horizon.Game
                 }
             }
 
+            PlaceGates();
             PlaceCar();
             PlaceDestination();
         }

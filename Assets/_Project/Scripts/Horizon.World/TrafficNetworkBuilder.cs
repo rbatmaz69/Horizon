@@ -174,6 +174,80 @@ namespace Horizon.World
             }
         }
 
+        /// <summary>Where one end of a <see cref="LinkRoad"/> hangs on what is already there.</summary>
+        public readonly struct Joint
+        {
+            /// <summary>The road it is on, or null for a town's node and for a dead end.</summary>
+            public readonly IRoadPath Road;
+
+            public readonly RoadShape Shape;
+
+            /// <summary>How far along that road, or less than nothing for wherever its own lanes stop.</summary>
+            public readonly float At;
+
+            public readonly int Town;
+
+            public readonly int Node;
+
+            private Joint(IRoadPath road, in RoadShape shape, float at, int town, int node)
+            {
+                Road = road;
+                Shape = shape;
+                At = at;
+                Town = town;
+                Node = node;
+            }
+
+            /// <summary>In the middle of a road that is driven past it.</summary>
+            public static Joint Fork(IRoadPath road, in RoadShape shape, float at) => new Joint(road, shape, at, -1, -1);
+
+            /// <summary>Where another road's lanes stop. The shape is what to keep clear of, or none to run straight on.</summary>
+            public static Joint EndOf(IRoadPath road, RoadShape shape = default) => new Joint(road, shape, -1f, -1, -1);
+
+            public static Joint Gate(int town, int node) => new Joint(null, default, -1f, town, node);
+
+            public static Joint Nowhere => new Joint(null, default, -1f, -1, -1);
+        }
+
+        /// <summary>
+        /// A road that joins two others, and what the rings are closed with. A <see cref="BranchRoad"/> hangs on
+        /// a chain by one end and on a town by the other; this can hang on anything by both.
+        /// </summary>
+        public readonly struct LinkRoad
+        {
+            public readonly IRoadPath Path;
+
+            public readonly RoadShape Shape;
+
+            public readonly Joint Start;
+
+            public readonly Joint End;
+
+            /// <summary>Where its lanes stop. Past it there is still road, and nothing drives on it.</summary>
+            public readonly float LanesTo;
+
+            /// <summary>Kept clear at that end, because another link opens there, metres.</summary>
+            public readonly float EndGap;
+
+            public readonly float Speed;
+
+            /// <summary>Two lanes each way.</summary>
+            public readonly bool Wide;
+
+            public LinkRoad(IRoadPath path, in RoadShape shape, Joint start, Joint end, float speed,
+                bool wide = false, float lanesTo = -1f, float endGap = 0f)
+            {
+                Path = path;
+                Shape = shape;
+                Start = start;
+                End = end;
+                Speed = speed;
+                Wide = wide;
+                LanesTo = lanesTo < 0f ? path.Length : lanesTo;
+                EndGap = endGap;
+            }
+        }
+
         /// <summary>
         /// One place a road's lane pair has to be broken, and how much room the mouth there takes.
         ///
@@ -315,7 +389,8 @@ namespace Horizon.World
             RoadShape countryShape = default,
             IReadOnlyList<OnwardRoad> onward = null,
             IReadOnlyList<BranchRoad> branches = null,
-            RoadShape highwayEastShape = default)
+            RoadShape highwayEastShape = default,
+            IReadOnlyList<LinkRoad> links = null)
         {
             var lanes = new LaneBuffer();
 
@@ -430,6 +505,74 @@ namespace Horizon.World
             // then builds the turns from all four nearside lanes into the boulevard by itself. With a
             // synthetic node there instead, the motorway's traffic has nothing to do at the end of the
             // road but turn round, which is what it was doing.
+            // Where the lanes of each road stop, for a link to carry on from.
+            var endOf = new Dictionary<IRoadPath, int>();
+            if (continues)
+            {
+                endOf[country] = countryEndNode;
+            }
+
+            for (int i = 0; i < onwardCount; i++)
+            {
+                endOf[onward[i].Path] = onwardEndNode[i];
+            }
+
+            for (int i = 0; i < joins.Count; i++)
+            {
+                if (topNode[i] >= 0)
+                {
+                    endOf[joins[i].Path] = topNode[i];
+                }
+            }
+
+            int linkCount = links != null ? links.Count : 0;
+            var linkStart = new int[linkCount];
+            var linkEnd = new int[linkCount];
+            var linkNodes = new List<(int Node, Vector3 At)>();
+            var linkForks = new List<(IRoadPath Road, TrunkCut Cut)>();
+
+            for (int i = 0; i < linkCount; i++)
+            {
+                LinkRoad link = links[i];
+                linkStart[i] = NodeAt(link.Start, link, 0f);
+                linkEnd[i] = NodeAt(link.End, link, link.LanesTo);
+                endOf[link.Path] = linkEnd[i];
+            }
+
+            int NodeAt(in Joint joint, in LinkRoad link, float along)
+            {
+                if (joint.Town >= 0)
+                {
+                    return nodeOffset[joint.Town] + joint.Node;
+                }
+
+                if (joint.Road != null && joint.At < 0f)
+                {
+                    if (endOf.TryGetValue(joint.Road, out int known))
+                    {
+                        return known;
+                    }
+
+                    Debug.LogError("[Horizon] Traffic: a link was told to carry on from the end of a road that "
+                                   + "has none here. The links are read in order, so what it hangs on has to "
+                                   + "come before it.");
+                }
+
+                int node = nodeCount++;
+                bool fork = joint.Road != null && joint.At >= 0f;
+                linkNodes.Add((node, fork
+                    ? joint.Road.GetPositionAtDistance(joint.At)
+                    : link.Path.GetPositionAtDistance(along)));
+
+                if (fork)
+                {
+                    linkForks.Add((joint.Road, new TrunkCut(node, joint.At,
+                        TrunkForkBuilder.MouthHalfWidth(link.Shape, joint.Shape))));
+                }
+
+                return node;
+            }
+
             bool joinsATown = highwayEndTown >= 0 && highwayEndTown < networks.Count
                               && highwayEndNode >= 0
                               && highwayEndNode < networks[highwayEndTown].Nodes.Count;
@@ -449,6 +592,10 @@ namespace Horizon.World
                                    && coastEndNode < networks[coastEndTown].Nodes.Count;
 
             var nodeAt = new Vector3[nodeCount];
+            foreach ((int node, Vector3 at) in linkNodes)
+            {
+                nodeAt[node] = at;
+            }
 
             for (int i = 0; i < networks.Count; i++)
             {
@@ -574,6 +721,16 @@ namespace Horizon.World
             // Every road that could carry a fork, so a parent named by reference can be checked against
             // the roads lanes are actually laid on. A branch off something not in here would otherwise
             // build its own lanes, find no cut in anything, and hang off a node no lane ever reaches.
+            foreach ((IRoadPath road, TrunkCut cut) in linkForks)
+            {
+                if (!forksOf.TryGetValue(road, out List<TrunkCut> list))
+                {
+                    forksOf[road] = list = new List<TrunkCut>(2);
+                }
+
+                list.Add(cut);
+            }
+
             var laidOn = new HashSet<IRoadPath>();
 
             AddTrunkLanes(networks[0], trunk, trunkShape, roadStartNode, roadEndNode,
@@ -700,6 +857,33 @@ namespace Horizon.World
                 return forksOf.TryGetValue(road, out List<TrunkCut> list) ? list : null;
             }
 
+            for (int i = 0; i < linkCount; i++)
+            {
+                LinkRoad link = links[i];
+                float startGap = GapAt(link.Start, link);
+                float endGap = Mathf.Max(link.EndGap, GapAt(link.End, link));
+
+                for (int pair = 0; pair < (link.Wide ? 2 : 1); pair++)
+                {
+                    float fraction = link.Wide ? (pair == 0 ? 0.75f : 0.25f) : LaneOffset;
+                    float speed = link.Wide && pair == 1 ? link.Speed * 1.2f : link.Speed;
+                    AddTrunkLanes(null, link.Path, link.Shape, linkStart[i], linkEnd[i], lanes, entryNode, exitNode,
+                        0, null, endGap, 0f, speed, startGap, link.LanesTo, fraction);
+                }
+            }
+
+            foreach ((IRoadPath road, TrunkCut cut) in linkForks)
+            {
+                if (!laidOn.Contains(road))
+                {
+                    Debug.LogError($"[Horizon] Traffic: a link leaves a road at {cut.At:0} m that has no lanes, so "
+                                   + "nothing can turn into it.");
+                }
+            }
+
+            static float GapAt(in Joint joint, in LinkRoad link) =>
+                joint.Shape.HalfWidth > 0f ? TrunkForkBuilder.MouthHalfWidth(link.Shape, joint.Shape) : 0f;
+
             int drivenLanes = lanes.Count;
             AddConnectors(lanes, entryNode, exitNode, nodeAt, drivenLanes,
                 out List<int>[] connectorsOf, out List<int> connectorTarget);
@@ -713,6 +897,7 @@ namespace Horizon.World
             }
 
             ReportForks(branches, branchForkNode, exitNode, exitStart, drivenLanes);
+            ReportLinks(links, linkStart, linkEnd, exitNode, exitStart, drivenLanes);
 
             var asset = ScriptableObject.CreateInstance<TrafficNetwork>();
             asset.Fill(
@@ -791,6 +976,49 @@ namespace Horizon.World
                       + $"({SignalGreen:0}s green, {SignalAmber:0}s amber, "
                       + $"{SignalCycle / TrafficSignalPlan.Groups - SignalGreen - SignalAmber:0.0}s "
                       + "all-red between phases).");
+        }
+
+        /// <summary>
+        /// Whether anybody arriving at an end of a link can go anywhere but back. That is the whole of what a
+        /// closed ring is, and no picture shows it.
+        /// </summary>
+        private static void ReportLinks(IReadOnlyList<LinkRoad> links, int[] startNode, int[] endNode,
+            List<int> exitNode, int[] exitStart, int drivenLanes)
+        {
+            for (int i = 0; links != null && i < links.Count; i++)
+            {
+                for (int side = 0; side < 2; side++)
+                {
+                    Joint joint = side == 0 ? links[i].Start : links[i].End;
+                    if (joint.Road == null && joint.Town < 0)
+                    {
+                        continue;
+                    }
+
+                    int node = side == 0 ? startNode[i] : endNode[i];
+                    int arriving = 0;
+                    int fewest = int.MaxValue;
+                    for (int lane = 0; lane < drivenLanes; lane++)
+                    {
+                        if (exitNode[lane] == node)
+                        {
+                            arriving++;
+                            fewest = Mathf.Min(fewest, exitStart[lane + 1] - exitStart[lane]);
+                        }
+                    }
+
+                    string where = $"link {i} ({links[i].Path.Length:0} m), {(side == 0 ? "start" : "end")}";
+                    if (arriving < 2 || fewest < 1)
+                    {
+                        Debug.LogError($"[Horizon] Traffic: {where}: {arriving} lanes arrive and the least-served "
+                                       + $"has {fewest} ways on, so the ring is not closed there.");
+                    }
+                    else
+                    {
+                        Debug.Log($"[Horizon] Traffic: {where}: {arriving} lanes arrive, at least {fewest} way(s) on.");
+                    }
+                }
+            }
         }
 
         /// <summary>
@@ -893,7 +1121,10 @@ namespace Horizon.World
             IReadOnlyList<TrunkCut> forks = null,
             float endGap = 0f,
             float startAt = 0f,
-            float speed = TrunkSpeed)
+            float speed = TrunkSpeed,
+            float startGap = 0f,
+            float endAt = -1f,
+            float fraction = LaneOffset)
         {
             if (trunk == null || trunk.Length < MinimumTrunkLane)
             {
@@ -902,7 +1133,7 @@ namespace Horizon.World
 
             var cutNode = new List<int>(8) { roadStartNode };
             var cutAt = new List<float>(8) { startAt };
-            var cutGap = new List<float>(8) { 0f };
+            var cutGap = new List<float>(8) { startGap };
 
             for (int i = 0; network != null && i < network.Nodes.Count; i++)
             {
@@ -924,7 +1155,7 @@ namespace Horizon.World
             }
 
             cutNode.Add(roadEndNode);
-            cutAt.Add(trunk.Length);
+            cutAt.Add(endAt < 0f ? trunk.Length : endAt);
             cutGap.Add(endGap);
 
             // Sorted in as it is found. Five junctions makes an insertion sort the honest choice, and
@@ -961,11 +1192,11 @@ namespace Horizon.World
                     to = middle + MinimumTrunkLane * 0.5f;
                 }
 
-                AddTrunkLane(trunk, trunkShape, from, to, true, lanes, speed);
+                AddTrunkLane(trunk, trunkShape, from, to, true, lanes, speed, fraction);
                 entryNode.Add(cutNode[s]);
                 exitNode.Add(cutNode[s + 1]);
 
-                AddTrunkLane(trunk, trunkShape, to, from, false, lanes, speed);
+                AddTrunkLane(trunk, trunkShape, to, from, false, lanes, speed, fraction);
                 entryNode.Add(cutNode[s + 1]);
                 exitNode.Add(cutNode[s]);
             }
@@ -1391,7 +1622,7 @@ namespace Horizon.World
         /// <summary>One directed lane down a stretch of trunk road.</summary>
         private static void AddTrunkLane(
             IRoadPath trunk, in RoadShape shape, float from, float to, bool forward, LaneBuffer lanes,
-            float speed)
+            float speed, float fraction)
         {
             float span = Mathf.Abs(to - from);
             int count = Mathf.Max(2, Mathf.CeilToInt(span / SampleSpacing) + 1);
@@ -1399,7 +1630,7 @@ namespace Horizon.World
             for (int i = 0; i < count; i++)
             {
                 float at = Mathf.Lerp(from, to, i / (float)(count - 1));
-                lanes.Points.Add(TrunkLanePoint(trunk, shape, at, forward ? 1f : -1f));
+                lanes.Points.Add(LanePoint(trunk, shape, at, forward ? fraction : -fraction));
             }
 
             lanes.Close(span, count, -1, TrafficLaneKind.Trunk, speed);

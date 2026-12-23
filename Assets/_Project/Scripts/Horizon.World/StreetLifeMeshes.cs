@@ -16,7 +16,7 @@ namespace Horizon.World
         /// How high the paving stands over the ground at the middle of its plot. The ground between a house
         /// and its street is not quite level, and at three centimetres half the paving was under the grass.
         /// </summary>
-        private const float Paving = 0.16f;
+        internal const float Paving = 0.16f;
 
         private static readonly int[] Cloth = { B.RedSubmesh, B.GreenSubmesh, B.BlueSubmesh, B.YellowSubmesh };
 
@@ -186,7 +186,7 @@ namespace Horizon.World
             BuildingKit.Drum(buffer, p, B.GardenSubmesh, 6, x, z, r * 0.72f, 0f, y + r * 0.5f, y + r * 0.95f, 1f, -1, turn);
         }
 
-        private static void Tree(VegetationMeshBuffer buffer, in PlantPlacement p, float x, float z, BuildingStyle style,
+        internal static void Tree(VegetationMeshBuffer buffer, in PlantPlacement p, float x, float z, BuildingStyle style,
             ref PlantRandom random)
         {
             BuildingKit.Box(buffer, p, B.StoneSubmesh, x, -0.4f, z, 0.78f, 0.5f, 0.62f);
@@ -210,7 +210,7 @@ namespace Horizon.World
             BuildingKit.Drum(buffer, p, B.BlackSubmesh, 4, x, z, 0.32f, 0.32f, 1.38f, 1.44f);
         }
 
-        private static void Bench(VegetationMeshBuffer buffer, in PlantPlacement p, float x, float z)
+        internal static void Bench(VegetationMeshBuffer buffer, in PlantPlacement p, float x, float z)
         {
             for (int i = 0; i < 3; i++)
             {

@@ -15,6 +15,14 @@ namespace Horizon.Music
         Bahce = 9,
         Autobahn = 10,
         Hochstadt = 11,
+
+        // Six for racing. No road is marked with them; MusicDirector asks for them by hand.
+        RaceNeon = 12,
+        RaceTouge = 13,
+        RaceCoast = 14,
+        RaceYard = 15,
+        RaceBazaar = 16,
+        RaceFinal = 17,
     }
 
     public enum MusicHour
@@ -41,6 +49,14 @@ namespace Horizon.Music
         Bass,
         Thump,
         Brush,
+
+        // The race band.
+        Kick,
+        Snare,
+        Hat,
+        OpenHat,
+        Growl,
+        Saw,
     }
 
     /// <summary>
@@ -85,6 +101,24 @@ namespace Horizon.Music
 
         /// <summary>A soft beat under it, for the places that have one.</summary>
         public bool Beat;
+
+        /// <summary>
+        /// Sixteen steps of a drum kit and a bass. Set only on the race tunes, which play without a pause,
+        /// without an hour of the day and without an end.
+        ///
+        /// <para>Drums: x hard, o soft, and on the hat O for an open one. Bass: r the root, 8 its octave,
+        /// 5 the fifth, 7 the note under the octave.</para>
+        /// </summary>
+        public string Kick;
+        public string Snare;
+        public string Hat;
+        public string BassLine;
+
+        public bool IsRace => Kick != null;
+
+        public const int FirstRace = (int)MusicPlace.RaceNeon;
+
+        public static int RaceCount => All.Length - FirstRace;
 
         private const int R = Rest;
 
@@ -237,6 +271,78 @@ namespace Horizon.Music
                 PhraseB = new[] { 8, 3, 6, 1, 5, 4, 7, 3, 5, 1, 3, 4, 4, 2, 6, 2, 8, 4, 9, 3, 7, 1, 5, 4 },
                 Lead = Instrument.ElectricPiano, NightLead = Instrument.ElectricPiano, Answer = Instrument.Nylon,
                 Figure = Instrument.ElectricPiano, FigurePattern = new[] { -1, -1, 1, 3, -1, -1, 2, -1 },
+            },
+
+            // Neon. Four on the floor through a wet city.
+            new MusicTheme
+            {
+                Tonic = 57, Scale = Minor, BeatsPerMinute = 128f,
+                ChordsA = new[] { 1, 6, 3, 7 }, ChordsB = new[] { 4, 6, 1, 7 }, ChordsNight = new[] { 1, 6, 3, 7 },
+                PhraseA = new[] { 5, 1, 5, 1, 8, 2, 7, 1, 5, 3, 6, 1, 5, 1, 3, 2, 5, 4, 5, 1, 7, 1, 8, 2, 10, 1, 9, 3, 7, 2, 8, 2, 9, 4 },
+                PhraseB = new[] { 11, 2, 10, 1, 8, 5, 10, 2, 8, 1, 6, 5, 8, 1, 8, 1, 10, 2, 8, 1, 12, 3, 11, 2, 9, 2, 7, 4 },
+                Lead = Instrument.Saw, NightLead = Instrument.Saw, Answer = Instrument.Synth,
+                Figure = Instrument.Synth, FigurePattern = new[] { 0, 2, 3, 2, 1, 3, 2, 3 },
+                Kick = "x...x...x...x...", Snare = "....x.......x...", Hat = "o.x.o.x.o.x.o.O.", BassLine = "..r...r...r.8.r.",
+            },
+
+            // Touge. Broken beat, quick as the corners.
+            new MusicTheme
+            {
+                Tonic = 62, Scale = Minor, BeatsPerMinute = 168f,
+                ChordsA = new[] { 1, 1, 6, 7 }, ChordsB = new[] { 4, 5, 6, 7 }, ChordsNight = new[] { 1, 1, 6, 7 },
+                PhraseA = new[] { 5, 3, 8, 3, 7, 2, 5, 6, 4, 1, 3, 1, 6, 3, 8, 3, 9, 2, 7, 6, R, 2 },
+                PhraseB = new[] { 8, 3, 6, 3, 8, 2, 9, 3, 7, 3, 9, 2, 10, 3, 8, 3, 6, 2, 9, 4, 11, 4 },
+                Lead = Instrument.Saw, NightLead = Instrument.Saw, Answer = Instrument.Synth,
+                Figure = Instrument.Koto, FigurePattern = new[] { 0, -1, 2, 3, -1, 2, 1, -1 },
+                Kick = "x.........x.....", Snare = "....x..o.o..x...", Hat = "x.o.x.o.x.o.x.o.", BassLine = "r.....r.r...8.7.",
+            },
+
+            // Coast. The long straight with the sun on it.
+            new MusicTheme
+            {
+                Tonic = 65, Scale = Major, BeatsPerMinute = 118f,
+                ChordsA = new[] { 6, 4, 1, 5 }, ChordsB = new[] { 4, 5, 3, 6 }, ChordsNight = new[] { 6, 4, 1, 5 },
+                PhraseA = new[] { 3, 3, 5, 1, 8, 4, 6, 3, 5, 1, 4, 4, 3, 3, 5, 1, 10, 3, 9, 1, 9, 4, 7, 4 },
+                PhraseB = new[] { 8, 2, 6, 2, 8, 2, 10, 2, 9, 3, 7, 5, 7, 2, 5, 2, 7, 2, 9, 2, 8, 6, R, 2 },
+                Lead = Instrument.Saw, NightLead = Instrument.Saw, Answer = Instrument.ElectricPiano,
+                Figure = Instrument.Synth, FigurePattern = new[] { 0, 1, 2, 3, 2, 1, 2, 3 },
+                Kick = "x.....x.x.......", Snare = "....x.......x..o", Hat = "x.o.x.o.x.o.x.O.", BassLine = "r.r.r.r.r.r.r.8.",
+            },
+
+            // Yard. Containers, dust and a beat that leans back.
+            new MusicTheme
+            {
+                Tonic = 64, Scale = Dorian, BeatsPerMinute = 104f,
+                ChordsA = new[] { 1, 1, 4, 1 }, ChordsB = new[] { 3, 7, 4, 1 }, ChordsNight = new[] { 1, 1, 4, 1 },
+                PhraseA = new[] { 1, 1, 3, 1, 4, 1, 5, 3, R, 2, 8, 1, 7, 1, 5, 2, 4, 1, 3, 3, 6, 1, 4, 1, 6, 1, 8, 3, 7, 2, 5, 1, 4, 1, 3, 1, 1, 5 },
+                PhraseB = new[] { 10, 2, 8, 1, 7, 5, 9, 2, 7, 1, 5, 5, 8, 2, 6, 1, 4, 3, 6, 2, 5, 8 },
+                Lead = Instrument.Synth, NightLead = Instrument.Synth, Answer = Instrument.Saw,
+                Figure = Instrument.ElectricPiano, FigurePattern = new[] { -1, 1, -1, 2, -1, 3, 1, -1 },
+                Kick = "x..x..x...x.....", Snare = "....x.......x...", Hat = "xoxoxoxoxoxoxOxo", BassLine = "r..r..8...r.7.5.",
+            },
+
+            // Bazaar. The far shore, plugged in.
+            new MusicTheme
+            {
+                Tonic = 62, Scale = Hijaz, BeatsPerMinute = 132f, Voices = 2,
+                ChordsA = new[] { 1, 1, 7, 1 }, ChordsB = new[] { 4, 4, 7, 1 }, ChordsNight = new[] { 1, 1, 7, 1 },
+                PhraseA = new[] { 5, 1, 4, 1, 3, 1, 4, 1, 5, 2, 3, 2, 4, 1, 3, 1, 2, 1, 3, 1, 4, 4, 3, 1, 2, 1, 1, 1, 2, 1, 3, 2, 2, 2, 1, 6, R, 2 },
+                PhraseB = new[] { 8, 2, 7, 1, 6, 1, 7, 2, 8, 2, 6, 1, 5, 1, 4, 2, 5, 4, 4, 1, 5, 1, 6, 1, 5, 1, 4, 2, 3, 2, 1, 6, R, 2 },
+                Lead = Instrument.Saz, NightLead = Instrument.Saz, Answer = Instrument.Saw,
+                Figure = Instrument.Saz, FigurePattern = new[] { 0, -1, 0, 1, 0, -1, 1, 0 },
+                Kick = "x..x....x..x....", Snare = "....x.....o.x...", Hat = "x.ox.ox.x.ox.oO.", BassLine = "r..r..r.8..r..5.",
+            },
+
+            // Final. Everything at once.
+            new MusicTheme
+            {
+                Tonic = 60, Scale = Minor, BeatsPerMinute = 146f, Voices = 5,
+                ChordsA = new[] { 1, 7, 6, 5 }, ChordsB = new[] { 6, 7, 1, 3 }, ChordsNight = new[] { 1, 7, 6, 5 },
+                PhraseA = new[] { 8, 3, 7, 1, 8, 2, 10, 2, 9, 3, 7, 1, 5, 4, 8, 3, 6, 1, 8, 2, 10, 2, 9, 4, 7, 4 },
+                PhraseB = new[] { 10, 3, 8, 3, 13, 2, 11, 3, 9, 3, 11, 2, 12, 3, 10, 3, 8, 2, 10, 6, R, 2 },
+                Lead = Instrument.Saw, NightLead = Instrument.Saw, Answer = Instrument.Horn,
+                Figure = Instrument.Synth, FigurePattern = new[] { 0, 3, 2, 3, 1, 3, 2, 4 },
+                Kick = "x...x...x...x.x.", Snare = "....x.......x..o", Hat = "o.O.o.O.o.O.o.O.", BassLine = "r.rrr.rrr.rr8.7r",
             },
         };
     }

@@ -929,9 +929,14 @@ namespace Horizon.Core
         }
 
         /// <summary>The field of view this speed and this acceleration ask for, unsmoothed.</summary>
+        private const float PushGain = 5.5f;
+
+        /// <summary>0 to 1: something is shoving the car from behind. Opens the lens a little further.</summary>
+        public float Push01 { get; set; }
+
         private float WantedFieldOfView()
         {
-            float speedGain = maxFieldOfViewGain * ShapedSpeedFraction();
+            float speedGain = maxFieldOfViewGain * ShapedSpeedFraction() + PushGain * Push01;
 
             // The second term is the one that makes acceleration visible. Speed alone changes smoothly,
             // so a frame driven by it is never seen changing; this one is only there while the car is

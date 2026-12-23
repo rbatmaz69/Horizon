@@ -51,7 +51,7 @@ namespace Horizon.EditorTools
                 return CarMeshBuilder.BuildBody(profile, meshName);
             }
 
-            Mesh mesh = Convert(PathOf(profile), "Body", meshName, ModelSubmeshCount);
+            Mesh mesh = Whole(PathOf(profile), meshName, ModelSubmeshCount);
             CheckFit(profile, mesh);
             MarkRoof(profile, mesh);
             return mesh;
@@ -290,10 +290,75 @@ namespace Horizon.EditorTools
         /// </summary>
         internal static Mesh RemoteBody(in CarMeshBuilder.CarProfile profile, string meshName)
         {
-            Mesh split = Convert($"{ModelFolder}/Remote{profile.Name}.fbx", "Body", meshName, SharedSubmeshCount);
+            Mesh split = Whole($"{ModelFolder}/Remote{profile.Name}.fbx", meshName, SharedSubmeshCount);
             CheckFit(profile, split);
-            MarkRoof(profile, split);
+            return RemoteFolded(profile, split);
+        }
 
+        /// <summary>The two bodies without the wing the works gave them, or nothing where there is none.</summary>
+        internal static Mesh WithoutWing(in CarMeshBuilder.CarProfile profile, bool remote, string meshName)
+        {
+            string path = remote ? $"{ModelFolder}/Remote{profile.Name}.fbx" : PathOf(profile);
+            if (!HasObject(path, "Wing"))
+            {
+                return null;
+            }
+
+            Mesh bare = Convert(path, "Body", meshName, remote ? SharedSubmeshCount : ModelSubmeshCount);
+            if (remote)
+            {
+                return RemoteFolded(profile, bare);
+            }
+
+            MarkRoof(profile, bare);
+            return bare;
+        }
+
+        internal static bool HasObject(string path, string name) => System.Array.Exists(
+            AssetDatabase.LoadAssetAtPath<GameObject>(path).GetComponentsInChildren<Transform>(true), t => t.name == name);
+
+        /// <summary>A body with its wing on it. The two are apart in the file so that another can be fitted.</summary>
+        private static Mesh Whole(string path, string meshName, int submeshCount)
+        {
+            Mesh body = Convert(path, "Body", meshName, submeshCount);
+            if (!HasObject(path, "Wing"))
+            {
+                return body;
+            }
+
+            Mesh wing = Convert(path, "Wing", meshName, submeshCount);
+            var vertices = new List<Vector3>(body.vertices);
+            var normals = new List<Vector3>(body.normals);
+            int from = vertices.Count;
+            vertices.AddRange(wing.vertices);
+            normals.AddRange(wing.normals);
+            var whole = new Mesh
+            {
+                name = meshName, indexFormat = vertices.Count > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16,
+            };
+            whole.SetVertices(vertices);
+            whole.SetNormals(normals);
+            whole.subMeshCount = submeshCount;
+            for (int slot = 0; slot < submeshCount; slot++)
+            {
+                var triangles = new List<int>(body.GetTriangles(slot));
+                foreach (int i in wing.GetTriangles(slot))
+                {
+                    triangles.Add(from + i);
+                }
+
+                whole.SetTriangles(triangles, slot);
+            }
+
+            whole.RecalculateBounds();
+            Object.DestroyImmediate(body);
+            Object.DestroyImmediate(wing);
+            return whole;
+        }
+
+        private static Mesh RemoteFolded(in CarMeshBuilder.CarProfile profile, Mesh split)
+        {
+            MarkRoof(profile, split);
             return Folded(split, TrafficSlots, RemoteSubmeshCount, slot =>
                 slot == CarMeshBuilder.BodySubmesh || slot == CarMeshBuilder.HeadlightSubmesh
                                                    || slot == CarMeshBuilder.TaillightSubmesh
@@ -684,7 +749,7 @@ namespace Horizon.EditorTools
             float wider = model.size.x - hull.size.x;
             // The camper carries its bed and two boards on the roof, and they are not what it collides with.
             bool fits = front > 0f && rear < 0f && Mathf.Abs(longer) < 0.35f && Mathf.Abs(wider) < 0.15f
-                        && Mathf.Abs(model.max.y - hull.max.y) < (profile.Name == "Camper" ? 0.40f : 0.12f) && Mathf.Abs(side) < 0.1f;
+                        && Mathf.Abs(model.max.y - hull.max.y) < (profile.Name is "Camper" or "Prototype" ? 0.40f : 0.12f) && Mathf.Abs(side) < 0.1f;
 
             string line = $"[Horizon] Car model {profile.Name}: {mesh.triangles.Length / 3} triangles, "
                           + $"{mesh.vertexCount} vertices, {longer * 100f:+0;-0} cm in length and "

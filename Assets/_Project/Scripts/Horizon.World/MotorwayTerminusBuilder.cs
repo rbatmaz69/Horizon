@@ -74,7 +74,7 @@ namespace Horizon.World
         {
             var tints = new Color?[TerminusSubmeshCount];
 
-            tints[SurfaceSubmesh] = new Color(0.200f, 0.195f, 0.205f);
+            tints[SurfaceSubmesh] = new Color(0.094f, 0.090f, 0.094f);
 
             return tints;
         }

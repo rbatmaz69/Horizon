@@ -21,7 +21,7 @@ namespace Horizon.EditorTools
     /// the same place on every page and so does the way back, which is why the column hangs from the top and
     /// Back is not part of it. Nothing inside a column carries a coordinate.</para>
     /// </summary>
-    public static class MenuUiSetup
+    public static partial class MenuUiSetup
     {
         private const string SpriteFolder = "Assets/_Project/Art/UI";
 
@@ -36,7 +36,7 @@ namespace Horizon.EditorTools
 
         private const float CarRowHeight = 100f;
         private const float TightRow = 60f;
-        private const float SettingRow = 72f;
+        private const float SettingRow = 70f;
 
         /// <summary>
         /// Builds the whole menu and wires it. Returns the components the scene builder still has to
@@ -65,6 +65,7 @@ namespace Horizon.EditorTools
             StartScreen start = canvas.gameObject.AddComponent<StartScreen>();
             UpdateScreen updates = canvas.gameObject.AddComponent<UpdateScreen>();
             MultiplayerScreen together = canvas.gameObject.AddComponent<MultiplayerScreen>();
+            RaceDirector race = canvas.gameObject.AddComponent<RaceDirector>();
             DriveHints hints = BuildHints(canvas, safe, box, router, start);
 
             StartPage startPage = BuildStartPage(safe, box);
@@ -92,6 +93,18 @@ namespace Horizon.EditorTools
             LayoutPage arrange = BuildLayoutPage(safe, box, layout, hud);
             Register(panelList, MenuPage.Layout, arrange.Panel);
 
+            StarterScreen starter = BuildStarterPage(safe, box, stage, start, panels, panelList);
+            BuildLadderPage(safe, box, panels, panelList);
+            EventsScreen events = BuildEventsPage(safe, box, panels, panelList);
+            Wire(starter, ("events", events));
+            Wire(mapPage.Screen, ("events", events));
+            BuildResultPage(safe, box, events, panels, panelList);
+            BuildRacePausedPage(safe, box, menu, race, panelList);
+            BuildTuningPage(safe, box, stage, start, panels, panelList);
+            BuildLookPage(safe, box, stage, start, panels, panelList);
+            RaceHudSetup.Build(safe, box, race, safe.Find("ViewButtons").Find("Signals").gameObject);
+            FreeHudSetup.Build(safe, box, Star, hud, menu, panels, events);
+
             HorizonAssetUtility.Configure(panels, serialized =>
                 HorizonAssetUtility.SetObjectArray(serialized, "panels", panelList.ToArray()));
             ValidatePageHeights(panelList);
@@ -110,6 +123,8 @@ namespace Horizon.EditorTools
                 serialized.FindProperty("quietHudLabel").objectReferenceValue = settings.QuietValue;
                 serialized.FindProperty("languageLabel").objectReferenceValue = settings.LanguageValue;
                 serialized.FindProperty("driftHelpLabel").objectReferenceValue = settings.DriftValue;
+                serialized.FindProperty("gearboxLabel").objectReferenceValue = settings.GearsValue;
+                serialized.FindProperty("raceMusicLabel").objectReferenceValue = settings.RaceMusicValue;
                 serialized.FindProperty("hapticsLabel").objectReferenceValue = settings.HapticsValue;
                 serialized.FindProperty("ghostLabel").objectReferenceValue = settings.GhostValue;
                 serialized.FindProperty("frameRateLabel").objectReferenceValue = settings.FrameRateValue;
@@ -168,12 +183,12 @@ namespace Horizon.EditorTools
             HorizonAssetUtility.Configure(photo.Mode, serialized =>
                 serialized.FindProperty("dip").objectReferenceValue = dip);
 
-            WireStartPage(startPage, start, menu, panels, together, journey.Screen);
+            WireStartPage(startPage, start, menu, panels, together, events);
             WireJourney(journey, menu, start, map, canvas);
             WireGarage(garage, start, panels);
             WireTrip(trip, start, menu, panels);
             WireSettings(settings, start, menu, panels, hints);
-            WirePaused(paused, menu, panels, pauseButton, together);
+            WirePaused(paused, menu, panels, pauseButton, together, events);
             WireLayout(arrange, panels);
             BindBack(journey.Back, panels);
             Bind(photo.Shutter, photo.Mode, nameof(PhotoMode.Shoot));
@@ -188,6 +203,7 @@ namespace Horizon.EditorTools
                 null, panels, start, menu, multiplayer.Status, multiplayer.Name, multiplayer.Hosts,
                 multiplayer.HostLabels, multiplayer.Address, room.Status, room.Name, room.Players,
                 room.PlayerLabels);
+            BuildSharedRaceCard(room.Panel, box, together);
             EditorUtility.SetDirty(together);
 
             ScreenFade fade = BuildFade(canvas);
@@ -196,6 +212,8 @@ namespace Horizon.EditorTools
             HorizonAssetUtility.Configure(start, serialized =>
                 serialized.FindProperty("fade").objectReferenceValue = fade);
 
+            race.SetParts(menu, panels, start, fade);
+            EditorUtility.SetDirty(race);
             WireSounds(canvas, BuildAudio(canvas));
             BuildLocalizer(canvas, spawnNames);
 
@@ -297,6 +315,21 @@ namespace Horizon.EditorTools
             RectTransform rect = TouchUiSetup.Panel(column.parent, "Back", box, TouchUiSetup.MenuTint,
                 Vector2.zero, Vector2.zero, new Vector2(260f, 80f), new Vector2(ColumnLeft + 130f, 88f));
             TouchUiSetup.Label(rect, caption, 30);
+            Button button = rect.gameObject.AddComponent<Button>();
+            button.targetGraphic = rect.GetComponent<Image>();
+            return button;
+        }
+
+        /// <summary>A second button at the foot of the page, right of the way back.</summary>
+        private static Button Beside(RectTransform column, Sprite box, string name, string caption, int half = -1)
+        {
+            float width = half < 0 ? 446f : 216f;
+            RectTransform rect = TouchUiSetup.Panel(column.parent, name, box, TouchUiSetup.MenuTint, Vector2.zero, Vector2.zero,
+                new Vector2(width, 80f), new Vector2(ColumnLeft + 274f + width * 0.5f + (half > 0 ? 230f : 0f), 88f));
+            Text text = TouchUiSetup.Label(rect, caption, 28);
+            text.resizeTextForBestFit = true;
+            text.resizeTextMinSize = 17;
+            text.resizeTextMaxSize = 28;
             Button button = rect.gameObject.AddComponent<Button>();
             button.targetGraphic = rect.GetComponent<Image>();
             return button;
@@ -766,6 +799,8 @@ namespace Horizon.EditorTools
         /// into one are different questions, and a page that answered both would have half its rows
         /// greyed out at any moment.</para>
         /// </summary>
+        private const float PlayerRowHeight = 48f;
+
         private static RoomPage BuildRoomPage(RectTransform parent, Sprite box)
         {
             var page = new RoomPage();
@@ -775,9 +810,9 @@ namespace Horizon.EditorTools
             page.Status.color = new Color(1f, 1f, 1f, 0.72f);
             page.Status.horizontalOverflow = HorizontalWrapMode.Wrap;
 
-            // Three visible rather than four, to pay for the name field below. It scrolls, and eight
-            // rows was never going to fit on a page that also has to carry a way out and a way on.
-            RectTransform list = TouchUiSetup.ScrollList(page.Panel, "Players", 4);
+            // Low rows, because after a race this is the table and all eight have to be seen at once.
+            RectTransform list = TouchUiSetup.ScrollList(page.Panel, "Players", 5);
+            list.GetComponent<VerticalLayoutGroup>().spacing = 6f;
             page.Players = new Button[NetProtocol.MaxPeers];
             page.PlayerLabels = new Text[NetProtocol.MaxPeers];
 
@@ -790,6 +825,8 @@ namespace Horizon.EditorTools
                 // it is the same shape, the same height and the same tint as every other row in this
                 // menu — a Text on a panel would be the one row on any page that looked different.
                 page.Players[i].interactable = false;
+                SetHeight(page.Players[i].gameObject, PlayerRowHeight);
+                page.PlayerLabels[i].fontSize = 26;
 
                 // And off until there is somebody to name. Same finding as the host list above.
                 page.Players[i].gameObject.SetActive(false);
@@ -804,12 +841,10 @@ namespace Horizon.EditorTools
             // The point of being in a room, and it is the accent button for that reason. It was not
             // here at first and the way out was Back and then Drive from the front page — two people
             // sat in a room they could both see and neither could start.
-            page.Drive = TouchUiSetup.MenuButton(page.Panel, "Drive", box, "Drive");
+            Button[] ways = ButtonRow(page.Panel, box, TouchUiSetup.MenuRowHeight, "Drive", "Drive", "Leave", "Leave the game");
+            page.Drive = ways[0];
             Accent(page.Drive);
-
-            // Side by side, so the page keeps the height it had. The room page stands at 930 units
-            // against the thousand ValidatePageHeights allows, and a sixth full row would put it over.
-            page.Leave = TouchUiSetup.MenuButton(page.Panel, "Leave", box, "Leave the game");
+            page.Leave = ways[1];
             Heading(page.Panel, "In this room");
             ToTheFoot(page.Panel, list);
             page.Back = BackButton(page.Panel, box);
@@ -1131,6 +1166,7 @@ namespace Horizon.EditorTools
             public Button Car;
             public Button World;
             public Button Clear;
+            public Button Filter;
             public Button Back;
             public MapScreen Screen;
         }
@@ -1202,6 +1238,21 @@ namespace Horizon.EditorTools
                 // The label and not its holder: MapScreen switches labels. This switched off the holder for as long as
                 // the page has existed, and no place on the full map ever had its name.
                 labels[i].gameObject.SetActive(false);
+            }
+
+            // Races under the car and the pin, over the names.
+            var badges = new Image[60];
+            var letters = new Text[badges.Length];
+            for (int i = 0; i < badges.Length; i++)
+            {
+                RectTransform badge = TouchUiSetup.Panel(view, $"Race{i}", box, Color.white,
+                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(38f, 38f), Vector2.zero);
+                badges[i] = badge.GetComponent<Image>();
+                badges[i].raycastTarget = false;
+                badge.gameObject.AddComponent<Outline>().effectColor = new Color(0.05f, 0.05f, 0.07f, 0.9f);
+                letters[i] = TouchUiSetup.Label(badge, "D", 25);
+                letters[i].font = TouchUiSetup.BoldFont();
+                badge.gameObject.SetActive(false);
             }
 
             // The arrows' own triangle, still used by the key below.
@@ -1286,6 +1337,12 @@ namespace Horizon.EditorTools
             page.Car = MapButton(page.Panel, box, "Car", "Me", new Vector2(-125f, 204f));
             page.World = MapButton(page.Panel, box, "World", "All", new Vector2(-125f, 96f));
 
+            RectTransform filter = TouchUiSetup.Panel(page.Panel, "Filter", box, TouchUiSetup.MenuTint,
+                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(300f, 72f), new Vector2(-200f, 526f));
+            Text filterLabel = TouchUiSetup.Label(filter, "Races: open", 26);
+            page.Filter = filter.gameObject.AddComponent<Button>();
+            page.Filter.targetGraphic = filter.GetComponent<Image>();
+
             RectTransform footer = TouchUiSetup.Panel(page.Panel, "Footer", box, TouchUiSetup.PanelTint,
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(760f, 80f), new Vector2(60f, 88f));
             footer.GetComponent<Image>().raycastTarget = false;
@@ -1321,6 +1378,9 @@ namespace Horizon.EditorTools
                 serialized.FindProperty("clearButton").objectReferenceValue = clear.gameObject;
                 HorizonAssetUtility.SetObjectArray(serialized, "labels", labels);
                 HorizonAssetUtility.SetObjectArray(serialized, "regionLabels", regions);
+                HorizonAssetUtility.SetObjectArray(serialized, "badges", badges);
+                HorizonAssetUtility.SetObjectArray(serialized, "badgeLetters", letters);
+                serialized.FindProperty("filterLabel").objectReferenceValue = filterLabel;
             });
 
             HorizonAssetUtility.AssertReferenceAssigned(screen, "graphic");
@@ -1391,6 +1451,7 @@ namespace Horizon.EditorTools
                 graphic.ColourOf(MapMarkerKind.Find), "FOUND", LegendMark.Pin);
             LegendRow(panel, box, graphic.ColourOf(MapMarkerKind.Tunnel), "TUNNEL, BRIDGE", LegendMark.Diamond);
 
+            LegendRow(panel, box, EventWords.ClassTints[1], "RACE, BY CLASS", LegendMark.Square);
             LegendRow(panel, arrow, TouchUiSetup.AccentTint, "YOU", LegendMark.Arrow);
 
             // The one thing on this map that is not baked into the WorldMap asset, and therefore the
@@ -1505,6 +1566,7 @@ namespace Horizon.EditorTools
             Bind(page.ZoomOut, page.Screen, nameof(MapScreen.ZoomOut));
             Bind(page.Car, page.Screen, nameof(MapScreen.CentreOnCar));
             Bind(page.World, page.Screen, nameof(MapScreen.Fit));
+            Bind(page.Filter, page.Screen, nameof(MapScreen.CycleFilter));
             Bind(page.Clear, page.Screen, nameof(MapScreen.ClearDestination));
 
             Bind(page.Back, menu, nameof(PauseMenu.CloseSettings));
@@ -1581,7 +1643,7 @@ namespace Horizon.EditorTools
             Canvas canvas, RectTransform safe, Sprite box, DriveInputRouter router, StartScreen start)
         {
             RectTransform card = TouchUiSetup.Panel(safe, "DriveHint", box, TouchUiSetup.PanelTint,
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(800f, 112f), new Vector2(0f, -166f));
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(800f, 112f), new Vector2(0f, DriveHints.OnItsOwn));
             card.GetComponent<Image>().raycastTarget = false;
 
             Text text = TouchUiSetup.Label(TouchUiSetup.StretchChild(card, "Text", 32f, 12f), string.Empty, 29);
@@ -1619,9 +1681,11 @@ namespace Horizon.EditorTools
             public Button Drive;
             public Button Garage;
             public Button Trip;
-            public Button Scenic;
             public Button Settings;
             public Button Journey;
+            public Button Career;
+            public Button Ladder;
+            public Button Map;
             public Button Together;
             public Button Update;
             public Text CarLabel;
@@ -1638,26 +1702,30 @@ namespace Horizon.EditorTools
             title.fontSize = 104;
             SetHeight(title.gameObject, 150f);
 
-            page.Drive = TouchUiSetup.MenuButton(page.Panel, "Drive", box, "Drive");
-            Accent(page.Drive);
-            SetHeight(page.Drive.gameObject, 128f);
-            Text drive = page.Drive.GetComponentInChildren<Text>();
-            drive.font = TouchUiSetup.BoldFont();
-            drive.fontSize = 46;
+            BuildCareerHeader(page.Panel, box);
+            page.Career = TouchUiSetup.MenuButton(page.Panel, "Career", box, "Career");
+            Accent(page.Career);
+            SetHeight(page.Career.gameObject, 112f);
+            Text career = page.Career.GetComponentInChildren<Text>();
+            career.font = TouchUiSetup.BoldFont();
+            career.fontSize = 44;
 
-            page.Garage = SummaryRow(page.Panel, box, "Garage", 88f, out page.CarLabel);
-            page.Trip = SummaryRow(page.Panel, box, "Where to", 88f, out page.PlaceLabel);
-            page.Scenic = SummaryRow(page.Panel, box, "Scenic drives", 88f, out Text drives);
-            drives.text = "›";
-            page.Settings = SummaryRow(page.Panel, box, "Settings", 88f, out Text none);
-            none.text = string.Empty;
-
-            Button[] pair = ButtonRow(page.Panel, box, 88f, "Journey", "Journey", "Together", "Together");
+            page.Drive = SummaryRow(page.Panel, box, "Free drive", 76f, out page.PlaceLabel);
+            page.Garage = SummaryRow(page.Panel, box, "Garage", 76f, out page.CarLabel);
+            Button[] first = ButtonRow(page.Panel, box, 76f, "Ladder", "The ladder", "Map", "Map");
+            page.Ladder = first[0];
+            page.Map = first[1];
+            Button[] pair = ButtonRow(page.Panel, box, 76f, "Journey", "Journey", "Together", "Together");
             page.Journey = pair[0];
             page.Together = pair[1];
+            Button[] last = ButtonRow(page.Panel, box, 76f, "Trip", "Where to", "Settings", "Settings");
+            page.Trip = last[0];
+            page.Settings = last[1];
 
             // Small and at the foot of the screen: it matters on one start in fifty.
             page.Update = BackButton(page.Panel, box, "Version");
+            // It stands where the way back does and is not one. See MenuPanels.PressBack.
+            page.Update.name = "Version";
             page.Update.name = "Update";
             page.UpdateLabel = page.Update.GetComponentInChildren<Text>();
             page.UpdateLabel.fontSize = 24;
@@ -1680,6 +1748,9 @@ namespace Horizon.EditorTools
             public int[] RimOf;
             public Text PaintLabel;
             public Button Back;
+            public Button Buy;
+            public Button Tune;
+            public Button Looks;
         }
 
         /// <summary>
@@ -1691,7 +1762,8 @@ namespace Horizon.EditorTools
             { "Original", "" }, { "Star", "Fastback" }, { "Five-spoke", "Hatchback" }, { "Six-spoke", "Liftback" },
             { "Ten-spoke", "Coupe" }, { "Turbine", "Estate" }, { "Mesh", "Notchback" }, { "Disc", "Saloon" },
             { "Steel", "Van" }, { "Off-road", "Offroader" }, { "Moon", "Camper" }, { "Eight-spoke", "Rally" },
-            { "Wire", "Roadster" },
+            { "Wire", "Roadster" }, { "Three-spoke", "Compact" }, { "Blade", "Rotary" }, { "Petal", "Boxer" },
+            { "Y-spoke", "Supersport" }, { "Centre-lock", "Prototype" },
         };
 
         private static GaragePage BuildGaragePage(
@@ -1743,6 +1815,7 @@ namespace Horizon.EditorTools
             int rims = RimTable.GetLength(0);
             page.Rims = new Button[rims];
             page.RimOf = new int[rims];
+            RectTransform wheels = TouchUiSetup.ScrollList(tabs[2], "Rims", (rims + 2) / 3, SettingRow);
             for (int from = 0; from < rims; from += 3)
             {
                 int across = Mathf.Min(3, rims - from);
@@ -1753,7 +1826,7 @@ namespace Horizon.EditorTools
                     pairs[i * 2 + 1] = RimTable[from + i, 0];
                 }
 
-                Button[] line = ButtonRow(tabs[2], box, SettingRow, pairs);
+                Button[] line = ButtonRow(wheels, box, SettingRow, pairs);
                 line.CopyTo(page.Rims, from);
                 FillRow((RectTransform)line[0].transform.parent, box, 3 - across);
             }
@@ -1773,6 +1846,11 @@ namespace Horizon.EditorTools
             }
 
             page.Back = BackButton(page.Panel, box, "Done");
+            page.Tune = Beside(page.Panel, box, "Tune", "Workshop", 0);
+            page.Looks = Beside(page.Panel, box, "Looks", "Body shop", 1);
+            page.Buy = Beside(page.Panel, box, "Buy", "Buy");
+            Accent(page.Buy);
+            page.Buy.gameObject.SetActive(false);
 
             var hintObject = new GameObject("Hint", typeof(RectTransform));
             hintObject.transform.SetParent(page.Panel.parent, false);
@@ -1789,6 +1867,10 @@ namespace Horizon.EditorTools
                 serialized.FindProperty("stage").objectReferenceValue = stage;
                 serialized.FindProperty("start").objectReferenceValue = start;
                 serialized.FindProperty("title").objectReferenceValue = title;
+                serialized.FindProperty("buy").objectReferenceValue = page.Buy;
+                serialized.FindProperty("buyLabel").objectReferenceValue = page.Buy.GetComponentInChildren<Text>();
+                serialized.FindProperty("tune").objectReferenceValue = page.Tune;
+                serialized.FindProperty("looks").objectReferenceValue = page.Looks;
                 serialized.FindProperty("detail").objectReferenceValue = detail;
                 serialized.FindProperty("chosenTint").colorValue = TouchUiSetup.AccentTint;
                 serialized.FindProperty("otherTint").colorValue = TouchUiSetup.MenuTint;
@@ -1896,15 +1978,19 @@ namespace Horizon.EditorTools
             public Button Language;
             public Button Hints;
             public Button Haptics;
+            public Button RaceMusic;
             public Button Ghost;
             public Button[] Quality;
             public Text SteeringValue;
             public Text PedalValue;
             public Text DriftValue;
+            public Button Gears;
+            public Text GearsValue;
             public Text LeftHandedValue;
             public Text QuietValue;
             public Text LanguageValue;
             public Text HapticsValue;
+            public Text RaceMusicValue;
             public Text GhostValue;
             public Button FrameRate;
             public Text FrameRateValue;
@@ -1932,6 +2018,7 @@ namespace Horizon.EditorTools
             page.Sensitivity.maxValue = 1f;
             page.Sensitivity.value = TouchControlState.DefaultSensitivity;
             page.Drift = SummaryRow(tabs[0], box, "Drift help", SettingRow, out page.DriftValue);
+            page.Gears = SummaryRow(tabs[0], box, "Gearbox", SettingRow, out page.GearsValue);
             page.LeftHanded = SummaryRow(tabs[0], box, "Left-handed", SettingRow, out page.LeftHandedValue);
             page.Arrange = SummaryRow(tabs[0], box, "Move the controls", SettingRow, out Text arrange);
             arrange.text = "›";
@@ -1969,6 +2056,7 @@ namespace Horizon.EditorTools
             Heading(tabs[3], "Music");
             page.Music = BuildVolumeSlider(tabs[3], box, "Music");
             page.Music.value = PlayerChoices.DefaultMusicVolume;
+            page.RaceMusic = SummaryRow(tabs[3], box, "Race music", SettingRow, out page.RaceMusicValue);
             Heading(tabs[3], "Menu");
             page.Interface = BuildVolumeSlider(tabs[3], box, "Interface");
             page.Haptics = SummaryRow(tabs[3], box, "Vibration", SettingRow, out page.HapticsValue);
@@ -2054,6 +2142,8 @@ namespace Horizon.EditorTools
             public Button Settings;
             public Button Respawn;
             public Button Map;
+            public Button Career;
+            public Button Ladder;
             public Button Journey;
             public Button Photo;
             public Button Together;
@@ -2070,17 +2160,23 @@ namespace Horizon.EditorTools
             resume.font = TouchUiSetup.BoldFont();
             resume.fontSize = 42;
 
-            Button[] first = ButtonRow(page.Panel, box, 96f, "Map", "Map", "Photo", "Photo");
+            BuildCareerHeader(page.Panel, box);
+            Button[] career = ButtonRow(page.Panel, box, 84f, "Career", "Career", "Ladder", "The ladder");
+            page.Career = career[0];
+            page.Ladder = career[1];
+            Button[] first = ButtonRow(page.Panel, box, 84f, "Map", "Map", "Photo", "Photo");
             page.Map = first[0];
             page.Photo = first[1];
-            Button[] second = ButtonRow(page.Panel, box, 96f, "Journey", "Journey", "Together", "Together");
+            Button[] second = ButtonRow(page.Panel, box, 84f, "Journey", "Journey", "Together", "Together");
             page.Journey = second[0];
             page.Together = second[1];
-
-            page.Garage = Plain(page.Panel, box, "Garage");
-            page.Trip = Plain(page.Panel, box, "Where to");
+            Button[] third = ButtonRow(page.Panel, box, 84f, "Garage", "Garage", "Trip", "Where to");
+            page.Garage = third[0];
+            page.Trip = third[1];
             page.Settings = Plain(page.Panel, box, "Settings");
             page.Respawn = Plain(page.Panel, box, "Put the car back on the road");
+            SetHeight(page.Settings.gameObject, 80f);
+            SetHeight(page.Respawn.gameObject, 80f);
             return page;
         }
 
@@ -2095,16 +2191,16 @@ namespace Horizon.EditorTools
 
         private static void WireStartPage(
             StartPage page, StartScreen start, PauseMenu menu, MenuPanels panels, MultiplayerScreen together,
-            JourneyScreen journey)
+            EventsScreen events)
         {
+            Bind(page.Career, events, nameof(EventsScreen.OpenNext));
+            BindPage(page.Ladder, panels, MenuPage.Ladder);
+            BindPage(page.Map, panels, MenuPage.Map);
             Bind(page.Drive, start, nameof(StartScreen.Drive));
             BindPage(page.Garage, panels, MenuPage.Garage);
             Bind(page.Trip, menu, nameof(PauseMenu.OpenStart));
             Bind(page.Settings, menu, nameof(PauseMenu.OpenSettings));
             BindPage(page.Journey, panels, MenuPage.Journey);
-            Bind(page.Journey, journey, nameof(JourneyScreen.OpenRegions));
-            BindPage(page.Scenic, panels, MenuPage.Journey);
-            Bind(page.Scenic, journey, nameof(JourneyScreen.OpenDrives));
             BindPage(page.Update, panels, MenuPage.Update);
             BindPage(page.Together, panels, MenuPage.Multiplayer);
             Bind(page.Together, together, nameof(MultiplayerScreen.Open));
@@ -2112,6 +2208,9 @@ namespace Horizon.EditorTools
 
         private static void WireGarage(GaragePage page, StartScreen start, MenuPanels panels)
         {
+            Bind(page.Buy, start, nameof(StartScreen.TakeShownCar));
+            BindPage(page.Tune, panels, MenuPage.Tuning);
+            BindPage(page.Looks, panels, MenuPage.Looks);
             for (int i = 0; i < page.Cars.Length; i++)
             {
                 BindInt(page.Cars[i], start.SelectCar, i);
@@ -2160,12 +2259,14 @@ namespace Horizon.EditorTools
             Bind(page.Steering, menu, nameof(PauseMenu.CycleSteering));
             Bind(page.Pedals, menu, nameof(PauseMenu.CyclePedals));
             Bind(page.Drift, menu, nameof(PauseMenu.ToggleDriftHelp));
+            Bind(page.Gears, menu, nameof(PauseMenu.ToggleGearbox));
             Bind(page.LeftHanded, menu, nameof(PauseMenu.ToggleLeftHanded));
             BindPage(page.Arrange, panels, MenuPage.Layout);
             Bind(page.Recalibrate, menu, nameof(PauseMenu.RecalibrateTilt));
             Bind(page.Quiet, menu, nameof(PauseMenu.ToggleQuietHud));
             Bind(page.Language, menu, nameof(PauseMenu.CycleLanguage));
             Bind(page.Hints, hints, nameof(DriveHints.Again));
+            Bind(page.RaceMusic, menu, nameof(PauseMenu.ToggleRaceMusic));
             Bind(page.Haptics, menu, nameof(PauseMenu.ToggleHaptics));
             Bind(page.Ghost, menu, nameof(PauseMenu.ToggleGhost));
             Bind(page.FrameRate, menu, nameof(PauseMenu.ToggleHoldFrameRate));
@@ -2199,8 +2300,11 @@ namespace Horizon.EditorTools
         }
 
         private static void WirePaused(
-            PausedPage page, PauseMenu menu, MenuPanels panels, GameObject pauseButton, MultiplayerScreen together)
+            PausedPage page, PauseMenu menu, MenuPanels panels, GameObject pauseButton, MultiplayerScreen together,
+            EventsScreen events)
         {
+            Bind(page.Career, events, nameof(EventsScreen.OpenNext));
+            BindPage(page.Ladder, panels, MenuPage.Ladder);
             Bind(pauseButton.GetComponent<Button>(), menu, nameof(PauseMenu.Toggle));
             Bind(page.Resume, menu, nameof(PauseMenu.Resume));
             Bind(page.Respawn, menu, nameof(PauseMenu.Respawn));

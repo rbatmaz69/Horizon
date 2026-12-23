@@ -467,6 +467,27 @@ namespace Horizon.World
         }
 
         /// <summary>
+        /// The slope the Nordabfahrt comes down. The Weissjoch's rock, snow and trees at the same heights, and a
+        /// thinner wood: its legs are two hundred metres apart and not fifty, so there is ground between them to see.
+        /// </summary>
+        public static LandRegion Nordabfahrt(IRoadPath path)
+        {
+            return new LandRegion(
+                "Nordabfahrt",
+                new RoadProximity(path),
+                new GroundPalette(
+                    new Color(0.38f, 0.46f, 0.31f),
+                    new Color(0.49f, 0.50f, 0.52f),
+                    null),
+                wildTreeChance: 1f,
+                treeLineElevation: WeissjochCourse.TreeLineElevation,
+                snowLineElevation: WeissjochCourse.SnowLineElevation,
+                treeDensity: 1.25f,
+                clumpThreshold: 0.24f,
+                treeMaxSlopeDegrees: 42f);
+        }
+
+        /// <summary>
         /// The Weissjochring: the same mountain as <see cref="Weissjoch"/>, one shoulder lower, and
         /// deliberately not the same forest.
         ///

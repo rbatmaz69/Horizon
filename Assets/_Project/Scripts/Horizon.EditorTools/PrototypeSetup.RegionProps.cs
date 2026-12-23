@@ -358,7 +358,9 @@ namespace Horizon.EditorTools
             var painted = new Material[used.Count];
             for (int i = 0; i < used.Count; i++)
             {
-                painted[i] = used[i] == BuildingMeshes.WindowLitSubmesh ? materials.WindowDay : materials.BuildingTint;
+                painted[i] = used[i] == BuildingMeshes.WindowLitSubmesh ? materials.WindowDay
+                    : used[i] == BuildingMeshes.LampPoolSubmesh ? materials.LampPoolDay
+                    : materials.BuildingTint;
             }
 
             // Not batched: a combined copy of every one of these would be in the build a second time.
@@ -366,11 +368,22 @@ namespace Horizon.EditorTools
                 markStatic: true, staticFlags: StaticEditorFlags.OccludeeStatic);
 
             int glass = used.IndexOf(BuildingMeshes.WindowLitSubmesh);
-            if (glass >= 0 && lit != null)
+            int pools = used.IndexOf(BuildingMeshes.LampPoolSubmesh);
+            if ((glass >= 0 || pools >= 0) && lit != null)
             {
                 lit.Renderers.Add(made.GetComponent<MeshRenderer>());
-                lit.Slots.Add(glass);
-                lit.Groups.Add((int)LitGroup.Windows);
+                if (glass >= 0)
+                {
+                    lit.Slots.Add(glass);
+                    lit.Groups.Add((int)LitGroup.Windows);
+                }
+
+                if (pools >= 0)
+                {
+                    lit.Slots.Add(pools);
+                    lit.Groups.Add((int)LitGroup.LampPools);
+                }
+
                 lit.Start.Add(lit.Slots.Count);
             }
 

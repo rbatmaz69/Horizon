@@ -591,7 +591,7 @@ namespace Horizon.Game
         /// </summary>
         private Transform Resolve()
         {
-            var vehicle = FindFirstObjectByType<VehicleController>();
+            var vehicle = PlayerVehicle.Current;
             return vehicle != null ? vehicle.transform : null;
         }
 

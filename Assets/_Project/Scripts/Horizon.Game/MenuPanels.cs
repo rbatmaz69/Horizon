@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace Horizon.Game
 {
@@ -83,12 +84,19 @@ namespace Horizon.Game
 
             Current = page;
 
+            // Off first and on afterwards: two pages that both use the turntable hand it over, and the one that
+            // leaves would otherwise take it away from the one that has just come.
             for (int i = 0; i < panels.Length; i++)
             {
-                if (panels[i] != null)
+                if (panels[i] != null && i != page)
                 {
-                    panels[i].SetActive(i == page);
+                    panels[i].SetActive(false);
                 }
+            }
+
+            if (panels[page] != null)
+            {
+                panels[page].SetActive(true);
             }
         }
 
@@ -121,6 +129,29 @@ namespace Horizon.Game
             // It could not happen while every page was reached from the start screen or the pause menu
             // and nothing was ever two deep. The paint page is, now that the garage opens it.
             previous = -1;
+        }
+
+        /// <summary>
+        /// Presses the way back the open page shows, whatever that page does with it. False if it shows none, as a
+        /// result does: a page without a way back is one that wants an answer.
+        /// </summary>
+        public bool PressBack()
+        {
+            if (Current < 0 || panels[Current] == null)
+            {
+                return false;
+            }
+
+            foreach (Button button in panels[Current].GetComponentsInChildren<Button>())
+            {
+                if (button.name == "Back" && button.interactable)
+                {
+                    button.onClick.Invoke();
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         /// <summary>Closes the menu entirely.</summary>

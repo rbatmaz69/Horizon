@@ -39,7 +39,7 @@ namespace Horizon.Game
 
             DriveTasks.Entry task = DriveTasks.All[index];
             float? hours = task.Hours >= 0f ? task.Hours : (float?)null;
-            bool off = task.Kind == TaskKind.Photo
+            bool off = task.IsPicture
                 ? route.GoToMotif(task.From, hours, task.Weather, task.Stops[0], task.Name)
                 : route.Follow(task.From, hours, task.Weather, task.Stops, Arrived);
             if (!off)
@@ -52,7 +52,7 @@ namespace Horizon.Game
                 : task.Kind == TaskKind.Clean ? "{0}: touch nothing and keep off the verge."
                 : "Take the picture: {0}"), UiText.Of(task.Name)));
 
-            running = task.Kind == TaskKind.Photo ? -1 : index;
+            running = task.IsPicture ? -1 : index;
             knocks = 0;
             shaken = 0f;
             onVerge = 0f;
@@ -64,12 +64,26 @@ namespace Horizon.Game
         /// <summary>A picture with this region's motif in it has been taken. True if a task was waiting for it.</summary>
         public static bool Photographed(string region, float hour, WeatherPreset weather)
         {
-            bool any = false;
+            bool any = false, told = false;
             for (int i = 0; i < DriveTasks.All.Length; i++)
             {
                 DriveTasks.Entry task = DriveTasks.All[i];
-                if (task.Kind == TaskKind.Photo && task.Stops[0] == region && task.Suits(hour, weather))
+                if (task.IsPicture && task.Stops[0] == region && task.Suits(hour, weather))
                 {
+                    int style = CareerBook.State.Current != null ? CareerBook.State.Current.Style : 0;
+                    if (style < task.Style)
+                    {
+                        if (!PlayerChoices.HasVisited(task.Key) && !told)
+                        {
+                            // One magazine is enough to hear from.
+                            told = true;
+                            Notices.Post(string.Format(UiText.Of("{0}: they want a car with style {1}. Yours has {2}."),
+                                UiText.Of(task.Name), task.Style, style));
+                        }
+
+                        continue;
+                    }
+
                     any |= Rewards.Found(task.Key, "Task done: {0}", task.Name);
                 }
             }
@@ -89,7 +103,7 @@ namespace Horizon.Game
         {
             if (vehicle == null)
             {
-                vehicle = FindFirstObjectByType<VehicleController>();
+                vehicle = PlayerVehicle.Current;
                 if (vehicle != null)
                 {
                     vehicle.Impacted += OnImpacted;

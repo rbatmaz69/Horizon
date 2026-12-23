@@ -76,6 +76,9 @@ namespace Horizon.EditorTools
             public Sprite Camera;
             public Sprite LookBack;
             public Sprite Horn;
+            public Sprite Nitro;
+            public Sprite GearUp;
+            public Sprite GearDown;
             public Sprite Fuel;
             public Sprite Turbo;
         }
@@ -156,6 +159,9 @@ namespace Horizon.EditorTools
                 Turbo = HorizonAssetUtility.LoadOrCreateGlyphSprite($"{SpriteFolder}/UI_Turbo.png", "turbo"),
                 Camera = HorizonAssetUtility.LoadOrCreateGlyphSprite($"{SpriteFolder}/UI_Camera.png", "camera"),
                 LookBack = HorizonAssetUtility.LoadOrCreateGlyphSprite($"{SpriteFolder}/UI_LookBack.png", "lookback"),
+                Nitro = HorizonAssetUtility.LoadOrCreateGlyphSprite($"{SpriteFolder}/UI_Nitro.png", "nitro"),
+                GearUp = HorizonAssetUtility.LoadOrCreateGlyphSprite($"{SpriteFolder}/UI_GearUp.png", "gearup"),
+                GearDown = HorizonAssetUtility.LoadOrCreateGlyphSprite($"{SpriteFolder}/UI_GearDown.png", "geardown"),
                 Horn = HorizonAssetUtility.LoadOrCreateGlyphSprite($"{SpriteFolder}/UI_Horn.png", "horn"),
                 Pause = HorizonAssetUtility.LoadOrCreateGlyphSprite($"{SpriteFolder}/UI_Pause.png", "pause"),
             };
@@ -173,6 +179,7 @@ namespace Horizon.EditorTools
 
             GameObject viewButtons = BuildViewButtons(safe, box, canvas, out GameObject lookBack);
             GameObject signals = BuildSignals(viewButtons.transform, box, canvas, out GameObject horn);
+            GameObject nitro = BuildNitro(safe, box, canvas, out GameObject gears);
             GameObject pauseButton = BuildPauseButton(safe, box);
             GameObject instruments = BuildInstruments(safe, map, out Button minimapButton);
 
@@ -191,10 +198,12 @@ namespace Horizon.EditorTools
                 serialized.FindProperty("handbrake").objectReferenceValue = handbrake;
                 serialized.FindProperty("instruments").objectReferenceValue = instruments;
                 serialized.FindProperty("viewButtons").objectReferenceValue = viewButtons;
+                serialized.FindProperty("nitro").objectReferenceValue = nitro;
             });
 
             // --- The menu, in its own file.
             var inner = new List<RectTransform>();
+            GameObject call = FreeHudSetup.BuildCall(safe, box);
             HudLayout layout = safe.gameObject.AddComponent<HudLayout>();
             layout.SetUnits(new[]
             {
@@ -206,7 +215,10 @@ namespace Horizon.EditorTools
                 Movable(handbrake, 1f, new Vector2(365f, HandbrakeRowY), new Vector2(200f, 130f), null),
                 Movable(lookBack, 0f, new Vector2(95f, 470f), new Vector2(120f, 120f), null),
                 Movable(signals, 0f, new Vector2(285f, 470f), new Vector2(230f, 100f), null),
-                Movable(horn, 1f, new Vector2(365f, 470f), new Vector2(110f, 110f), null),
+                Movable(horn, 1f, new Vector2(450f, 485f), new Vector2(110f, 110f), null),
+                Movable(nitro.transform.Find("NitroSpot").gameObject, 1f, new Vector2(300f, 485f), new Vector2(150f, 150f), null),
+                Movable(gears, 1f, new Vector2(195f, 630f), new Vector2(290f, 110f), inner),
+                Movable(call, 0f, new Vector2(190f, 610f), new Vector2(280f, 96f), null),
             }, inner.ToArray());
             EditorUtility.SetDirty(layout);
 
@@ -502,7 +514,53 @@ namespace Horizon.EditorTools
 
             horn = Group((RectTransform)parent, "HornSpot");
             HoldButton(horn.transform, "Horn", box, TouchHoldButton.Action.Horn, Glyphs.Horn,
-                new Vector2(1f, 0f), new Vector2(-365f, 470f), new Vector2(110f, 110f));
+                new Vector2(1f, 0f), new Vector2(-450f, 485f), new Vector2(110f, 110f));
+            return group;
+        }
+
+        /// <summary>
+        /// The bottle, one roll of the thumb above the throttle, and the two gear buttons over it for whoever
+        /// changes gear by hand.
+        /// </summary>
+        private static GameObject BuildNitro(RectTransform parent, Sprite box, Canvas canvas, out GameObject gears)
+        {
+            GameObject group = Group(parent, "Nitro");
+            GameObject spot = Group((RectTransform)group.transform, "NitroSpot");
+            var size = new Vector2(150f, 150f);
+            var corner = new Vector2(1f, 0f);
+            var centre = new Vector2(0.5f, 0.5f);
+
+            RectTransform tow = Panel(spot.transform, "Tow", box, AccentTint, corner, corner,
+                size + new Vector2(16f, 16f), new Vector2(-300f, 485f));
+            tow.GetComponent<Image>().raycastTarget = false;
+            CanvasGroup towGroup = tow.gameObject.AddComponent<CanvasGroup>();
+            towGroup.alpha = 0f;
+
+            HoldButton(spot.transform, "Nitro", box, TouchHoldButton.Action.Nitro, Glyphs.Nitro,
+                corner, new Vector2(-300f, 485f), size);
+            var button = (RectTransform)spot.transform.Find("Nitro");
+            RectTransform fill = Panel(button, "Fill", box, new Color(0.30f, 0.56f, 0.95f, 0.50f),
+                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            fill.offsetMin = fill.offsetMax = Vector2.zero;
+            fill.GetComponent<Image>().raycastTarget = false;
+            fill.SetAsFirstSibling();
+
+            gears = Group((RectTransform)group.transform, "GearSpot");
+            HoldButton(gears.transform, "Down", box, TouchHoldButton.Action.ShiftDown, Glyphs.GearDown,
+                corner, new Vector2(-270f, 630f), new Vector2(130f, 110f));
+            HoldButton(gears.transform, "Up", box, TouchHoldButton.Action.ShiftUp, Glyphs.GearUp,
+                corner, new Vector2(-120f, 630f), new Vector2(130f, 110f));
+
+            GameObject gearSpot = gears;
+            NitroButton shown = canvas.gameObject.AddComponent<NitroButton>();
+            HorizonAssetUtility.Configure(shown, serialized =>
+            {
+                serialized.FindProperty("fill").objectReferenceValue = fill;
+                serialized.FindProperty("fillImage").objectReferenceValue = fill.GetComponent<Image>();
+                serialized.FindProperty("tow").objectReferenceValue = towGroup;
+                serialized.FindProperty("gears").objectReferenceValue = gearSpot;
+            });
+            shown.Show(1f);
             return group;
         }
 

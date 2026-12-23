@@ -66,6 +66,7 @@ namespace Horizon.Game
         private const string SpawnKey = "Horizon.Spawn";
         private const string HoursKey = "Horizon.TimeOfDay";
         private const string WeatherKey = "Horizon.Weather";
+        private const string WeatherChangesKey = "Horizon.WeatherChanges";
         private const string QualityKey = "Horizon.Quality";
         private const string NameKey = "Horizon.Name";
 
@@ -81,6 +82,7 @@ namespace Horizon.Game
         private const string VehicleVolumeKey = "Horizon.Volume.Vehicle";
         private const string InterfaceVolumeKey = "Horizon.Volume.Interface";
         private const string MusicVolumeKey = "Horizon.Volume.Music";
+        private const string RaceMusicKey = "Horizon.RaceMusic";
         private const string HapticsKey = "Horizon.Haptics";
         private const string HoldFrameRateKey = "Horizon.HoldFrameRate";
         private const string SeatHeightKey = "Horizon.Seat.Height";
@@ -103,6 +105,7 @@ namespace Horizon.Game
         /// </summary>
         private const string ViewKey = "Horizon.View";
         private const string DriftHelpKey = "Horizon.DriftHelp";
+        private const string ManualGearsKey = "Horizon.ManualGears";
 
         private const string RimKey = "Horizon.Rim";
         private const string CabinKey = "Horizon.Cabin";
@@ -132,6 +135,7 @@ namespace Horizon.Game
 
         private const string PhotoCountKey = "Horizon.PhotoCount";
         private const string GhostKey = "Horizon.Ghost";
+        private const string DifficultyKey = "Horizon.Difficulty";
 
         /// <summary>
         /// Where a viewpoint's name is stored, and the one thing that has to survive a launch here.
@@ -191,10 +195,25 @@ namespace Horizon.Game
         public static WeatherPreset? WeatherForNow { get; set; }
 
         /// <summary>What is overhead now. Everything that acts on the weather reads this one.</summary>
-        public static WeatherPreset WeatherNow => WeatherForNow ?? Weather;
+        public static WeatherPreset WeatherNow => WeatherForNow ?? (WeatherChanges ? WeatherPassing : Weather);
+
+        /// <summary>The sky is left to itself. <see cref="WeatherDrift"/> decides what comes next.</summary>
+        public static bool WeatherChanges { get; set; }
+
+        /// <summary>What it has come to by itself. Not saved.</summary>
+        public static WeatherPreset WeatherPassing { get; set; }
+
+        /// <summary>Which weather button is the one in force.</summary>
+        public static int WeatherButton =>
+            WeatherForNow == null && WeatherChanges ? WeatherNames.Length - 1 : (int)WeatherNow;
 
         /// <summary>Whether the best lap drives along on a circuit.</summary>
         public static bool Ghost { get; set; } = true;
+
+        /// <summary>How hard the rivals drive.</summary>
+        public static Horizon.Racing.RaceDifficulty Difficulty { get; set; } = Horizon.Racing.RaceDifficulty.Normal;
+
+        public static readonly string[] DifficultyNames = { "Easy", "Normal", "Hard" };
 
         public static int PhotoCount { get; private set; }
 
@@ -301,6 +320,9 @@ namespace Horizon.Game
         /// </summary>
         public static bool Haptics { get; set; } = true;
 
+        /// <summary>Whether a race has music of its own. Off, the country's tune plays on.</summary>
+        public static bool RaceMusic { get; set; } = true;
+
         /// <summary>Whether FrameGovernor may draw less than the preset says when the phone falls behind.</summary>
         public static bool HoldFrameRate { get; set; } = true;
 
@@ -320,6 +342,9 @@ namespace Horizon.Game
 
         /// <summary>Whether the car adds opposite lock of its own in a slide.</summary>
         public static bool DriftHelp { get; set; } = true;
+
+        /// <summary>The driver changes gear.</summary>
+        public static bool ManualGears { get; set; }
 
         /// <summary>0 is the car's own wheel, n is the wheel of body n - 1.</summary>
         public static int Rim { get; set; }
@@ -439,6 +464,8 @@ namespace Horizon.Game
             Weather = (WeatherPreset)Mathf.Clamp(
                 PlayerPrefs.GetInt(WeatherKey, (int)WeatherPreset.Clear),
                 (int)WeatherPreset.Clear, (int)WeatherPreset.Rain);
+            WeatherChanges = PlayerPrefs.GetInt(WeatherChangesKey, 0) != 0;
+            WeatherPassing = Weather;
 
             Quality = (QualityPreset)Mathf.Clamp(
                 PlayerPrefs.GetInt(QualityKey, (int)FirstQuality),
@@ -454,11 +481,13 @@ namespace Horizon.Game
             InterfaceVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(InterfaceVolumeKey, 1f));
             MusicVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(MusicVolumeKey, DefaultMusicVolume));
             Haptics = PlayerPrefs.GetInt(HapticsKey, 1) != 0;
+            RaceMusic = PlayerPrefs.GetInt(RaceMusicKey, 1) != 0;
             HoldFrameRate = PlayerPrefs.GetInt(HoldFrameRateKey, 1) != 0;
             SeatHeight = Mathf.Clamp01(PlayerPrefs.GetFloat(SeatHeightKey, 0.5f));
             SeatLens = Mathf.Clamp01(PlayerPrefs.GetFloat(SeatLensKey, 0.5f));
             View = (CameraView)Mathf.Clamp(PlayerPrefs.GetInt(ViewKey, 0), 0, ChaseCamera.ViewCount - 1);
             DriftHelp = PlayerPrefs.GetInt(DriftHelpKey, 1) != 0;
+            ManualGears = PlayerPrefs.GetInt(ManualGearsKey, 0) != 0;
 
             Rim = Mathf.Max(0, PlayerPrefs.GetInt(RimKey, 0));
             Cabin = Mathf.Max(0, PlayerPrefs.GetInt(CabinKey, 0));
@@ -473,6 +502,7 @@ namespace Horizon.Game
             Distance = PlayerPrefs.GetFloat(DistanceKey, 0f);
             PhotoCount = Mathf.Max(0, PlayerPrefs.GetInt(PhotoCountKey, 0));
             Ghost = PlayerPrefs.GetInt(GhostKey, 1) != 0;
+            Difficulty = (Horizon.Racing.RaceDifficulty)Mathf.Clamp(PlayerPrefs.GetInt(DifficultyKey, 1), 0, 2);
             WeatherForNow = null;
 
             visited.Clear();
@@ -508,6 +538,7 @@ namespace Horizon.Game
             PlayerPrefs.SetInt(SpawnKey, Spawn);
             PlayerPrefs.SetFloat(HoursKey, Hours);
             PlayerPrefs.SetInt(WeatherKey, (int)Weather);
+            PlayerPrefs.SetInt(WeatherChangesKey, WeatherChanges ? 1 : 0);
             PlayerPrefs.SetInt(QualityKey, (int)Quality);
             PlayerPrefs.SetString(NameKey, Name != null ? Name : string.Empty);
             PlayerPrefs.SetFloat(MasterVolumeKey, MasterVolume);
@@ -515,17 +546,20 @@ namespace Horizon.Game
             PlayerPrefs.SetFloat(InterfaceVolumeKey, InterfaceVolume);
             PlayerPrefs.SetFloat(MusicVolumeKey, MusicVolume);
             PlayerPrefs.SetInt(HapticsKey, Haptics ? 1 : 0);
+            PlayerPrefs.SetInt(RaceMusicKey, RaceMusic ? 1 : 0);
             PlayerPrefs.SetInt(HoldFrameRateKey, HoldFrameRate ? 1 : 0);
             PlayerPrefs.SetFloat(SeatHeightKey, SeatHeight);
             PlayerPrefs.SetFloat(SeatLensKey, SeatLens);
             PlayerPrefs.SetInt(ViewKey, (int)View);
             PlayerPrefs.SetInt(DriftHelpKey, DriftHelp ? 1 : 0);
+            PlayerPrefs.SetInt(ManualGearsKey, ManualGears ? 1 : 0);
             PlayerPrefs.SetInt(RimKey, Rim);
             PlayerPrefs.SetInt(CabinKey, Cabin);
             PlayerPrefs.SetInt(LeftHandedKey, LeftHanded ? 1 : 0);
             PlayerPrefs.SetInt(QuietHudKey, QuietHud ? 1 : 0);
             PlayerPrefs.SetInt(TutorialKey, TutorialDone ? 1 : 0);
             PlayerPrefs.SetInt(GhostKey, Ghost ? 1 : 0);
+            PlayerPrefs.SetInt(DifficultyKey, (int)Difficulty);
             if (Language.HasValue)
             {
                 PlayerPrefs.SetInt(LanguageKey, (int)Language.Value);
@@ -593,8 +627,8 @@ namespace Horizon.Game
             }
         }
 
-        /// <summary>What the weather buttons say. Index matches <see cref="WeatherPreset"/>.</summary>
-        public static readonly string[] WeatherNames = { "Clear", "Hazy", "Overcast", "Rain" };
+        /// <summary>What the weather buttons say. Index matches <see cref="WeatherPreset"/>, and the last leaves it to the sky.</summary>
+        public static readonly string[] WeatherNames = { "Clear", "Hazy", "Overcast", "Rain", "Changing" };
 
         /// <summary>
         /// The quality a phone starts on before anybody has chosen one. A phone sold with four gigabytes reports

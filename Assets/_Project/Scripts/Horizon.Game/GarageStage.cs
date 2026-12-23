@@ -150,6 +150,14 @@ namespace Horizon.Game
             Place(view);
         }
 
+        /// <summary>Stands the camera somewhere else, for a picture of a car by itself.</summary>
+        public void ShowFrom(float fromYaw, float fromPitch, float acrossTheScreen)
+        {
+            yaw = fromYaw;
+            pitch = fromPitch;
+            across = acrossTheScreen;
+        }
+
         /// <summary>Public for the preview, which has to photograph the room through the lens the game uses.</summary>
         public void Place(Camera camera)
         {
@@ -201,6 +209,12 @@ namespace Horizon.Game
             body.transform.localPosition = Vector3.zero;
             body.transform.localRotation = Quaternion.identity;
             Silence(body);
+
+            ContactShade shade = bodySet.Shade;
+            if (shade != null)
+            {
+                shade.LayUnder(copy.transform, deck, config);
+            }
 
             for (int i = 0; i < 4; i++)
             {

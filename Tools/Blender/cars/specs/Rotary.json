@@ -1,0 +1,33 @@
+{
+ "name": "Rotary",
+ "noseZ": 2.6875,
+ "tailZ": -2.6875,
+ "wheelRadius": 0.4347,
+ "suspensionRestLength": 0.47725,
+ "rideHeight": 0.91195,
+ "tyreWidth": 0.3525,
+ "flareWidth": 0.10625,
+ "archTop": 0.01495,
+ "trackHalfFront": 1.095,
+ "trackHalfRear": 1.095,
+ "wheelBaseHalf": 1.51563,
+ "rimFraction": 0.7,
+ "exhaustRadius": 0.09375,
+ "exhausts": [[0.375, -0.453, -2.7175], [-0.375, -0.453, -2.7175]],
+ "stations": [
+  {"z": -2.68125, "halfWidth": 0.98688, "beltY": 0.1725, "topY": 0.276, "topHalfWidth": 0.86188, "sillY": -0.483},
+  {"z": -2.6, "halfWidth": 1.08688, "beltY": 0.207, "topY": 0.3335, "topHalfWidth": 0.93688, "sillY": -0.5635},
+  {"z": -2.375, "halfWidth": 1.15563, "beltY": 0.2415, "topY": 0.3565, "topHalfWidth": 0.98688, "sillY": -0.621},
+  {"z": -1.9375, "halfWidth": 1.19313, "beltY": 0.2875, "topY": 0.3795, "topHalfWidth": 0.98688, "sillY": -0.6555},
+  {"z": -1.5125, "halfWidth": 1.20938, "beltY": 0.3105, "topY": 0.437, "topHalfWidth": 0.93688, "sillY": -0.6555},
+  {"z": -1, "halfWidth": 1.18063, "beltY": 0.2645, "topY": 0.529, "topHalfWidth": 0.87438, "sillY": -0.6555},
+  {"z": -0.375, "halfWidth": 1.15563, "beltY": 0.2185, "topY": 0.575, "topHalfWidth": 0.82438, "sillY": -0.6555},
+  {"z": 0.1875, "halfWidth": 1.14938, "beltY": 0.207, "topY": 0.5635, "topHalfWidth": 0.82438, "sillY": -0.6555},
+  {"z": 0.9375, "halfWidth": 1.16813, "beltY": 0.23, "topY": 0.2875, "topHalfWidth": 0.96188, "sillY": -0.6555},
+  {"z": 1.5125, "halfWidth": 1.20938, "beltY": 0.276, "topY": 0.3105, "topHalfWidth": 0.99938, "sillY": -0.6555},
+  {"z": 1.9375, "halfWidth": 1.18688, "beltY": 0.2415, "topY": 0.276, "topHalfWidth": 0.97438, "sillY": -0.644},
+  {"z": 2.3125, "halfWidth": 1.12438, "beltY": 0.184, "topY": 0.2185, "topHalfWidth": 0.91188, "sillY": -0.6095},
+  {"z": 2.5625, "halfWidth": 1.03688, "beltY": 0.115, "topY": 0.161, "topHalfWidth": 0.83688, "sillY": -0.5405},
+  {"z": 2.68125, "halfWidth": 0.94938, "beltY": 0.069, "topY": 0.115, "topHalfWidth": 0.76188, "sillY": -0.483}
+ ]
+}

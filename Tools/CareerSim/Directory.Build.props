@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup>
+    <!-- Built outside the repository, so there is nothing here to ignore or to delete. -->
+    <BaseIntermediateOutputPath>$([System.IO.Path]::GetTempPath())/horizon-careersim/obj/</BaseIntermediateOutputPath>
+  </PropertyGroup>
+</Project>

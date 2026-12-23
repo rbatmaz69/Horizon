@@ -65,6 +65,7 @@ namespace Horizon.Game
         /// <summary>How often the car is looked for while it is missing. See <see cref="ImpactEffects"/>.</summary>
         private const float SearchInterval = 0.5f;
 
+        private NitroSystem nitro;
         private float airtime;
         private float nextSearch;
 
@@ -84,7 +85,7 @@ namespace Horizon.Game
 
                 if (vehicle == null)
                 {
-                    vehicle = FindFirstObjectByType<VehicleController>();
+                    vehicle = PlayerVehicle.Current;
                 }
 
                 if (chaseCamera == null)
@@ -99,6 +100,13 @@ namespace Horizon.Game
             }
 
             vehicle.DriftHelp = PlayerChoices.DriftHelp ? driftHelp : 0f;
+
+            if (nitro == null)
+            {
+                nitro = vehicle.GetComponent<NitroSystem>();
+            }
+
+            chaseCamera.Push01 = nitro != null ? nitro.Level : 0f;
 
             if (vehicle.GroundedWheelCount <= AirborneWheelCount)
             {

@@ -1,0 +1,32 @@
+{
+ "name": "Supersport",
+ "noseZ": 2.8375,
+ "tailZ": -2.8375,
+ "wheelRadius": 0.4623,
+ "suspensionRestLength": 0.437,
+ "rideHeight": 0.8993,
+ "tyreWidth": 0.4125,
+ "flareWidth": 0.0875,
+ "archTop": 0.0713,
+ "trackHalfFront": 1.245,
+ "trackHalfRear": 1.245,
+ "wheelBaseHalf": 1.6375,
+ "rimFraction": 0.73,
+ "exhaustRadius": 0.10625,
+ "exhausts": [[0.5, -0.361, -2.8675], [-0.5, -0.361, -2.8675]],
+ "stations": [
+  {"z": -2.825, "halfWidth": 1.24188, "beltY": 0.23, "topY": 0.299, "topHalfWidth": 1.11688, "sillY": -0.391},
+  {"z": -2.725, "halfWidth": 1.31688, "beltY": 0.253, "topY": 0.345, "topHalfWidth": 1.16688, "sillY": -0.483},
+  {"z": -2.375, "halfWidth": 1.37313, "beltY": 0.27025, "topY": 0.368, "topHalfWidth": 1.19188, "sillY": -0.575},
+  {"z": -1.6375, "halfWidth": 1.4075, "beltY": 0.2875, "topY": 0.414, "topHalfWidth": 1.11688, "sillY": -0.621},
+  {"z": -1, "halfWidth": 1.36688, "beltY": 0.253, "topY": 0.4715, "topHalfWidth": 0.99188, "sillY": -0.621},
+  {"z": -0.3125, "halfWidth": 1.32938, "beltY": 0.207, "topY": 0.50025, "topHalfWidth": 0.91688, "sillY": -0.621},
+  {"z": 0.1875, "halfWidth": 1.32313, "beltY": 0.1955, "topY": 0.48875, "topHalfWidth": 0.91688, "sillY": -0.621},
+  {"z": 1.1875, "halfWidth": 1.33563, "beltY": 0.207, "topY": 0.24725, "topHalfWidth": 1.09188, "sillY": -0.621},
+  {"z": 1.6375, "halfWidth": 1.38563, "beltY": 0.24725, "topY": 0.27025, "topHalfWidth": 1.14188, "sillY": -0.621},
+  {"z": 2, "halfWidth": 1.36688, "beltY": 0.2185, "topY": 0.2415, "topHalfWidth": 1.11688, "sillY": -0.6095},
+  {"z": 2.375, "halfWidth": 1.30438, "beltY": 0.1495, "topY": 0.1725, "topHalfWidth": 1.04188, "sillY": -0.575},
+  {"z": 2.6875, "halfWidth": 1.21688, "beltY": 0.069, "topY": 0.1035, "topHalfWidth": 0.94188, "sillY": -0.5175},
+  {"z": 2.825, "halfWidth": 1.12938, "beltY": 0.0115, "topY": 0.0575, "topHalfWidth": 0.86688, "sillY": -0.4715}
+ ]
+}

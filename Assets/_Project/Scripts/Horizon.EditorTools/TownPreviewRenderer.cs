@@ -82,7 +82,7 @@ namespace Horizon.EditorTools
                     {
                         clock.TimeOfDayHours = time;
                         clock.Apply();
-                        lights.Refresh();
+                        TownLights.RefreshAll();
                         Object.FindFirstObjectByType<TrafficSignals>()?.Refresh();
                         for (int i = 0; i < eyes.Count; i++)
                         {
@@ -100,7 +100,7 @@ namespace Horizon.EditorTools
                 Object.DestroyImmediate(cameraObject);
                 clock.TimeOfDayHours = hour;
                 clock.Apply();
-                lights.Refresh();
+                TownLights.RefreshAll();
             }
 
             Debug.Log($"[Horizon] {shots} town previews written to {folder}");

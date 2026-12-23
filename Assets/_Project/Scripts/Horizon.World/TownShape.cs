@@ -203,6 +203,15 @@ namespace Horizon.World
         /// </summary>
         public float SkirtGapAlong;
 
+        /// <summary>
+        /// How far across the town a second road leaves through its end, metres. The rings are let down to
+        /// nothing round it, exactly as they are round the trunk road. Nought for a town with no such road.
+        /// </summary>
+        public float SkirtGateAcross;
+
+        /// <summary>A city: halls in its yards, courts in its blocks and signs that burn over its shops.</summary>
+        public bool Metropolis;
+
         /// <summary>See <see cref="SkirtGapAlong"/>. Half-width of the dead-flat window, metres.</summary>
         public float SkirtGapReach;
 
@@ -255,6 +264,10 @@ namespace Horizon.World
             AcrossInner = -HochstadtCourse.HalfWidth,
             AcrossOuter = HochstadtCourse.HalfWidth,
 
+            // The Ostschnellstraße leaves through the far end of the southern ring.
+            SkirtGateAcross = HochstadtLayout.SouthRing,
+            Metropolis = true,
+
             SamplePitch = 28f,
 
             // Flatter than the village, and much flatter far out. A city floor that rose 4.5 m at its
@@ -278,9 +291,10 @@ namespace Horizon.World
             PlotSetback = 16f,
             ParkedCarChance = 0.35f,
 
-            LampSpacing = 42f,
-            LampSpacingCore = 30f,
-            LampSpacingOuter = 45f,
+            // Closer than in a village: this is where the night races are.
+            LampSpacing = 30f,
+            LampSpacingCore = 24f,
+            LampSpacingOuter = 30f,
 
             // No barns and no sawmills in a city centre.
             WorkingBuildingChance = 0f,
@@ -804,7 +818,8 @@ namespace Horizon.World
             IRoadPath main, in TownShape shape, float along, float across, float rise)
         {
             Vector3 point = ToWorld(main, shape, along, across);
-            point.y += rise * AwayFromTheRoad(across, 35f, 135f) * SkirtGap(shape, along);
+            point.y += rise * AwayFromTheRoad(across, 35f, 135f) * SkirtGap(shape, along)
+                       * (shape.SkirtGateAcross != 0f ? AwayFromTheRoad(across - shape.SkirtGateAcross, 35f, 135f) : 1f);
             return point;
         }
 

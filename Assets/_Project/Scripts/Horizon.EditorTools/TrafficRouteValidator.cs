@@ -688,6 +688,8 @@ namespace Horizon.EditorTools
                 Paved("WeissjochringAccess", WeissjochringCourse.BuildAccess()),
                 Paved("BahceRing", BahceRingCourse.Build()),
                 Paved("BahceRingAccess", BahceRingCourse.BuildAccess()),
+                Paved("Nordabfahrt", NordabfahrtCourse.Build()),
+                Paved("Express", ExpressCourse.Build()),
             };
 
             // Seeburg's axis, which like the arterial is a coordinate line and never paved.

@@ -39,6 +39,12 @@ namespace Horizon.Net
 
         /// <summary>Host to the broadcast address: here is a room, on this port.</summary>
         Beacon = 8,
+
+        /// <summary>Host to everybody: the race that is set up or running. See <see cref="RaceRoom"/>.</summary>
+        Race = 9,
+
+        /// <summary>Guest to host: how far its own car has got.</summary>
+        RaceClaim = 10,
     }
 
     /// <summary>Why a host would not let somebody in. Printed by the guest, so each one has to read.</summary>
@@ -57,6 +63,9 @@ namespace Horizon.Net
 
         /// <summary>Already <see cref="NetProtocol.MaxPeers"/> in the room.</summary>
         Full = 3,
+
+        /// <summary>Nobody sends this one. The host has gone quiet.</summary>
+        Lost = 4,
     }
 
     /// <summary>
@@ -77,7 +86,7 @@ namespace Horizon.Net
         /// two builds that half-understand each other, which shows up as cars in the wrong paint or
         /// at the wrong place and reads as a bug in the game rather than as a version mismatch.</para>
         /// </summary>
-        public const byte Version = 1;
+        public const byte Version = 2;
 
         /// <summary>Two bytes of 'H' and 'Z' so a stray datagram on the port is discarded early.</summary>
         public const ushort Magic = 0x5A48;
@@ -123,7 +132,15 @@ namespace Horizon.Net
         /// back. It also survives a relay, where the transport has no addresses of its own to reason
         /// from, which is the seam this protocol is being kept honest for.</para>
         /// </summary>
-        public const int PeerRecordBytes = 3 + 4 + NameBytes;
+        public const int PeerRecordBytes = 3 + 4 + NameBytes + 2 + LookBytes;
+
+        /// <summary>
+        /// How a car is dressed: the rim, fourteen kinds of part, three vinyl colours, a paint of its own and
+        /// eight letters of plate. The session above reads it; down here it is bytes.
+        /// </summary>
+        public const int LookBytes = 1 + 14 + 3 + 4 + 8;
+
+        public const int HelloBytes = 4 + 2 + NameBytes + BuildBytes + 2 + LookBytes;
 
         /// <summary>hours, weather, peer count, spare — then the rows.</summary>
         public const int RoomHeaderBytes = 8;

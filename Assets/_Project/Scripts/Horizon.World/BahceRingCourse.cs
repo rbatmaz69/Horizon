@@ -304,6 +304,8 @@ namespace Horizon.World
 
             paddock.y = PaddockElevation;
             PaddockCentre = paddock;
+
+            AppendAccess(new RoadCourseBuilder(YalikoyCourse.EndPoint, YalikoyCourse.EndHeading));
         }
 
         /// <summary>Middle of the paddock apron. See <see cref="PaddockRadius"/>.</summary>
@@ -352,6 +354,17 @@ namespace Horizon.World
             var builder = new RoadCourseBuilder(
                 YalikoyCourse.EndPoint, YalikoyCourse.EndHeading);
 
+            AppendAccess(builder);
+            return builder.Build();
+        }
+
+        /// <summary>Where the Ostschnellstraße meets the access road, and which way this one runs there.</summary>
+        public static Vector3 ExpressForkPoint { get; private set; }
+
+        public static float ExpressForkHeading { get; private set; }
+
+        private static void AppendAccess(RoadCourseBuilder builder)
+        {
             builder.Straight(200f, YalikoyCourse.EndGrade);
 
             float fall = YalikoyCourse.EndPoint.y - PaddockElevation;
@@ -366,7 +379,12 @@ namespace Horizon.World
                     + "paddock's height.");
             }
 
-            builder.Straight(1150f, -1.4f);
+            // The Ostschnellstraße comes in part of the way down, and closes the eastern ring.
+            builder.Straight(580f, -1.4f);
+            ExpressForkPoint = builder.Position;
+            ExpressForkHeading = builder.HeadingDegrees;
+            builder.AddJunction(ExpressCourse.EndName);
+            builder.Straight(570f, -1.4f);
 
             builder.AddViewpoint(GroveName);
 
@@ -391,8 +409,6 @@ namespace Horizon.World
             // building. Without this the pit road's rails and posts stop only where the road does,
             // which is on the racing line.
             builder.AddJunction(PitName);
-
-            return builder.Build();
         }
 
         /// <summary>

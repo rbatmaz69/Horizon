@@ -43,6 +43,12 @@ namespace Horizon.World
         Minster = 12,
         Station = 13,
         HorizonTower = 14,
+
+        /// <summary>A hall in the freight yards. See <see cref="YardMeshes"/>.</summary>
+        Warehouse = 15,
+
+        /// <summary>A court in the middle of a block: paving, trees and something to do. Its half-width is its radius.</summary>
+        Court = 16,
     }
 
     /// <summary>
@@ -162,6 +168,8 @@ namespace Horizon.World
             /// </summary>
             public float BuildingRadius => Scale * (Kind == TownPlotKind.Tower ? 20f
                 : Kind == TownPlotKind.Block ? 13f
+                : Kind == TownPlotKind.Warehouse ? 17f
+                : Kind == TownPlotKind.Court ? HalfWidth
                 : Kind == TownPlotKind.TelevisionTower ? 15f
                 : Kind == TownPlotKind.Minster ? 27f
                 : Kind == TownPlotKind.Station ? 30f
@@ -373,6 +381,9 @@ namespace Horizon.World
 
         public int Benches;
         public int Cafes;
+        public int Halls;
+        public int Courts;
+        public int Neons;
         public int Shelters;
 
         public int Triangles;
@@ -435,6 +446,9 @@ namespace Horizon.World
             StreetTrees += other.StreetTrees;
             Benches += other.Benches;
             Cafes += other.Cafes;
+            Halls += other.Halls;
+            Courts += other.Courts;
+            Neons += other.Neons;
             Shelters += other.Shelters;
             Triangles += other.Triangles;
             LitGlass += other.LitGlass;
@@ -663,8 +677,18 @@ namespace Horizon.World
                 AddMosque(plots, trunk, index, field, terrainShape, shape);
             }
 
+            if (shape.Metropolis)
+            {
+                AddCourts(plots, blocks, index, field, terrainShape);
+            }
+
             for (int i = 0; i < network.Squares.Count; i++)
             {
+                if (network.Squares[i].Yard)
+                {
+                    continue;
+                }
+
                 AddSquareFurniture(plots, network, network.Squares[i], index);
                 AddTownHall(plots, network, network.Squares[i], field, terrainShape);
             }
@@ -821,7 +845,9 @@ namespace Horizon.World
             {
                 float angle = i * (Mathf.PI * 2f / TownLamp.PoolCorners);
                 float across = centreAcross + Mathf.Cos(angle) * radius;
-                float at = along + Mathf.Sin(angle) * radius;
+                
+                // Longer than it is wide, as a lantern's is: a row of round spots is a runway.
+                float at = along + Mathf.Sin(angle) * radius * 2.1f;
 
                 float toGutter = Mathf.Clamp01(Mathf.Abs(across) / Mathf.Max(0.1f, section.HalfWidth));
                 float rise = section.SurfaceLift + section.Crown * (1f - toGutter) + PoolLift;
@@ -1267,6 +1293,10 @@ namespace Horizon.World
                     // standing between the low ones is most of what makes it look worked in.
                     kind = random.Chance(0.26f) ? TownPlotKind.Block : TownPlotKind.Barn;
                 }
+                else if (quarter == TownQuarter.Industry && shape.Metropolis)
+                {
+                    kind = TownPlotKind.Warehouse;
+                }
                 else if (random.Chance(shape.WorkingBuildingChance))
                 {
                     // A working building rather than another house. Scattered through the town instead
@@ -1425,6 +1455,18 @@ namespace Horizon.World
                         stats.Towers++;
                         continue;
 
+                    case TownPlotKind.Warehouse:
+                        BuildingFootprint hall = YardMeshes.MeasureHall(plot.Seed, plot.HalfWidth, plot.HalfDepth);
+                        YardMeshes.AddHall(buffer, place, hall, plot.LitChance);
+                        stats.Neons += NeonMeshes.AddTo(buffer, place, hall, 0.14f, false);
+                        stats.Halls++;
+                        continue;
+
+                    case TownPlotKind.Court:
+                        YardMeshes.AddCourt(buffer, place, plot.HalfWidth, style, stats);
+                        stats.Courts++;
+                        continue;
+
                     case TownPlotKind.TelevisionTower:
                         CityLandmarkMeshes.AddTelevisionTower(buffer, place, ref random);
                         stats.Landmarks++;
@@ -1455,6 +1497,7 @@ namespace Horizon.World
                         else
                         {
                             CityMeshes.AddBlock(buffer, place, block, plot.LitChance);
+                            stats.Neons += NeonMeshes.AddTo(buffer, place, block, 0.75f, plot.Seed % 3 == 0);
                             StreetLifeMeshes.AddForecourt(buffer, place, plot.HalfWidth, block.Front, plot.HalfDepth, style);
                             StreetLifeMeshes.AddFrontage(buffer, place, block.HalfWidth, block.Front, style, stats);
                         }
@@ -1474,6 +1517,11 @@ namespace Horizon.World
                 {
                     BuildingFootprint house = TownHouse.Measure(style, plot.Kind, plot.Seed, plot.HalfWidth, plot.HalfDepth);
                     StreetLifeMeshes.AddForecourt(buffer, place, plot.HalfWidth, house.Front, plot.HalfDepth, style);
+                    if (shape.Metropolis)
+                    {
+                        stats.Neons += NeonMeshes.AddTo(buffer, place, house, 0.6f, false);
+                    }
+
                     StreetLifeMeshes.AddFrontage(buffer, place, house.HalfWidth, house.Front, style, stats);
                 }
                 else
@@ -1550,7 +1598,7 @@ namespace Horizon.World
 
             stats.Triangles = buffer.TriangleCount;
             stats.Flips = buffer.FlipCount;
-            stats.LitGlass = buffer.TriangleCountIn(BuildingMeshes.WindowLitSubmesh);
+            stats.LitGlass = buffer.TriangleCountIn(BuildingMeshes.WindowLitSubmesh) - buffer.NeonTriangles;
 
             // Counted before the merge, not after: the dark glass is about to stop being a submesh of its
             // own and become a colour, and the lit-versus-dark split is the one thing about the town at
@@ -1565,6 +1613,94 @@ namespace Horizon.World
             buffer.MergeTinted(BuildingMeshes.OpaqueTints());
 
             return buffer.ToMesh(meshName, stats.Submeshes);
+        }
+
+        /// <summary>
+        /// Finds the open ground in the middle of every block and puts a court on it, three to a block at most.
+        /// A block behind its frontages was a meadow a hundred metres across, which no city has.
+        /// </summary>
+        private static void AddCourts(List<TownPlan.Plot> plots, IReadOnlyList<TownBlock> blocks, StreetIndex index,
+            MountainField field, in TerrainShape terrainShape)
+        {
+            const float step = 8f;
+            const float smallest = 9f;
+            const float largest = 17f;
+            int houses = plots.Count;
+
+            foreach (TownBlock block in blocks)
+            {
+                if (block.IsSquare || block.Quarter == TownQuarter.Industry || block.Outline == null)
+                {
+                    continue;
+                }
+
+                var bounds = new Bounds(block.Outline[0], Vector3.zero);
+                foreach (Vector3 corner in block.Outline)
+                {
+                    bounds.Encapsulate(corner);
+                }
+
+                int first = plots.Count;
+                for (int turn = 0; turn < 3; turn++)
+                {
+                    float best = smallest;
+                    Vector2 where = default;
+                    for (float x = bounds.min.x; x <= bounds.max.x; x += step)
+                    {
+                        for (float z = bounds.min.z; z <= bounds.max.z; z += step)
+                        {
+                            if (!Inside(block.Outline, x, z))
+                            {
+                                continue;
+                            }
+
+                            float free = Mathf.Min(largest, index.DistanceTo(x, z, out int _) - 14f);
+                            for (int i = 0; i < plots.Count && free > best; i++)
+                            {
+                                if (i >= houses && i < first)
+                                {
+                                    continue;
+                                }
+
+                                float dx = plots[i].Position.x - x;
+                                float dz = plots[i].Position.z - z;
+                                free = Mathf.Min(free, Mathf.Sqrt(dx * dx + dz * dz) - plots[i].BuildingRadius - 1f);
+                            }
+
+                            if (free > best)
+                            {
+                                best = free;
+                                where = new Vector2(x, z);
+                            }
+                        }
+                    }
+
+                    if (best <= smallest)
+                    {
+                        break;
+                    }
+
+                    TerrainTileBuilder.SampleSurface(field, terrainShape, where.x, where.y, out Vector3 ground, out Vector3 _);
+                    var random = new PlantRandom(Hash(block.Index + 7000, turn, 0));
+                    plots.Add(new TownPlan.Plot(ground, random.Range(0f, 360f), best, best, TownPlotKind.Court, false, false,
+                        0f, random.NextSeed()));
+                }
+            }
+        }
+
+        private static bool Inside(Vector3[] outline, float x, float z)
+        {
+            bool inside = false;
+            for (int i = 0, j = outline.Length - 1; i < outline.Length; j = i++)
+            {
+                if (outline[i].z > z != outline[j].z > z
+                    && x < (outline[j].x - outline[i].x) * (z - outline[i].z) / (outline[j].z - outline[i].z) + outline[i].x)
+                {
+                    inside = !inside;
+                }
+            }
+
+            return inside;
         }
 
         /// <summary>A hedge or a fence around the front of a plot, and a couple of garden bushes.</summary>

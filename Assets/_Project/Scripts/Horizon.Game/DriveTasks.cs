@@ -11,6 +11,9 @@ namespace Horizon.Game
 
         /// <summary>A region's motif, at an hour or in a weather.</summary>
         Photo = 2,
+
+        /// <summary>The same for the front page of a magazine: the car in it has to be worth looking at.</summary>
+        Cover = 3,
     }
 
     /// <summary>
@@ -38,6 +41,11 @@ namespace Horizon.Game
             public readonly float Latest;
             public readonly WeatherPreset? Weather;
 
+            /// <summary>What a magazine asks of the car's style, 0 to 100.</summary>
+            public readonly int Style;
+
+            public bool IsPicture => Kind == TaskKind.Photo || Kind == TaskKind.Cover;
+
             public string Key => "Task." + Id;
 
             public Entry(TaskKind kind, string id, string name, string from, params string[] stops)
@@ -47,7 +55,14 @@ namespace Horizon.Game
 
             public Entry(TaskKind kind, string id, string name, string from, float hours, float earliest, float latest,
                 WeatherPreset? weather, params string[] stops)
+                : this(kind, id, name, from, 0, hours, earliest, latest, weather, stops)
             {
+            }
+
+            public Entry(TaskKind kind, string id, string name, string from, int style, float hours, float earliest,
+                float latest, WeatherPreset? weather, params string[] stops)
+            {
+                Style = style;
                 Kind = kind;
                 Id = id;
                 Name = name;
@@ -93,6 +108,12 @@ namespace Horizon.Game
             new Entry(TaskKind.Clean, "BlossomLap", "A clean lap in the blossom", "Bahçe Ring",
                 "Kiraz Bahçesi", "Sekizinci Viraj", "Kiraz Bakışı", "Bahçe Ring"),
             new Entry(TaskKind.Photo, "StandMorning", "The stand in the morning", "Bahçe Ring", 7f, 6f, 11f, null, "Bahçe"),
+            new Entry(TaskKind.Cover, "Cover1", "Cover: Hairpin", "Passhöhe", 15, 17.5f, 16f, 20f, null, "The Pass"),
+            new Entry(TaskKind.Cover, "Cover2", "Cover: Salt and chrome", "Seeburg", 30, 6.5f, 5f, 10f, null, "Westmeer"),
+            new Entry(TaskKind.Cover, "Cover3", "Cover: Golden hour", "Ebental", 45, 18f, 16.5f, 20f, null, "Ebental"),
+            new Entry(TaskKind.Cover, "Cover4", "Cover: Low in the snow", "Weissjoch", 55, 12f, 8f, 16f, null, "Weissjoch"),
+            new Entry(TaskKind.Cover, "Cover5", "Cover: Neon over water", "Boğaz Köprüsü", 70, 22f, 20.5f, 4.5f, null, "Meerenge"),
+            new Entry(TaskKind.Cover, "Cover6", "Cover: Car of the year", "Bahçe Ring", 85, 17.5f, 15f, 20f, null, "Bahçe"),
         };
     }
 }

@@ -712,7 +712,8 @@ namespace Horizon.World
                 }
 
                 into.AddTriangleFacing(
-                    TownStreetBuilder.FootwaySubmesh, hub, ring[i], ring[next], Vector3.up);
+                    square.Yard ? TownStreetBuilder.SurfaceSubmesh : TownStreetBuilder.FootwaySubmesh,
+                    hub, ring[i], ring[next], Vector3.up);
             }
         }
 

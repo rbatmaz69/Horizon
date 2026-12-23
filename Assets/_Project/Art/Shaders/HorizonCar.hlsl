@@ -12,6 +12,12 @@ CBUFFER_START(UnityPerMaterial)
     float _SrcBlend;
     float _DstBlend;
     float _ZWrite;
+    float4 _Pearl;
+    float4 _Vinyl1;
+    float4 _Vinyl2;
+    float4 _Vinyl3;
+    float4 _VinylFrame;
+    float _VinylOn;
 CBUFFER_END
 
 #endif

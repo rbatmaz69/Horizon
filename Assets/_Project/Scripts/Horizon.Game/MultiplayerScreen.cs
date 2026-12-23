@@ -22,7 +22,7 @@ namespace Horizon.Game
     /// second to say the same thing is garbage either way, and the rule the rev counter follows costs
     /// one comparison.</para>
     /// </summary>
-    public sealed class MultiplayerScreen : MonoBehaviour
+    public sealed partial class MultiplayerScreen : MonoBehaviour
     {
         [SerializeField] private NetSession session;
         [SerializeField] private MenuPanels panels;
@@ -202,6 +202,10 @@ namespace Horizon.Game
                 open = false;
                 ShowName();
                 panels?.Show((int)MenuPage.Room);
+                if (session.Role == NetRole.Host && session.Race.Number == 0)
+                {
+                    session.Race.Setup = FirstSetup();
+                }
             }
         }
 
@@ -257,6 +261,14 @@ namespace Horizon.Game
 
             if (roomStatus != null && roomStatus.gameObject.activeInHierarchy)
             {
+                if (!session.InRoom)
+                {
+                    // Closed under us. The page before this one says why.
+                    panels?.Show((int)MenuPage.Multiplayer);
+                    Open();
+                    return;
+                }
+
                 RefreshRoomPage();
             }
         }
@@ -302,38 +314,24 @@ namespace Horizon.Game
         private void RefreshRoomPage()
         {
             Set(roomStatus, ref roomStatusShown, RoomStatusText());
+            RefreshRace();
 
             int shown = 0;
+            RaceRoom race = session.Race;
+            bool board = race.Stage != RaceStage.Open;
+            for (int place = 0; board && place < race.Count && shown < playerRows.Length; place++)
+            {
+                RacerRow row = race.At(race.Placed(place));
+                ShowRow(shown++, RacedCaption(place, row), row.PeerId == session.LocalPeerId);
+            }
 
             for (int peer = 0; peer < NetProtocol.MaxPeers && shown < playerRows.Length; peer++)
             {
                 PeerInfo info = session.PeerAt(peer);
-
-                if (!info.InUse)
+                if (info.InUse && !(board && race.SlotOf((byte)peer) >= 0))
                 {
-                    continue;
+                    ShowRow(shown++, WaitingCaption(info), peer == session.LocalPeerId);
                 }
-
-                if (playerRows[shown] != null && !playerRows[shown].gameObject.activeSelf)
-                {
-                    playerRows[shown].gameObject.SetActive(true);
-                }
-
-                if (shown < playerLabels.Length)
-                {
-                    string caption = peer == NetProtocol.HostPeerId
-                        ? $"{info.Name}  ·  {UiText.Of("hosting")}"
-                        : info.Name;
-
-                    if (peer == session.LocalPeerId)
-                    {
-                        caption += "  ·  " + UiText.Of("you");
-                    }
-
-                    Set(playerLabels[shown], ref rowShown[8 + shown], caption);
-                }
-
-                shown++;
             }
 
             for (int i = shown; i < playerRows.Length; i++)
@@ -342,6 +340,20 @@ namespace Horizon.Game
                 {
                     playerRows[i].gameObject.SetActive(false);
                 }
+            }
+        }
+
+        private void ShowRow(int row, string caption, bool own)
+        {
+            if (playerRows[row] != null && !playerRows[row].gameObject.activeSelf)
+            {
+                playerRows[row].gameObject.SetActive(true);
+            }
+
+            if (row < playerLabels.Length)
+            {
+                Set(playerLabels[row], ref rowShown[8 + row], caption);
+                playerLabels[row].color = own ? Destination.Tint : Color.white;
             }
         }
 
@@ -354,9 +366,15 @@ namespace Horizon.Game
                     case NetReject.Build:
                         return UiText.Of("That game is running a different version of Horizon.\nBoth of you need the same build.");
                     case NetReject.Protocol:
-                        return UiText.Of("That game speaks a different protocol.");
+                        return UiText.Of(session.HostIsOlder
+                            ? "That game is an older version of Horizon.\nThe host has to update."
+                            : "That game is a newer version of Horizon.\nUpdate yours to join.");
                     case NetReject.Full:
                         return UiText.Of("That game is full.");
+                    case NetReject.Lost:
+                        return UiText.Of("The connection to the shared game was lost");
+                    default:
+                        return UiText.Of("The host has closed the shared game");
                 }
             }
 

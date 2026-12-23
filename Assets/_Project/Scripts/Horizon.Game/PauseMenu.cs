@@ -44,6 +44,7 @@ namespace Horizon.Game
         [SerializeField] private Text quietHudLabel;
         [SerializeField] private Text languageLabel;
         [SerializeField] private HudLayout layout;
+        [SerializeField] private UnityEngine.UI.Button startOver;
         [SerializeField] private Slider sensitivitySlider;
 
         [Tooltip("The sound page's three sliders and its vibration row. See AudioDirector for "
@@ -53,11 +54,13 @@ namespace Horizon.Game
         [SerializeField] private Slider interfaceVolumeSlider;
         [SerializeField] private Slider musicVolumeSlider;
         [SerializeField] private Text hapticsLabel;
+        [SerializeField] private Text raceMusicLabel;
         [SerializeField] private Text ghostLabel;
         [SerializeField] private Text frameRateLabel;
         [SerializeField] private Slider seatHeightSlider;
         [SerializeField] private Slider seatLensSlider;
         [SerializeField] private Text driftHelpLabel;
+        [SerializeField] private Text gearboxLabel;
         [SerializeField] private GameObject recalibrateButton;
 
         [Header("Start widgets")]
@@ -121,7 +124,7 @@ namespace Horizon.Game
         {
             if (vehicle == null)
             {
-                vehicle = FindFirstObjectByType<VehicleController>();
+                vehicle = PlayerVehicle.Current;
             }
 
             return vehicle;
@@ -166,7 +169,20 @@ namespace Horizon.Game
             // past. Back always lands somewhere now, so this cannot dead-end either.
             if (startScreen != null && !startScreen.Finished)
             {
-                panels?.Back();
+                panels?.PressBack();
+                return;
+            }
+
+            // One page back while there is one, and only then back to the road.
+            bool home = panels != null && (panels.Current == (int)MenuPage.Paused || panels.Current == (int)MenuPage.RacePaused);
+            if (IsPaused && panels != null && panels.IsOpen && !home)
+            {
+                // The result of a race has nothing behind it but the road.
+                if (!panels.PressBack() && panels.Current == (int)MenuPage.Result)
+                {
+                    Resume();
+                }
+
                 return;
             }
 
@@ -186,8 +202,15 @@ namespace Horizon.Game
             // Back's fallback follows whoever is showing pages. Without this, Back from a settings page
             // reached through pause would try to return to the start screen, which is not on screen and
             // has no way to leave itself once the game has begun.
-            panels?.SetHome(MenuPage.Paused);
-            panels?.Show(MenuPage.Paused);
+            if (startOver != null)
+            {
+                // Nobody starts everybody else's race over.
+                startOver.interactable = !RaceDirector.KeepsRunning;
+            }
+
+            MenuPage page = RaceDirector.IsRacing ? MenuPage.RacePaused : MenuPage.Paused;
+            panels?.SetHome(page);
+            panels?.Show(page);
         }
 
         public void Resume()
@@ -212,8 +235,10 @@ namespace Horizon.Game
 
             // Zero stops FixedUpdate, and the whole vehicle lives there. The input router and the
             // widgets deliberately run on unscaled time so they keep working while this is zero.
-            Time.timeScale = value ? 0f : 1f;
-            AudioListener.pause = value;
+            // A race against other devices does not stop for a menu on one of them.
+            bool still = value && !RaceDirector.KeepsRunning;
+            Time.timeScale = still ? 0f : 1f;
+            AudioListener.pause = still;
 
             if (pauseButton != null)
             {
@@ -251,7 +276,7 @@ namespace Horizon.Game
         {
             SetPaused(true);
 
-            panels?.SetHome(MenuPage.Paused);
+            panels?.SetHome(RaceDirector.IsRacing ? MenuPage.RacePaused : MenuPage.Paused);
             panels?.Show(MenuPage.Map);
         }
 
@@ -451,11 +476,21 @@ namespace Horizon.Game
                 return;
             }
 
+            WeatherPreset before = PlayerChoices.WeatherNow;
             PlayerChoices.WeatherForNow = null;
-            PlayerChoices.Weather = (WeatherPreset)Mathf.Clamp(
-                preset, (int)WeatherPreset.Clear, (int)WeatherPreset.Rain);
+            PlayerChoices.WeatherChanges = preset > (int)WeatherPreset.Rain;
+            if (PlayerChoices.WeatherChanges)
+            {
+                // It goes on from whatever is overhead.
+                PlayerChoices.WeatherPassing = before;
+            }
+            else
+            {
+                PlayerChoices.Weather = (WeatherPreset)Mathf.Max(preset, (int)WeatherPreset.Clear);
+            }
 
-            timeOfDay.Overcast = PlayerChoices.OvercastFor(PlayerChoices.Weather);
+
+            timeOfDay.Overcast = PlayerChoices.OvercastFor(PlayerChoices.WeatherNow);
             timeOfDay.Apply();
 
             PlayerChoices.Save();
@@ -696,6 +731,13 @@ namespace Horizon.Game
             RefreshAudio();
         }
 
+        public void ToggleRaceMusic()
+        {
+            PlayerChoices.RaceMusic = !PlayerChoices.RaceMusic;
+            PlayerChoices.Save();
+            RefreshAudio();
+        }
+
         /// <summary>Whether the best lap drives along. LapGhost reads it every frame.</summary>
         public void ToggleGhost()
         {
@@ -761,6 +803,13 @@ namespace Horizon.Game
             PlayerChoices.Save();
             UiText.Use(next);
             GetComponent<UiLocalizer>()?.Apply();
+        }
+
+        public void ToggleGearbox()
+        {
+            PlayerChoices.ManualGears = !PlayerChoices.ManualGears;
+            PlayerChoices.Save();
+            RefreshSettings();
         }
 
         public void ToggleDriftHelp()
@@ -838,6 +887,11 @@ namespace Horizon.Game
             Write(quietHudLabel, OnOff(PlayerChoices.QuietHud));
             Write(languageLabel, UiText.Of("English"));
 
+            if (gearboxLabel != null)
+            {
+                gearboxLabel.text = UiText.Of(PlayerChoices.ManualGears ? "Manual" : "Automatic");
+            }
+
             if (driftHelpLabel != null)
             {
                 driftHelpLabel.text = OnOff(PlayerChoices.DriftHelp);
@@ -876,6 +930,8 @@ namespace Horizon.Game
             {
                 ghostLabel.text = OnOff(PlayerChoices.Ghost);
             }
+
+            Write(raceMusicLabel, OnOff(PlayerChoices.RaceMusic));
 
             if (hapticsLabel != null)
             {

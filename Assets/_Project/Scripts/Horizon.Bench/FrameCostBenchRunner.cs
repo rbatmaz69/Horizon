@@ -133,7 +133,7 @@ namespace Horizon.EditorTools
 
             while (waited < LoadPatience && (vehicle == null || streamer == null))
             {
-                vehicle = FindFirstObjectByType<VehicleController>();
+                vehicle = PlayerVehicle.Current;
                 streamer = FindFirstObjectByType<WorldStreamer>();
                 waited += Time.unscaledDeltaTime;
                 yield return null;

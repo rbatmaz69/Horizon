@@ -36,9 +36,10 @@ half4 HorizonCarLit(HorizonCarSurface surface, float3 positionWS, half3 normal, 
     // The coat. Colourless, four per cent face on and everything at a glance.
     half grazing = 1.0h - facing;
     half g2 = grazing * grazing;
-    half fresnel = (0.045h + 0.80h * g2 * g2 * grazing) * surface.coat;
+    // Over one is chrome, which is all coat.
+    half fresnel = min((0.045h + 0.80h * g2 * g2 * grazing) * surface.coat, 0.92h);
     colour = colour * (1.0h - fresnel) + mirrored * fresnel;
-    half tight = pow(nh, 900.0h) * lit * surface.coat;
+    half tight = pow(nh, 900.0h) * lit * min(surface.coat, 1.0h);
     colour += light * tight * 2.2h;
 
     #if defined(_ADDITIONAL_LIGHTS) || defined(_ADDITIONAL_LIGHTS_VERTEX)

@@ -61,6 +61,7 @@ hc.path = lambda points, step=0.09: path(points, max(step, 0.03) * 4)
 import cockpit, kit, fastback
 kit.Kit.ROW, kit.Kit.HOUSE_ROW, fastback.ROWS = 0.21, 0.65, 26
 cockpit.HOLLOW = False
+kit.SPLIT = True
 
 args = sys.argv[sys.argv.index("--") + 1:]
 preview = None
@@ -74,8 +75,9 @@ for name in names or [f[:-5] for f in sorted(os.listdir(specs)) if f.endswith(".
     spec = json.load(open(os.path.join(specs, name + ".json")))
     OPEN = getattr(module, 'OPEN', False)
     hc.reset()
+    kit.WING = None
     body, wheel = module.build(spec), module.wheel(spec)
-    hc.export([body, wheel], os.path.join(models, f"Remote{name}.fbx"))
+    hc.export([body, wheel, *([kit.WING] if kit.WING else [])], os.path.join(models, f"Remote{name}.fbx"))
     by = {}
     for p in body.data.polygons:
         by[p.material_index] = by.get(p.material_index, 0) + len(p.vertices) - 2

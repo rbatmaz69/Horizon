@@ -72,8 +72,22 @@ namespace Horizon.World
             EastGatePoint = probe.Position;
             EastGateHeading = probe.HeadingDegrees;
 
+            // The south-east gate is a street's end and not the arterial's, so its height is the town
+            // floor's there and has to be asked of the town.
+            TownShape town = TownShape.Hochstadt;
+            Vector3 right = Quaternion.Euler(0f, EastGateHeading, 0f) * Vector3.right;
+            SouthEastGatePoint = EastGatePoint + right * (HochstadtLayout.SouthRing * town.Side)
+                                 + Vector3.up * (TownShape.CrossFall(town, HochstadtLayout.SouthRing)
+                                                 + TownShape.Dish(town, CityEnd, HochstadtLayout.SouthRing));
+
             AppendFromGate(probe);
         }
+
+        /// <summary>
+        /// Where the southern half of the city ring runs out into the Ostschnellstraße. It faces the way
+        /// <see cref="EastGateHeading"/> does.
+        /// </summary>
+        public static Vector3 SouthEastGatePoint { get; }
 
         /// <summary>
         /// The far end of the boulevard — where the road out of Hochstadt starts, and the point

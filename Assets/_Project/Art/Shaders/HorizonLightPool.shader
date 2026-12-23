@@ -42,14 +42,17 @@ Shader "Horizon/LightPool"
             struct Varyings
             {
                 float4 positionCS : SV_POSITION;
-                half2  light      : TEXCOORD0;
+                half4  colour     : TEXCOORD0;
+                half   air        : TEXCOORD1;
             };
 
             Varyings Vertex(Attributes input)
             {
                 Varyings output;
                 output.positionCS = TransformObjectToHClip(input.positionOS.xyz);
-                output.light = half2(input.colour.r, ComputeFogIntensity(ComputeFogFactor(output.positionCS.z)));
+                // Half an alpha is a sign's glow, which has a colour of its own and none of the lamps'.
+                output.colour = half4(input.colour.rgb, step(0.3, input.colour.a) * step(input.colour.a, 0.7));
+                output.air = ComputeFogIntensity(ComputeFogFactor(output.positionCS.z));
                 if (_BaseColor.r + _BaseColor.g + _BaseColor.b < 0.001)
                 {
                     output.positionCS = float4(0, 0, 0, 0);
@@ -60,8 +63,9 @@ Shader "Horizon/LightPool"
 
             half4 Fragment(Varyings input) : SV_Target
             {
-                half light = input.light.x;
-                return half4(_BaseColor.rgb * (light * light * (3 - 2 * light) * input.light.y), 0);
+                half3 light = input.colour.rgb;
+                half3 lamp = lerp(_BaseColor.rgb, _BaseColor.r * 0.9h, input.colour.a);
+                return half4(lamp * light * light * (3 - 2 * light) * input.air, 0);
             }
             ENDHLSL
         }

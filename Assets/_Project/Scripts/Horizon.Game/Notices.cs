@@ -16,6 +16,9 @@ namespace Horizon.Game
         private static string current;
         private static float until;
 
+        /// <summary>Nothing on the line and nothing waiting.</summary>
+        public static bool Quiet => waiting.Count == 0 && (current == null || Time.time >= until);
+
         public static void Post(string text)
         {
             waiting.Enqueue(text);
@@ -32,7 +35,7 @@ namespace Horizon.Game
                 }
 
                 current = waiting.Count > 0 ? waiting.Dequeue() : null;
-                until = Time.time + Seconds;
+                until = Time.time + (current != null && current.Length > 48 ? Seconds * 1.4f : Seconds);
                 return current;
             }
         }

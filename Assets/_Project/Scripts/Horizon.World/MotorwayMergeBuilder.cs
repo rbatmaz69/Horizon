@@ -104,7 +104,7 @@ namespace Horizon.World
         {
             var tints = new Color?[MergeSubmeshCount];
 
-            tints[SurfaceSubmesh] = new Color(0.200f, 0.195f, 0.205f);
+            tints[SurfaceSubmesh] = new Color(0.094f, 0.090f, 0.094f);
             tints[MarkingSubmesh] = new Color(0.86f, 0.86f, 0.83f);
 
             return tints;

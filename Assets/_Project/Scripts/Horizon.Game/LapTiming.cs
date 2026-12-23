@@ -204,7 +204,7 @@ namespace Horizon.Game
             {
                 // Retried rather than resolved once: this component is in the world scene and so is the
                 // car, but the car is instantiated after everything else in it.
-                vehicle = FindFirstObjectByType<VehicleController>();
+                vehicle = PlayerVehicle.Current;
                 if (vehicle == null)
                 {
                     return;

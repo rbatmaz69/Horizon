@@ -51,7 +51,7 @@ namespace Horizon.Game
         private LapTiming[] circuits;
 
         /// <summary>Tenths of a second the table covers: ten minutes.</summary>
-        private const int TableEntries = 6000;
+        private const int TableEntries = 12000;
 
         /// <summary>Shown in place of a time that does not exist yet.</summary>
         private const string NoTime = "--:--.-";
@@ -122,7 +122,7 @@ namespace Horizon.Game
                 }
             }
 
-            bool wanted = timing != null;
+            bool wanted = timing != null && !RaceDirector.IsRacing;
 
             if (wanted != shown)
             {
@@ -195,6 +195,13 @@ namespace Horizon.Game
 
             shownTenths = tenths;
             label.text = tenths < 0 ? NoTime : timeText[tenths];
+        }
+
+        /// <summary>A time as every page and every dial writes it, out of the table: no string is made.</summary>
+        public static string Format(float seconds)
+        {
+            EnsureTable();
+            return seconds <= 0f ? NoTime : timeText[Mathf.Clamp(Mathf.FloorToInt(seconds * 10f), 0, TableEntries - 1)];
         }
 
         private static void EnsureTable()

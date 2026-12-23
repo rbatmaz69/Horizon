@@ -13,7 +13,9 @@
         "Unity.InputSystem",
         "UnityEngine.UI",
         "Unity.RenderPipelines.Core.Runtime",
-        "Unity.RenderPipelines.Universal.Runtime"
+        "Unity.RenderPipelines.Universal.Runtime",
+        "Horizon.Career",
+        "Horizon.Racing"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

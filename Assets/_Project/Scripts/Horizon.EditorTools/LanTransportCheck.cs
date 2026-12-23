@@ -189,11 +189,8 @@ namespace Horizon.EditorTools
         private static void SendHello(LanTransport guest, byte[] buffer, uint token, byte body)
         {
             NetWriter writer = NetWire.BeginDatagram(buffer, NetMessage.Hello, 0, 1, 1);
-            writer.UInt32(token);
-            writer.Byte(body);
-            writer.Byte(0);
-            writer.FixedString("check", NetProtocol.NameBytes);
-            writer.FixedString(Application.version, NetProtocol.BuildBytes);
+            NetWire.WriteHello(ref writer, new PeerInfo { Token = token, Body = body, Name = "check" },
+                new byte[NetProtocol.LookBytes], Application.version);
             guest.Send(buffer, writer.Offset, -1);
         }
     }

@@ -4,6 +4,15 @@ using UnityEngine;
 
 namespace Horizon.Vehicle
 {
+    /// <summary>How well a gear chosen by hand was timed.</summary>
+    public enum ShiftTiming
+    {
+        Early,
+        Perfect,
+        Late,
+        Down,
+    }
+
     /// <summary>
     /// Raycast-wheel vehicle on a single <see cref="Rigidbody"/>. Deliberately not WheelCollider:
     /// this model is cheaper on mobile, far easier to tune, and does not fight us over grip.
@@ -271,6 +280,40 @@ namespace Horizon.Vehicle
 
         /// <summary>Filter rate for <see cref="LongitudinalAcceleration"/>, per second.</summary>
         private const float AccelerationSmoothing = 12f;
+
+        /// <summary>Set on every car that is not the player's, before it is switched on. See <see cref="PlayerVehicle"/>.</summary>
+        [field: SerializeField, HideInInspector]
+        public bool IsRival { get; set; }
+
+        /// <summary>
+        /// Kept on the start line: the brakes are on and nothing reaches the wheels, and the engine still
+        /// answers the pedal, because revving at the lights is most of what a start is.
+        /// </summary>
+        public bool HeldOnLine { get; set; }
+
+        /// <summary>The driver changes gear. The car then only refuses what would hurt it.</summary>
+        public bool ManualGears { get; set; }
+
+        /// <summary>0 to 1: how much of somebody else's hole in the air the car is in.</summary>
+        public float Slipstream { get; set; }
+
+        /// <summary>Extra engine torque as a fraction, and a push in newtons. <see cref="NitroSystem"/>'s to write.</summary>
+        public float NitroTorque { get; set; }
+        public float NitroThrust { get; set; }
+
+        /// <summary>A gear chosen by hand: the new gear, and how well it was timed.</summary>
+        public event System.Action<int, ShiftTiming> ShiftedByHand;
+
+        /// <summary>Revs between which a change up is a perfect one.</summary>
+        public float PerfectShiftFrom => config != null ? config.UpshiftRpm * 0.96f : 0f;
+        public float PerfectShiftTo => config != null ? config.RedlineRpm * 0.985f : 0f;
+
+        private const float SlipstreamRelief = 0.12f;
+
+        private int askedShift;
+
+        /// <summary>Asks for the next gear up (1) or down (-1). Taken at the next step, and only when changing by hand.</summary>
+        public void Shift(int direction) => askedShift = direction > 0 ? 1 : direction < 0 ? -1 : 0;
 
         /// <summary>Signed forward speed in m/s. Negative when reversing.</summary>
         public float ForwardSpeed => forwardSpeed;
@@ -849,6 +892,51 @@ namespace Horizon.Vehicle
             explicitInput = input;
         }
 
+        /// <summary>The front wheels' angle at full lock just now, degrees: less the faster the car goes.</summary>
+        public float SteerLimitDegrees { get; private set; } = 30f;
+
+        /// <summary>
+        /// Puts the car down already driving: the wheels turn with the road and the gear is the one for the
+        /// speed. For a rival that comes off its rails in sight of nobody.
+        /// </summary>
+        public void PlaceRolling(Vector3 position, Quaternion rotation, float speed)
+        {
+            Teleport(position, rotation);
+            Vector3 velocity = rotation * Vector3.forward * speed;
+            body.linearVelocity = velocity;
+            previousVelocity = velocity;
+            forwardSpeed = speed;
+            float turning = speed / Mathf.Max(0.1f, config.WheelRadius);
+            for (int i = 0; i < WheelCount; i++)
+            {
+                wheels[i].AngularVelocity = turning;
+                wheels[i].SpringLength = config.SuspensionRestLength
+                                         - config.Mass * 2.4525f / Mathf.Max(1f, config.SuspensionStiffness);
+            }
+
+            gearIndex = 0;
+            shiftTimer = 0f;
+            float rpm = turning * (60f / (2f * Mathf.PI)) * config.FinalDrive;
+            while (gearIndex < config.ForwardGearCount - 1 && rpm * config.RatioForGear(gearIndex) > config.UpshiftRpm)
+            {
+                gearIndex++;
+            }
+        }
+
+        /// <summary>Hangs the wheels where the springs hold them, for a car that is only going to stand there.</summary>
+        public void PoseWheels()
+        {
+            for (int i = 0; i < WheelCount; i++)
+            {
+                UpdateWheelVisual(i, wheels[i].SpringLength, i < 2 ? 14f : 0f, 0f, 0f);
+            }
+        }
+
+        /// <summary>How high the car's origin stands over the road when it is at rest on its springs.</summary>
+        public static float RideHeightOf(VehicleConfig of) => of == null
+            ? 0.8f
+            : of.WheelRadius + of.SuspensionRestLength - of.Mass * 2.4525f / Mathf.Max(1f, of.SuspensionStiffness);
+
         /// <summary>Teleports the vehicle and clears its momentum. For respawn / debug.</summary>
         public void Teleport(Vector3 position, Quaternion rotation)
         {
@@ -957,6 +1045,7 @@ namespace Horizon.Vehicle
                 lock01 = Mathf.Lerp(lock01, 1f, freed);
             }
 
+            SteerLimitDegrees = config.MaxSteerAngle * lock01;
             float targetSteer = WithDriftHelp(drive.Steer) * config.MaxSteerAngle * lock01;
             steerAngle = Mathf.MoveTowards(steerAngle, targetSteer, config.SteerRate * deltaTime);
 
@@ -1001,6 +1090,14 @@ namespace Horizon.Vehicle
                 reverse = 0f;
             }
 
+            bool handbrake = drive.Handbrake;
+            if (HeldOnLine)
+            {
+                brake = 1f;
+                reverse = 0f;
+                handbrake = true;
+            }
+
             // Published because the pedal alone cannot tell the two apart, and anything downstream that
             // treats reversing as braking gets it wrong — brake lights being the obvious one.
             BrakeInput = brake;
@@ -1026,7 +1123,7 @@ namespace Horizon.Vehicle
             gripBudget = 0f;
             for (int i = 0; i < WheelCount; i++)
             {
-                DriveWheel(i, deltaTime, driveTorquePerWheel, brake, drive.Handbrake);
+                DriveWheel(i, deltaTime, driveTorquePerWheel, brake, handbrake);
             }
 
             HoldLiftedWheels();
@@ -1058,10 +1155,17 @@ namespace Horizon.Vehicle
             float speed = velocity.magnitude;
             if (speed > 0.1f)
             {
-                body.AddForce(-velocity / speed * (config.AeroDrag * speed * speed));
+                body.AddForce(-velocity / speed
+                              * (config.AeroDrag * (1f - SlipstreamRelief * Slipstream) * speed * speed));
             }
 
             // Downforce only while in contact: in the air it would make jumps feel like anchors.
+            if (NitroThrust > 0f && GroundedWheelCount > 1)
+            {
+                // At the centre of mass, so it pushes and never lifts or turns.
+                body.AddForce(transform.forward * NitroThrust);
+            }
+
             if (GroundedWheelCount > 0)
             {
                 float downforce = config.Downforce * velocity.sqrMagnitude;
@@ -1295,13 +1399,31 @@ namespace Horizon.Vehicle
                 engineRpm = Mathf.Min(engineRpm, spinning);
             }
 
+            if (HeldOnLine)
+            {
+                heldRevs = Mathf.MoveTowards(heldRevs, throttle, deltaTime * (throttle > heldRevs ? 2.4f : 1.5f));
+                engineRpm = Mathf.Lerp(config.IdleRpm, config.RedlineRpm * 0.96f, heldRevs);
+                gearIndex = 0;
+                shiftTimer = 0f;
+                askedShift = 0;
+                return 0f;
+            }
+
+            heldRevs = 0f;
+            if (ManualGears && !reversing)
+            {
+                ShiftByHand(roadWheelRpm);
+            }
+
+            askedShift = 0;
+
             // A stalled engine is held out of the shift logic, and it is not a detail. The thresholds
             // below compare engine speed against a downshift rpm, and an engine falling towards zero is
             // under every one of them — so the box would walk itself down to first while the car coasts.
             // That is wrong on its own terms, and it also feeds back: `geared` is the ratio times the
             // wheel speed, so first gear at 100 km/h reads a very high number, and the needle that had
             // just fallen to zero would swing back up. A car that stalls holds the gear it stalled in.
-            if (!IsOutOfFuel && !reversing && shiftTimer <= 0f)
+            if (!ManualGears && !IsOutOfFuel && !reversing && shiftTimer <= 0f)
             {
                 // Shift points move with the pedal. A fixed threshold is a full-throttle threshold, and
                 // applying it to a trailing throttle is what leaves the car pinned near the redline in a
@@ -1393,7 +1515,7 @@ namespace Horizon.Vehicle
 
             float torqueFraction = config.TorqueByRpm.Evaluate(RpmNormalized);
             float engineTorque = config.MaxTorqueNm * Mathf.Max(0f, torqueFraction) * command
-                               * UpdateTractionControl(deltaTime);
+                               * UpdateTractionControl(deltaTime) * (1f + NitroTorque);
 
             if (engineTorque <= 0f)
             {
@@ -1421,6 +1543,44 @@ namespace Horizon.Vehicle
             }
 
             return wheelTorque / Mathf.Max(1, config.DrivenWheelCount);
+        }
+
+        private float heldRevs;
+
+        /// <summary>
+        /// One gear by hand. A change down that would over-rev the engine is refused, and one is made for the
+        /// driver when the engine would otherwise stall: nobody is taught anything by a car standing in sixth.
+        /// </summary>
+        private void ShiftByHand(float roadWheelRpm)
+        {
+            if (shiftTimer > 0f)
+            {
+                return;
+            }
+
+            if (askedShift > 0 && gearIndex < config.ForwardGearCount - 1)
+            {
+                ShiftTiming timing = engineRpm < PerfectShiftFrom ? ShiftTiming.Early
+                    : engineRpm <= PerfectShiftTo ? ShiftTiming.Perfect : ShiftTiming.Late;
+                gearIndex++;
+                shiftTimer = config.ShiftTime * (timing == ShiftTiming.Perfect ? 0.45f
+                    : timing == ShiftTiming.Late ? 1.25f : 1f);
+                ShiftedByHand?.Invoke(gearIndex + 1, timing);
+            }
+            else if (gearIndex > 0)
+            {
+                float below = roadWheelRpm * config.RatioForGear(gearIndex - 1) * config.FinalDrive;
+                float here = roadWheelRpm * config.RatioForGear(gearIndex) * config.FinalDrive;
+                if (askedShift < 0 && below < config.RedlineRpm || here < config.IdleRpm * 1.15f)
+                {
+                    gearIndex--;
+                    shiftTimer = config.ShiftTime * 0.8f;
+                    if (askedShift < 0)
+                    {
+                        ShiftedByHand?.Invoke(gearIndex + 1, ShiftTiming.Down);
+                    }
+                }
+            }
         }
 
         /// <summary>

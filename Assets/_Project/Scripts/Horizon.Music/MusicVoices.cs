@@ -20,6 +20,9 @@ namespace Horizon.Music
         private readonly Room room;
         private uint noise = 0x6D2B79F5u;
 
+        /// <summary>The kick pushes the chords and the bass out of its way, and they swell back. That is the pulse.</summary>
+        private float ducked = 1f;
+
         public MusicVoices(int sampleRate)
         {
             rate = sampleRate;
@@ -86,6 +89,7 @@ namespace Horizon.Music
             }
 
             room.Clear();
+            ducked = 1f;
         }
 
         public void Start(Instrument kind, float midi, float level, float pan, int delay, int held)
@@ -197,6 +201,42 @@ namespace Horizon.Music
                     v.Level = level * 0.07f;
                     v.Wet = 0.25f;
                     break;
+                case Instrument.Kick:
+                    Swell(ref v, 0.001f, 0.1f);
+                    v.Decay = Falling(0.15f);
+                    v.Level = level * 0.62f;
+                    v.Wet = 0f;
+                    v.Phase = 0f;
+                    break;
+                case Instrument.Snare:
+                    Swell(ref v, 0.001f, 0.1f);
+                    v.Decay = Falling(0.085f);
+                    v.Level = level * 0.52f;
+                    v.Wet = 0.14f;
+                    break;
+                case Instrument.Hat:
+                case Instrument.OpenHat:
+                    Swell(ref v, 0.001f, 0.05f);
+                    v.Decay = Falling(kind == Instrument.Hat ? 0.022f : 0.10f);
+                    v.Level = level * 0.18f;
+                    v.Wet = 0.03f;
+                    break;
+                case Instrument.Growl:
+                    Swell(ref v, 0.004f, 0.06f);
+                    v.Decay = Falling(0.34f);
+                    v.Step2 = v.Step * 1.006f;
+                    v.Cut = Pole(1500f);
+                    v.Level = level * 0.34f;
+                    v.Wet = 0.02f;
+                    break;
+                case Instrument.Saw:
+                    Swell(ref v, 0.010f, 0.22f);
+                    v.Decay = Falling(1.6f);
+                    v.Step2 = v.Step * 1.007f;
+                    v.Cut = Pole(4200f);
+                    v.Level = level * 0.28f;
+                    v.Wet = 0.24f;
+                    break;
                 default:
                     Pluck(ref v, kind, level, ring);
                     break;
@@ -299,6 +339,7 @@ namespace Horizon.Music
                 float right = 0f;
                 float sendLeft = 0f;
                 float sendRight = 0f;
+                ducked += (1f - ducked) * 0.00028f;
 
                 for (int n = 0; n < VoiceCount; n++)
                 {
@@ -315,6 +356,15 @@ namespace Horizon.Music
                     }
 
                     float dry = Step(ref v) * v.Envelope * v.Level;
+                    if (v.Kind == Instrument.Kick)
+                    {
+                        ducked = v.Age == 0 ? Math.Min(ducked, 1f - 0.62f * Math.Min(1f, v.Level / 0.55f)) : ducked;
+                    }
+                    else if (v.Kind == Instrument.Pad || v.Kind == Instrument.Synth || v.Kind == Instrument.Growl)
+                    {
+                        dry *= ducked;
+                    }
+
                     float l = dry * v.Left;
                     float r = dry * v.Right;
                     left += l;
@@ -419,6 +469,53 @@ namespace Horizon.Music
                 {
                     float hz = 52f + 60f * (float)Math.Exp(-v.Age / (0.02f * rate));
                     return Read(sine, ref v.Phase, hz / rate * TableSize) * Math.Min(1f, v.Age * 0.01f);
+                }
+
+                case Instrument.Kick:
+                {
+                    // Two octaves of fall and a click: the click and the fall are all a phone can play of it.
+                    float seconds = v.Age / rate;
+                    float hz = 48f + 210f * (float)Math.Exp(-seconds / 0.022f);
+                    float body = Read(sine, ref v.Phase, hz / rate * TableSize);
+                    body = Math.Max(-0.8f, Math.Min(0.8f, body * 1.5f));
+                    return body + (Next() - 0.5f) * (float)Math.Exp(-seconds / 0.0025f);
+                }
+
+                case Instrument.Snare:
+                {
+                    float white = Next() * 2f - 1f;
+                    v.Low += (white - v.Low) * 0.18f;
+                    float skin = sine[(int)(v.Age / rate * 188f * TableSize) & TableMask];
+                    return (white - v.Low) * 0.62f + skin * (float)Math.Exp(-v.Age / (0.05f * rate)) * 0.8f;
+                }
+
+                case Instrument.Hat:
+                case Instrument.OpenHat:
+                {
+                    float white = Next() * 2f - 1f;
+                    v.Low += (white - v.Low) * 0.72f;
+                    v.Low2 += (white - v.Low - v.Low2) * 0.35f;
+                    return (white - v.Low - v.Low2) * 1.6f;
+                }
+
+                case Instrument.Growl:
+                {
+                    float raw = Read(bright, ref v.Phase, v.Step) + Read(bright, ref v.Phase2, v.Step2);
+                    float cut = v.Cut * (0.10f + 0.90f * v.Envelope * v.Envelope);
+                    v.Low += (raw * 1.3f - v.Low) * cut;
+                    v.Low2 += (v.Low - v.Low2) * cut;
+                    float x = v.Low2 * 1.4f;
+                    return x / (1f + Math.Abs(x) * 0.6f);
+                }
+
+                case Instrument.Saw:
+                {
+                    float seconds = v.Age / rate;
+                    float sway = Math.Min(1f, Math.Max(0f, (seconds - 0.25f) * 3f));
+                    float bend = 1f + sine[(int)(seconds * 5.6f * TableSize) & TableMask] * sway * 0.005f;
+                    float raw = Read(bright, ref v.Phase, v.Step * bend) + Read(bright, ref v.Phase2, v.Step2 * bend);
+                    v.Low += (raw - v.Low) * v.Cut;
+                    return v.Low * 0.8f;
                 }
 
                 case Instrument.Brush:

@@ -299,6 +299,11 @@ namespace Horizon.World
             List<int> panes = submeshes[lit];
             for (int i = 0; i < panes.Count; i++)
             {
+                if (colours[panes[i]].a == NeonMark)
+                {
+                    continue;
+                }
+
                 Color tone = PaneTone(vertices[panes[i - i % 6]]);
                 Color32 existing = colours[panes[i]];
                 colours[panes[i]] = new Color32((byte)(existing.r * tone.r), (byte)(existing.g * tone.g),
@@ -307,6 +312,55 @@ namespace Horizon.World
 
             submeshes[lit].AddRange(submeshes[dark]);
             submeshes[dark].Clear();
+        }
+
+        /// <summary>The alpha that tells Horizon/Glass a face is a neon tube and burns in its own colour.</summary>
+        private const byte NeonMark = 128;
+
+        /// <summary>How much of the window slot is signs and no window.</summary>
+        public int NeonTriangles { get; private set; }
+
+        /// <summary>
+        /// A face of light in the window slot. Always a whole quad: <see cref="Glaze"/> counts panes by six.
+        /// </summary>
+        public void AddNeon(int submesh, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 outward, Color colour)
+        {
+            EnsureColours();
+            int from = VertexCount;
+            NeonTriangles += 2;
+
+            // A sign is drawn from strokes in any direction, so which way round one runs says nothing.
+            bool turned = Vector3.Dot(Vector3.Cross(b - a, c - a), outward) < 0f;
+            AddQuadFacing(submesh, a, turned ? d : b, c, turned ? b : d, outward);
+            EnsureColours();
+            Color32 burning = colour;
+            burning.a = NeonMark;
+            for (int i = from; i < colours.Count; i++)
+            {
+                colours[i] = burning;
+            }
+        }
+
+        /// <summary>A round glow on level paving, in a sign's own colour. See Horizon/LightPool.</summary>
+        public void AddGlow(int submesh, Vector3 centre, Vector3 across, Vector3 along, Color colour)
+        {
+            const int sides = 10;
+            EnsureColours();
+            int from = VertexCount;
+            for (int i = 0; i < sides; i++)
+            {
+                float a = i * Mathf.PI * 2f / sides, b = (i + 1) * Mathf.PI * 2f / sides;
+                AddTriangleFacing(submesh, centre, centre + across * Mathf.Cos(b) + along * Mathf.Sin(b),
+                    centre + across * Mathf.Cos(a) + along * Mathf.Sin(a), Vector3.up);
+            }
+
+            EnsureColours();
+            for (int i = from; i < colours.Count; i++)
+            {
+                Color32 c = (vertices[i] - centre).sqrMagnitude < 0.01f ? colour : Color.black;
+                c.a = NeonMark;
+                colours[i] = c;
+            }
         }
 
         private static Color PaneTone(Vector3 at)

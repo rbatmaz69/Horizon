@@ -1148,6 +1148,53 @@ namespace Horizon.EditorTools
                     return Mathf.Max(Mathf.Max(hoop, stem), head);
                 }
 
+                // A bottle on its side is a pill; upright with a flame out of the top it is a rocket. So: a
+                // chevron pair pointing up, which is "faster" in every language, over a short burn.
+                case "nitro":
+                {
+                    float up = Mathf.Max(Chevron(u, v - 0.34f, pixel), Chevron(u, v + 0.10f, pixel));
+                    float burn = Bar(u, v + 0.56f, 0.10f, 0.20f, 0f, pixel);
+                    return Mathf.Max(up, burn);
+                }
+
+                case "star":
+                {
+                    float turn = Mathf.Repeat(Mathf.Atan2(u, v), Mathf.PI * 0.4f) - Mathf.PI * 0.2f;
+                    float away = new Vector2(u, v + 0.06f).magnitude;
+                    // The edge of one of ten triangles, from a point at 0.92 to a notch at 0.40.
+                    var tip = new Vector2(0.92f, 0f);
+                    var notch = new Vector2(0.40f * Mathf.Cos(Mathf.PI * 0.2f), 0.40f * Mathf.Sin(Mathf.PI * 0.2f));
+                    float a = Mathf.PI * 0.2f - Mathf.Abs(turn);
+                    var here = new Vector2(away * Mathf.Cos(a), away * Mathf.Sin(a));
+                    Vector2 along = (notch - tip).normalized;
+                    Vector2 from = here - tip;
+                    float inside = from.x * along.y - from.y * along.x;
+                    return Mathf.Clamp01(0.5f - inside / pixel);
+                }
+
+                case "coin":
+                    return Mathf.Max(Ring(u, v, 0.80f, 0.64f, pixel), Bar(u, v, 0.12f, 0.36f, 0f, pixel));
+                case "spanner":
+                {
+                    float shaft = Bar(u, v, 0.13f, 0.62f, 45f, pixel);
+                    float jaw = Disc(u - 0.46f, v - 0.46f, 0.34f, pixel) * (1f - Bar(u - 0.62f, v - 0.62f, 0.13f, 0.30f, 45f, pixel));
+                    float ring = Ring(u + 0.48f, v + 0.48f, 0.30f, 0.13f, pixel);
+                    return Mathf.Max(shaft * (1f - Disc(u + 0.48f, v + 0.48f, 0.13f, pixel)), Mathf.Max(jaw, ring));
+                }
+
+                case "flag":
+                {
+                    float pole = Bar(u + 0.52f, v, 0.07f, 0.82f, 0f, pixel);
+                    float cloth = Bar(u - 0.10f, v - 0.34f, 0.56f, 0.40f, 0f, pixel);
+                    bool dark = ((Mathf.FloorToInt((u + 0.46f) / 0.28f) + Mathf.FloorToInt((v + 0.06f) / 0.27f)) & 1) == 0;
+                    return Mathf.Max(pole, cloth * (dark ? 0.25f : 1f));
+                }
+
+                case "gearup":
+                    return Mathf.Max(Chevron(u, v - 0.10f, pixel), Bar(u, v + 0.48f, 0.40f, 0.08f, 0f, pixel));
+                case "geardown":
+                    return Mathf.Max(Chevron(u, -v - 0.10f, pixel), Bar(u, v - 0.48f, 0.40f, 0.08f, 0f, pixel));
+
                 // Two bars: pause.
                 case "pin":
                 {
@@ -1168,6 +1215,13 @@ namespace Horizon.EditorTools
                 default:
                     return 0f;
             }
+        }
+
+        /// <summary>A thick arrowhead without a shaft, pointing up.</summary>
+        private static float Chevron(float u, float v, float pixel)
+        {
+            float edge = v + Mathf.Abs(u) * 0.85f;
+            return Mathf.Clamp01(Mathf.Min(Mathf.Min(0.26f - edge, edge + 0.04f), 0.58f - Mathf.Abs(u)) / pixel);
         }
 
         /// <summary>A solid triangle pointing right, for the arrows.</summary>

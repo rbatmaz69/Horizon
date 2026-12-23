@@ -116,6 +116,9 @@ namespace Horizon.Vehicle
         /// </summary>
         public float LitresPerHour { get; private set; }
 
+        /// <summary>Nothing is burnt while this is set: there is no filling up in the middle of a race.</summary>
+        public bool Spared { get; set; }
+
         /// <summary>Adds fuel, up to the brim. Negative amounts are ignored rather than draining it.</summary>
         public void Fill(float amount)
         {
@@ -180,6 +183,12 @@ namespace Horizon.Vehicle
                 float carried = face != null ? Fraction01 : 1f;
                 face = config;
                 SetFraction(carried);
+            }
+
+            if (Spared)
+            {
+                LitresPerHour = 0f;
+                return;
             }
 
             if (litres <= 0f)

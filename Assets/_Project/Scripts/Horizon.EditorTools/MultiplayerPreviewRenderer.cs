@@ -212,7 +212,7 @@ namespace Horizon.EditorTools
 
             // The lamps and the windows are a material swap on a timer that does not run at edit time,
             // so the night frames would otherwise be a dark world with every window lit for noon.
-            lights?.Refresh();
+            TownLights.RefreshAll();
 
             float at = StationDistance + 26f - back;
             Vector3 forward = road.GetDirectionAtDistance(at);
@@ -247,7 +247,7 @@ namespace Horizon.EditorTools
                 clock.Apply();
             }
 
-            lights?.Refresh();
+            TownLights.RefreshAll();
 
             RoadShape shape = RoadShape.Default;
 

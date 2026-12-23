@@ -1,0 +1,32 @@
+{
+ "name": "Prototype",
+ "noseZ": 2.9625,
+ "tailZ": -2.9625,
+ "wheelRadius": 0.4623,
+ "suspensionRestLength": 0.414,
+ "rideHeight": 0.8763,
+ "tyreWidth": 0.465,
+ "flareWidth": 0.075,
+ "archTop": 0.0828,
+ "trackHalfFront": 1.26,
+ "trackHalfRear": 1.26,
+ "wheelBaseHalf": 1.75,
+ "rimFraction": 0.74,
+ "exhaustRadius": 0.1,
+ "exhausts": [[0.2, -0.315, -2.9925], [-0.2, -0.315, -2.9925]],
+ "stations": [
+  {"z": -2.95, "halfWidth": 1.32375, "beltY": 0.2415, "topY": 0.276, "topHalfWidth": 1.22375, "sillY": -0.345},
+  {"z": -2.85, "halfWidth": 1.38625, "beltY": 0.253, "topY": 0.299, "topHalfWidth": 1.24875, "sillY": -0.437},
+  {"z": -2.5, "halfWidth": 1.43625, "beltY": 0.27025, "topY": 0.322, "topHalfWidth": 1.24875, "sillY": -0.529},
+  {"z": -1.75, "halfWidth": 1.46125, "beltY": 0.299, "topY": 0.3795, "topHalfWidth": 1.17375, "sillY": -0.6095},
+  {"z": -1, "halfWidth": 1.41125, "beltY": 0.253, "topY": 0.437, "topHalfWidth": 0.97375, "sillY": -0.6095},
+  {"z": -0.25, "halfWidth": 1.37375, "beltY": 0.1955, "topY": 0.483, "topHalfWidth": 0.87375, "sillY": -0.6095},
+  {"z": 0.25, "halfWidth": 1.36125, "beltY": 0.184, "topY": 0.483, "topHalfWidth": 0.87375, "sillY": -0.6095},
+  {"z": 1.3125, "halfWidth": 1.37375, "beltY": 0.20125, "topY": 0.23, "topHalfWidth": 1.12375, "sillY": -0.6095},
+  {"z": 1.75, "halfWidth": 1.43625, "beltY": 0.2645, "topY": 0.28175, "topHalfWidth": 1.19875, "sillY": -0.6095},
+  {"z": 2.125, "halfWidth": 1.4175, "beltY": 0.2415, "topY": 0.25875, "topHalfWidth": 1.17375, "sillY": -0.6095},
+  {"z": 2.5, "halfWidth": 1.36125, "beltY": 0.161, "topY": 0.17825, "topHalfWidth": 1.09875, "sillY": -0.575},
+  {"z": 2.8125, "halfWidth": 1.27375, "beltY": 0.0575, "topY": 0.092, "topHalfWidth": 0.99875, "sillY": -0.529},
+  {"z": 2.95, "halfWidth": 1.18625, "beltY": 0, "topY": 0.046, "topHalfWidth": 0.92375, "sillY": -0.483}
+ ]
+}

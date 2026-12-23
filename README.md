@@ -1,14 +1,14 @@
 # Horizon
 
-An Android driving game about the experience of driving through a beautiful open world — no lap
-times, no pressure. Mountain passes, cities, country roads and highway, one seamless world, warm
-stylized low-poly art. See [CLAUDE.md](CLAUDE.md) for the full concept and working conventions.
+An Android driving game: free driving through a beautiful open world, and a racing career in it.
+Mountain passes, cities, country roads and highway, one seamless world, warm stylized low-poly art. See [CLAUDE.md](CLAUDE.md) for the full concept and working conventions.
 
 ![A red fastback on the avenue through the Ebental](Store/Horizon_Feature.png)
 
-**Status:** playable. Seventy-five kilometres of road across fourteen courses, four towns, two
-circuits and a motorway; day and night, weather, traffic, thirteen cars, forty hidden finds, music for
-every region, and up to eight people in one world over the local network. The world itself is not committed — it is generated from code by a
+**Status:** 1.0. More than ninety kilometres of road in two great rings, four towns, two circuits, a motorway
+and an airfield. Ninety events against rivals who drive the same physics, eighteen cars in five classes, tuning,
+285 parts to dress a car in, nitro, forty challenges on the open road, day and night, weather, traffic, forty
+hidden finds, and races for up to eight people over the local network. The world itself is not committed — it is generated from code by a
 menu command (step 3 below), so a fresh clone builds it in about ten minutes.
 
 ## Setup
@@ -77,7 +77,13 @@ scenes are derived output and always regenerated.
 | `S` / `↓` | brake, and reverse once stopped |
 | `A` `D` / `←` `→` | steer |
 | `Space` | handbrake |
-| Gamepad | left stick steers, triggers drive |
+| `Left Shift` | nitro |
+| `,` `.` | gear down, gear up |
+| `R` | back onto the road |
+| `F` | flash the lamps, to challenge a rival |
+| `Q` `E` `H` | indicators and horn |
+| `C` `B` | camera, look back |
+| Gamepad | left stick steers, triggers drive, B is nitro, shoulders change gear |
 
 The debug overlay (Editor and development builds only) shows speed, the active control scheme, and a
 time-of-day slider. **Next control scheme** cycles through keyboard, tilt, touch-steer and
@@ -148,7 +154,11 @@ Assets/_Project/
   Scripts/
     Horizon.Core             ChaseCamera
     Horizon.Input            IDriveInput and the four control schemes
-    Horizon.Vehicle          raycast-wheel vehicle model
+    Horizon.Vehicle          raycast-wheel vehicle model, nitro, tuning, looks
+    Horizon.Career           levels, credits, events and the save file; no engine
+    Horizon.Racing           courses, racing line, rivals and the rules of a race
+    Horizon.Net              rooms and races over the local network
+    Horizon.Music            the tunes, worked out while they play
     Horizon.World            road path, mesh generation, chunk/streaming boundary
     Horizon.World.Splines    optional Splines authoring adapter
     Horizon.Atmosphere       time of day, fog, weather layer
@@ -159,10 +169,12 @@ Assets/_Project/
 Dependencies between these point one way only — see the module layout section in
 [CLAUDE.md](CLAUDE.md) before adding a reference.
 
-## Roadmap
+## Checking it
 
-- **M2** tune vehicle and camera until driving feels good — this gates everything else
-- **M3** refine the mountain pass; scatter props along the road
-- **M4** bake lighting; extend the time-of-day profile
-- **M5** URP quality tiers, post-processing budget, profiling
-- **M6** Android build (ARM64/IL2CPP), profile over USB, tune tilt on hardware
+`Tools > Horizon` has a validator, a bench or a picture for nearly everything. The ones for the career and the
+races: *Validate Career*, *Validate Tuning*, *Measure Rivals*, *Drive the Career Flow*, *Drive a Shared Race*. The
+career's pace is worked out without Unity:
+
+```
+dotnet run --project Tools/CareerSim
+```

@@ -67,7 +67,7 @@ namespace Horizon.EditorTools
                 scene = EditorSceneManager.OpenScene(WorldScenePath, OpenSceneMode.Additive);
             }
 
-            var vehicle = Object.FindFirstObjectByType<VehicleController>(FindObjectsInactive.Include);
+            var vehicle = PlayerVehicle.Find(FindObjectsInactive.Include);
             VehicleBodySet bodies = vehicle.GetComponentInChildren<VehicleBodySet>(true);
             string directory = Directory.GetParent(Application.dataPath).FullName;
             var cameraObject = new GameObject("PaintPreviewCamera");
@@ -143,7 +143,7 @@ namespace Horizon.EditorTools
             // Inactive included, for the reason DriverPreviewRenderer records: the car in a saved world
             // scene is switched off until GameBootstrap wakes it, and a search that misses it reports
             // "no car" against a scene that has one.
-            var vehicle = Object.FindFirstObjectByType<VehicleController>(FindObjectsInactive.Include);
+            var vehicle = PlayerVehicle.Find(FindObjectsInactive.Include);
             var chase = Object.FindFirstObjectByType<ChaseCamera>(FindObjectsInactive.Include);
             
             // Off the car itself: every remote car in Bootstrap carries a VehicleBodySet too, and a search

@@ -100,7 +100,7 @@ namespace Horizon.Game
                 // component — so one resolution holds for the session.
                 if (vehicle == null)
                 {
-                    vehicle = FindFirstObjectByType<VehicleController>();
+                    vehicle = PlayerVehicle.Current;
                 }
 
                 engine = vehicle != null ? vehicle.GetComponent<EngineAudio>() : null;

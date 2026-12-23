@@ -120,8 +120,9 @@ namespace Horizon.Game
             // Always the front page, whoever the player is. Opening a first-timer on the garage was a
             // nice idea that produced a dead end — see MenuPanels.home — and even with that fixed it is
             // the wrong first impression: the first thing a menu should show is the way out of it.
-            panels?.SetHome(MenuPage.Start);
-            panels?.Show(MenuPage.Start);
+            CareerBook.Settle();
+            panels?.SetHome(CareerBook.State.Begun ? MenuPage.Start : MenuPage.CarChoice);
+            panels?.Show(CareerBook.State.Begun ? MenuPage.Start : MenuPage.CarChoice);
 
             RefreshAll();
 
@@ -170,7 +171,7 @@ namespace Horizon.Game
         public void SelectCar(int index)
         {
             // Something still to be earned is put on to be looked at, and is taken off again with the garage.
-            if (Rewards.Missing(GiftKind.Car, index) > 0)
+            if (!CareerBook.IsOpen(GiftKind.Car, index))
             {
                 tryCar = index;
                 ApplyCar();
@@ -178,8 +179,8 @@ namespace Horizon.Game
                 return;
             }
 
-            tryCar = -1;
-            PlayerChoices.Car = index;
+            tryCar = tryPaint = tryRim = tryCabin = -1;
+            CareerBook.Drive(index);
             ApplyCar();
 
             // Saved here rather than left to Drive, for the reason PauseMenu.SetTime already gives:
@@ -193,7 +194,7 @@ namespace Horizon.Game
 
         public void SelectRim(int index)
         {
-            if (Rewards.Missing(GiftKind.Rim, index) > 0)
+            if (tryCar >= 0 || !CareerBook.IsOpen(GiftKind.Rim, index))
             {
                 tryRim = index;
                 bodySet?.SetRim(index);
@@ -203,10 +204,32 @@ namespace Horizon.Game
 
             tryRim = -1;
             PlayerChoices.Rim = index;
+            CareerBook.Wear(GiftKind.Rim, index);
             bodySet?.SetRim(index);
             PlayerChoices.Save();
             RefreshAll();
         }
+
+        /// <summary>
+        /// Shows the car dressed in something that has not been paid for, or in its own things again. Only what is
+        /// seen changes: the car is not set down anew, so it can follow a finger on a slider.
+        /// </summary>
+        public void TryLook(CarLook look)
+        {
+            tryLook = look;
+            if (bodySet == null)
+            {
+                return;
+            }
+
+            bodySet.Wear(look ?? CareerBook.LookOf(CareerBook.CarOf(ShownCar(bodySet.BodyCount))));
+            if (shownIn != null)
+            {
+                shownIn.Show(bodySet);
+            }
+        }
+
+        private CarLook tryLook;
 
         /// <summary>The garage page is up. Its own camera takes over from the one on the front page.</summary>
         public void OpenGarage(GarageStage stage)
@@ -232,6 +255,12 @@ namespace Horizon.Game
 
             shownIn = null;
             fade?.Cut();
+            if (tryLook != null)
+            {
+                tryLook = null;
+                ApplyCar();
+            }
+
             if (tryCar >= 0 || tryPaint >= 0 || tryRim >= 0 || tryCabin >= 0)
             {
                 tryCar = tryPaint = tryRim = tryCabin = -1;
@@ -261,11 +290,13 @@ namespace Horizon.Game
         /// <summary>What the inside is covered in. To be seen from the driver's seat.</summary>
         public void SelectCabin(int index)
         {
-            bool locked = Rewards.Missing(GiftKind.Cabin, index) > 0;
-            tryCabin = locked ? index : -1;
-            if (!locked)
+            // On a car that is only being looked at, everything else is only looked at too.
+            bool trial = tryCar >= 0 || !CareerBook.IsOpen(GiftKind.Cabin, index);
+            tryCabin = trial ? index : -1;
+            if (!trial)
             {
                 PlayerChoices.Cabin = index;
+                CareerBook.Wear(GiftKind.Cabin, index);
                 PlayerChoices.Save();
             }
 
@@ -286,28 +317,26 @@ namespace Horizon.Game
             {
                 if (rows[i] != null && rows[i].TryGetComponent(out CanvasGroup group))
                 {
-                    group.alpha = Rewards.Missing(kind, i) > 0 ? 0.4f : 1f;
+                    group.alpha = !CareerBook.IsOpen(kind, i) ? 0.4f : 1f;
                 }
             }
         }
 
         public void SelectPaint(int index)
         {
-            if (Rewards.Missing(GiftKind.Paint, index) > 0)
+            if (tryCar >= 0 || !CareerBook.IsOpen(GiftKind.Paint, index))
             {
                 tryPaint = index;
-                bodySet?.SetPaint(index);
+                Repaint();
                 RefreshAll();
                 return;
             }
 
             tryPaint = -1;
             PlayerChoices.Paint = index;
+            CareerBook.Wear(GiftKind.Paint, index);
 
-            if (bodySet != null)
-            {
-                bodySet.SetPaint(PlayerChoices.PaintIn(bodySet.PaintCount));
-            }
+            Repaint();
 
             // See SelectCar. This one is also the only choice on the pause menu that does not move the
             // car: a repaint mid-drive leaves you exactly where you were, which is why it is safe to
@@ -315,6 +344,27 @@ namespace Horizon.Game
             PlayerChoices.Save();
 
             RefreshAll();
+        }
+
+        /// <summary>The colour alone. The look goes on again as well, because a mixed colour in it lies over every paint.</summary>
+        private void Repaint()
+        {
+            if (bodySet != null)
+            {
+                bodySet.Dresser?.Take(LookShown(ShownCar(bodySet.BodyCount)));
+                bodySet.SetPaint(ShownPaint(bodySet.PaintCount));
+            }
+        }
+
+        private CarLook LookShown(int car)
+        {
+            CarLook look = tryLook ?? (tryCar >= 0 ? null : CareerBook.LookOf(CareerBook.CarOf(car)));
+            if (tryLook == null && tryPaint >= 0 && look != null)
+            {
+                look.Custom = -1;
+            }
+
+            return look;
         }
 
         public void SelectPlace(int index)
@@ -400,7 +450,7 @@ namespace Horizon.Game
                 if (hours.HasValue && timeOfDay != null)
                 {
                     timeOfDay.TimeOfDayHours = hours.Value;
-                    timeOfDay.Overcast = PlayerChoices.OvercastFor(weather ?? PlayerChoices.Weather);
+                    timeOfDay.Overcast = PlayerChoices.OvercastFor(weather ?? PlayerChoices.WeatherNow);
                     timeOfDay.Apply();
                 }
 
@@ -434,13 +484,18 @@ namespace Horizon.Game
                 return;
             }
 
-            bodySet.Select(
-                ShownCar(bodySet.BodyCount),
-                ShownPaint(bodySet.PaintCount));
+            int car = ShownCar(bodySet.BodyCount);
+            CarLook look = LookShown(car);
+            bodySet.Dresser?.Take(look);
+            ExhaustSmoke.NitroColour = CarLook.FlameColours[look != null ? look.Of[CarLook.Flame] : 0];
+            bodySet.Select(car, ShownPaint(bodySet.PaintCount), CareerBook.ConfigOf(car, bodySet.ConfigOf(car)));
+            FitBottle(car);
             bodySet.SetRim(ShownRim);
             Cockpit.Cover(ShownCabin);
 
             // Before ApplyPlace, which snaps the rig to the new framing rather than gliding into it.
+            float stood = standing;
+            standing = VehicleController.RideHeightOf(bodySet.GetComponent<VehicleController>().Config);
             Bounds hull = bodySet.ActiveHull;
             chaseCamera?.SetBodyExtent(-hull.min.z, hull.max.y, hull.size.y);
             chaseCamera?.SetMounts(bodySet.ActiveBonnetView, bodySet.ActiveDriverView);
@@ -454,13 +509,111 @@ namespace Horizon.Game
                 return;
             }
 
-            // Changed in the middle of a drive: the car stays where it is and is set down again, because the
-            // new body stands at a height of its own.
-            Transform car = bodySet.transform;
-            Vector3 flat = Vector3.ProjectOnPlane(car.forward, Vector3.up);
-            car.GetComponent<VehicleController>().Teleport(
-                car.position + Vector3.up * 0.25f,
-                flat.sqrMagnitude > 0.01f ? Quaternion.LookRotation(flat, Vector3.up) : car.rotation);
+            // Changed in the middle of a drive: the car stays where it is and is moved by as much as the new one
+            // stands higher or lower. No more than that: a slider calls this at every step with the clock stopped,
+            // and what is added each time adds up.
+            Transform place = bodySet.transform;
+            if (place.up.y > 0.6f)
+            {
+                place.GetComponent<VehicleController>().Teleport(
+                    place.position + place.up * (standing - stood), place.rotation);
+                return;
+            }
+
+            Vector3 flat = Vector3.ProjectOnPlane(place.forward, Vector3.up);
+            place.GetComponent<VehicleController>().Teleport(
+                place.position + Vector3.up * 0.5f,
+                flat.sqrMagnitude > 0.01f ? Quaternion.LookRotation(flat, Vector3.up) : place.rotation);
+        }
+
+        /// <summary>How high the origin of the car now on the road stands over it.</summary>
+        private float standing;
+
+        private void FitBottle(int car)
+        {
+            if (!bodySet.TryGetComponent(out NitroSystem nitro))
+            {
+                return;
+            }
+
+            Horizon.Career.OwnedCar owned = CareerBook.CarOf(car);
+            CarTuning.Bottle(owned?.Fitted, owned != null ? CareerBook.SettingsOf(owned) : null,
+                out float size, out float strength);
+            nitro.Size = size;
+            nitro.Strength = strength;
+        }
+
+        /// <summary>What stands between the player and whatever is on the car only to be looked at.</summary>
+        public Horizon.Career.Lock ShownLock =>
+            tryCar >= 0 ? CareerBook.LockOf(GiftKind.Car, tryCar)
+            : tryPaint >= 0 ? CareerBook.LockOf(GiftKind.Paint, tryPaint)
+            : tryRim >= 0 ? CareerBook.LockOf(GiftKind.Rim, tryRim)
+            : tryCabin >= 0 ? CareerBook.LockOf(GiftKind.Cabin, tryCabin) : default;
+
+        /// <summary>The car on the turntable that is not owned yet, or -1.</summary>
+        public int CarOnTrial => tryCar;
+
+        /// <summary>Buys the car on the turntable, or takes the one the journal owes.</summary>
+        public void TakeShownCar()
+        {
+            int car = tryCar;
+            if (car < 0 || !Horizon.Career.CareerRules.TakeCar(CareerBook.State, car, PlayerChoices.VisitedCount))
+            {
+                return;
+            }
+
+            CareerBook.Commit();
+            Notices.Post(string.Format(UiText.Of("New in your garage: {0}"), UiText.Of(bodySet.NameOf(car))));
+            int paint = tryPaint, rim = tryRim, cabin = tryCabin;
+            SelectCar(car);
+
+            // It is bought as it was looked at, as far as that is to be had.
+            if (paint >= 0 && CareerBook.IsOpen(GiftKind.Paint, paint))
+            {
+                SelectPaint(paint);
+            }
+
+            if (rim >= 0 && CareerBook.IsOpen(GiftKind.Rim, rim))
+            {
+                SelectRim(rim);
+            }
+
+            if (cabin >= 0 && CareerBook.IsOpen(GiftKind.Cabin, cabin))
+            {
+                SelectCabin(cabin);
+            }
+        }
+
+        /// <summary>Shows a car nobody owns yet, for the page the career begins on.</summary>
+        public void LookAt(int car)
+        {
+            tryCar = car;
+            tryPaint = car % 5;
+            ApplyCar();
+            RefreshAll();
+        }
+
+        /// <summary>The parts on the car have changed: it is built again and set down again.</summary>
+        public void Refit()
+        {
+            ApplyCar();
+            RefreshAll();
+        }
+
+        /// <summary>Out of the menu and onto a grid. The race places the car, the hour and the sky.</summary>
+        public void EnterRace()
+        {
+            tryCar = tryPaint = tryRim = tryCabin = -1;
+            tryLook = null;
+            showcase?.SetActive(false);
+            ApplyCar();
+            Finished = true;
+            if (backdrop != null)
+            {
+                backdrop.SetActive(false);
+            }
+
+            panels?.SetHome(MenuPage.Paused);
         }
 
         private void ApplyPlace()
@@ -482,7 +635,7 @@ namespace Horizon.Game
             }
 
             timeOfDay.TimeOfDayHours = Mathf.Repeat(PlayerChoices.Hours, 24f);
-            timeOfDay.Overcast = PlayerChoices.OvercastFor(PlayerChoices.Weather);
+            timeOfDay.Overcast = PlayerChoices.OvercastFor(PlayerChoices.WeatherNow);
             timeOfDay.Apply();
         }
 
@@ -507,11 +660,7 @@ namespace Horizon.Game
                 if (garage != null)
                 {
                     garage.Describe(bodySet);
-                    garage.ShowMissing(Mathf.Max(
-                        tryCabin >= 0 ? Rewards.Missing(GiftKind.Cabin, tryCabin) : 0,
-                        tryCar >= 0 ? Rewards.Missing(GiftKind.Car, tryCar) : 0,
-                        tryPaint >= 0 ? Rewards.Missing(GiftKind.Paint, tryPaint) : 0,
-                        tryRim >= 0 ? Rewards.Missing(GiftKind.Rim, tryRim) : 0));
+                    garage.ShowLock(ShownLock, tryCar >= 0);
                 }
             }
 
@@ -525,7 +674,7 @@ namespace Horizon.Game
             Highlight(cabinRows, ShownCabin);
             Highlight(carRows, ShownCar(cars));
             Highlight(placeRows, PlayerChoices.SpawnIn(places));
-            Highlight(weatherRows, (int)PlayerChoices.WeatherNow);
+            Highlight(weatherRows, PlayerChoices.WeatherButton);
             Highlight(qualityRows, (int)PlayerChoices.Quality);
 
             // The paint swatches carry their own colour, so tinting them to show selection would repaint
@@ -544,7 +693,7 @@ namespace Horizon.Game
             SetText(carLabel, bodySet != null ? UiText.Of(bodySet.NameOf(PlayerChoices.CarIn(cars))) : "—");
             SetText(paintLabel, chosenPaint < paintNames.Length ? UiText.Of(paintNames[chosenPaint]) : "—");
             SetText(placeLabel, NameOfPlace(PlayerChoices.SpawnIn(places)));
-            SetText(weatherLabel, UiText.Of(PlayerChoices.WeatherNames[(int)PlayerChoices.WeatherNow]));
+            SetText(weatherLabel, UiText.Of(PlayerChoices.WeatherNames[PlayerChoices.WeatherButton]));
             SetText(qualityLabel, UiText.Of(PlayerChoices.QualityNames[(int)PlayerChoices.Quality]));
 
             ShowChosenPlace();

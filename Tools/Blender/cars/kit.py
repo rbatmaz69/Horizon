@@ -11,6 +11,11 @@ from horizon_car import *
 import cockpit
 
 
+# A wing the works put on is a piece of its own where the car can be fitted with another: Kit.finish leaves it in WING.
+SPLIT = False
+WING = None
+
+
 def smooth(t):
     t = max(0.0, min(1.0, t))
     return t * t * (3 - 2 * t)
@@ -45,6 +50,7 @@ class Kit:
         k.under, k.crown, k.shoulder, k.scoop_d, k.haunch = under, crown, shoulder, scoop, haunch
         k.nose, k.tail, k.well, k.frame, k.roof_crown = nose, tail, well, frame, roof_crown
         k.car = Part()
+        k.fin = Part() if SPLIT else k.car
         k.shell = k._lower()
         base = lambda l: k.half(l) - 0.105 * k.crown + k.swell(l) * 0.35
         k.cab = cockpit.Cab(spec, k.half, k.belt, k.deck, k.roof, k.sill, base, seats or cabin, screen, k.arch_r)
@@ -322,13 +328,13 @@ class Kit:
         if strip is not None:
             blade(height * 0.24, 0.012, strip)
 
-    def _facing(k, rows, mat, score):
+    def _facing(k, rows, mat, score, into=None):
         t = Part()
         t.grid(rows, mat)
         t.bm.normal_update()
         if sum(score(f.normal) * f.calc_area() for f in t.bm.faces) < 0:
             bmesh.ops.reverse_faces(t.bm, faces=t.bm.faces)
-        k.car.take(t.bm, None)
+        (into or k.car).take(t.bm, None)
 
     def plate(k, end, h, out=0.0, w=0.50, t=0.12):
         k.car.box((0, h, k.at(end, out + 0.012)), (w, t, 0.02), PLATE, bevel=0.006)
@@ -336,7 +342,7 @@ class Kit:
 
     def exhausts(k, r=0.050, sides=14):
         for x, h, l in k.spec["exhausts"]:
-            k.car.revolve((x, h, l), 'l', [(r * 0.86, 0.34), (r, 0.02), (r, 0.0), (r * 0.78, 0.0), (r * 0.70, 0.10), (0, 0.10)],
+            k.car.revolve((x, h, l), 'l', [(r * 0.86, 0.34), (r, 0.02), (r, 0.0), (r * 0.78, 0.0), (r * 0.70, 0.024), (0, 0.024)],
                           [CHROME, CHROME, CHROME, TRIM, TRIM], sides)
 
     def gate_top(k, h, t):
@@ -380,23 +386,23 @@ class Kit:
         t = Part()
         t.grid(rows, mat)
         bmesh.ops.recalc_face_normals(t.bm, faces=t.bm.faces)
-        k.car.take(t.bm, None)
+        k.fin.take(t.bm, None)
         for sg in (1, -1):
             if plate_h:
-                k.car.box((sg * half, h + 0.004, l), (0.020, plate_h, chord + 0.05), mat, bevel=0.006)
+                k.fin.box((sg * half, h + 0.004, l), (0.020, plate_h, chord + 0.05), mat, bevel=0.006)
             p, _ = k.lay.top(sg * stalk, l)
             base = (p.z if p else k.deck(l)) - 0.01
-            k.car.box((sg * stalk, (base + h) / 2, l), (0.032, h - base + 0.01, 0.15), mat, bevel=0.010)
+            k.fin.box((sg * stalk, (base + h) / 2, l), (0.032, h - base + 0.01, 0.15), mat, bevel=0.010)
 
-    def lip(k, l, h, width, height=0.05, depth=0.16, mat=BODY):
-        """A small upstand along the end of the deck."""
+    def lip(k, l, h, width, height=0.05, depth=0.16, mat=BODY, loose=False):
+        """A small upstand along the end of the deck. A loose one comes off when the car is given a wing."""
         rows = []
         for q in range(17):
             u = -1 + q / 8
             e = 1 - abs(u) ** 8
             rows.append([P(u * width, h - 0.03, l), P(u * width, h + height * e, l - 0.016),
                          P(u * width, h + height * 1.08 * e, l + 0.010), P(u * width, h, l + depth)])
-        k._facing(rows, mat, lambda n: n.z)
+        k._facing(rows, mat, lambda n: n.z, k.fin if loose else k.car)
 
     def tube(k, pts, r=0.018, mat=TRIM, mirror=True, sides=8):
         """A bar through (x, h, l) points: roof rails, side steps, bull bars."""
@@ -454,12 +460,14 @@ class Kit:
                     bmesh.ops.bisect_plane(bm, geom=geom, dist=1e-4, plane_co=(x * k.half(k.front if end > 0 else k.back), 0, 0),
                                            plane_no=(1, 0, 0))
             wide, mid = k.half(k.front if end > 0 else k.back), -0.15
-            for v in bm.verts:
+            for v in list(bm.verts) + (list(k.fin.bm.verts) if SPLIT else []):
                 l = v.co.y * end
                 if l > low:
                     f = smooth((l - low) / reach)
                     u = min(1.15, abs(v.co.x) / wide)
                     v.co.y -= end * f * (back_ * u ** 2.4 + lean * (v.co.z - mid))
+        global WING
+        WING = k.fin.to_object("Wing", SLOTS, 24) if SPLIT and k.fin.bm.faces else None
         return k.car.to_object("Body", SLOTS, 24)
 
 
@@ -489,11 +497,11 @@ def wheel(spec, kind="five"):
         p.revolve((0, 0, 0), 'x', prof if sg < 0 else prof[::-1], mat, n)
 
     def spoke(sg, a, keys, twist=0.0):
-        """keys: (radius, half width, depth as a share of the half tyre)."""
+        """keys: (radius, half width, depth as a share of the half tyre, and how far round it has gone by there)."""
         tmp = bmesh.new()
         rows = []
-        for r, hw, x in keys:
-            b = a + twist * (r / rim)
+        for r, hw, x, *round_ in keys:
+            b = a + twist * (r / rim) + (round_[0] if round_ else 0.0)
             ca, sa = math.cos(b), math.sin(b)
             rows.append([tmp.verts.new(P(sg * w * (x + dx), r * sa + u * hw * ca, r * ca - u * hw * sa))
                          for u, dx in ((-1, -0.16), (-0.62, 0.0), (0, 0.05), (0.62, 0.0), (1, -0.16))])
@@ -528,14 +536,35 @@ def wheel(spec, kind="five"):
                 prof = [(size, 0), (0, sg * 0.001)]
                 p.revolve(c, 'x', prof if sg < 0 else prof[::-1], TYRE, 10)
             hub = 0.095 if kind == "steel" else 0.060
+        elif kind == "y":
+            # Five spokes that part halfway.
+            for i in range(5):
+                a = 2 * math.pi * i / 5 + math.pi / 2
+                spoke(sg, a, ((0.035, 0.044, 0.56), (0.085, 0.040, 0.62), (rim * 0.52, 0.030, 0.68)))
+                for way in (1, -1):
+                    spoke(sg, a, ((rim * 0.46, 0.020, 0.68), (rim * 0.62, 0.020, 0.71, way * 0.10), (rim - 0.020, 0.024, 0.80, way * 0.30)))
+        elif kind == "three":
+            for i in range(3):
+                for way in (1, -1):
+                    spoke(sg, 2 * math.pi * i / 3 + math.pi / 2, ((0.035, 0.030, 0.56, way * 0.55), (0.085, 0.032, 0.62, way * 0.34),
+                          (rim * 0.60, 0.034, 0.70, way * 0.19), (rim - 0.020, 0.046, 0.80, way * 0.17)))
+        elif kind == "petal":
+            # Narrow at the hub, broad in the middle, round at the end.
+            for i in range(5):
+                spoke(sg, 2 * math.pi * i / 5 + math.pi / 2, ((0.035, 0.028, 0.58), (0.085, 0.040, 0.64), (rim * 0.45, 0.078, 0.74),
+                      (rim * 0.70, 0.092, 0.80), (rim * 0.86, 0.074, 0.80), (rim - 0.020, 0.040, 0.78)))
         else:
             n, hw, twist = {"five": (5, 1.0, 0), "six": (6, 0.62, 0), "ten": (10, 0.46, 0), "turbine": (14, 0.42, 0.35),
-                            "mesh": (10, 0.24, 0.42), "block": (6, 1.0, 0), "eight": (8, 0.80, 0), "wire": (18, 0.11, 0.55)}[kind]
+                            "mesh": (10, 0.24, 0.42), "block": (6, 1.0, 0), "eight": (8, 0.80, 0), "wire": (18, 0.11, 0.55),
+                            "blade": (7, 0.86, 0.45), "lock": (12, 0.34, 0)}[kind]
             keys = ((0.035, 0.040 * hw, 0.56), (0.085, 0.046 * hw, 0.62), (rim * 0.60, 0.040 * hw, 0.70), (rim - 0.020, 0.056 * hw, 0.80))
             for i in range(n):
                 a = 2 * math.pi * i / n + math.pi / 2
                 spoke(sg, a, keys, twist)
                 if kind in ("mesh", "wire"):
                     spoke(sg, a, keys, -twist)
+        if kind == "lock":
+            # One big nut and no bolts.
+            p.revolve((0, 0, 0), 'x', [(0.045, sg * w * 0.80), (0.042, sg * w * 1.02), (0.0, sg * w * 1.03)][::1 if sg < 0 else -1], TYRE, 6)
         turn(sg, [(hub, sg * w * 0.50), (hub - 0.004, sg * w * 0.80), (hub - 0.020, sg * w * 0.86), (0, sg * w * 0.88)], RIM, 16)
     return p.to_object("Wheel", WHEEL_SLOTS, 34)

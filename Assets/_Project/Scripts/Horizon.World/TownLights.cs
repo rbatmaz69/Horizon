@@ -123,6 +123,18 @@ namespace Horizon.World
             Tick();
         }
 
+        /// <summary>
+        /// The same for all of them. The towns and the open world's meeting points each have one of their own, and
+        /// a picture taken after asking only one of them has either the city or the meetings in the dark.
+        /// </summary>
+        public static void RefreshAll()
+        {
+            foreach (TownLights lights in FindObjectsByType<TownLights>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            {
+                lights.Refresh();
+            }
+        }
+
         private void OnEnable()
         {
             // Force the first Apply even if the starting state happens to match, so the town is never

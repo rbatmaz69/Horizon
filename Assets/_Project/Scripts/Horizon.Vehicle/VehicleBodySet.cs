@@ -94,6 +94,12 @@ namespace Horizon.Vehicle
         [SerializeField] private BoxCollider hull;
         [SerializeField] private ContactShade shade;
 
+        /// <summary>The dark under this car, or null.</summary>
+        public ContactShade Shade => shade;
+
+        [Tooltip("Parts, vinyls and neon. Empty on a car that is only ever what the works made.")]
+        [SerializeField] private CarDresser dresser;
+
         /// <summary>
         /// Told to re-synthesise its drone after the config changes, because a diesel and a
         /// turbocharged six are different notes rather than one note at two pitches. Optional: a body
@@ -140,7 +146,11 @@ namespace Horizon.Vehicle
         /// be visibly wrong on both.</para>
         /// </summary>
         public VehicleConfig ActiveConfig =>
-            ActiveBody >= 0 && ActiveBody < BodyCount ? bodies[ActiveBody].Config : null;
+            built != null ? built
+            : ActiveBody >= 0 && ActiveBody < BodyCount ? bodies[ActiveBody].Config : null;
+
+        /// <summary>The car as its owner has built it, for the body that is on. Null for one as it left the works.</summary>
+        private VehicleConfig built;
 
         /// <summary>
         /// The collider box of the body currently shown, in the car's own space, or an empty box before
@@ -198,7 +208,7 @@ namespace Horizon.Vehicle
         /// <see cref="VehicleController.Teleport"/> so a taller body does not begin the next physics step
         /// with its sills inside the road.</para>
         /// </summary>
-        public void Select(int bodyIndex, int paintIndex)
+        public void Select(int bodyIndex, int paintIndex, VehicleConfig asBuilt = null)
         {
             if (BodyCount == 0)
             {
@@ -206,6 +216,7 @@ namespace Horizon.Vehicle
             }
 
             bodyIndex = Mathf.Clamp(bodyIndex, 0, BodyCount - 1);
+            built = asBuilt;
 
             SelectAppearance(bodyIndex, paintIndex);
 
@@ -219,7 +230,7 @@ namespace Horizon.Vehicle
 
             if (controller != null)
             {
-                controller.SetConfig(body.Config);
+                controller.SetConfig(asBuilt != null ? asBuilt : body.Config);
 
                 // After SetConfig, never before — it reads the config off the controller, and building
                 // the old car's engine one more time is worse than not building it at all.
@@ -322,6 +333,11 @@ namespace Horizon.Vehicle
             }
 
             materials[CarBodySubmesh] = paints[paintIndex];
+            if (dresser != null)
+            {
+                Body body = bodies[ActiveBody];
+                dresser.Dress(ActiveBody, ActiveConfig, body.Root, body.Renderer, materials);
+            }
 
             MeshRenderer renderer = bodies[ActiveBody].Renderer;
             if (renderer != null)
@@ -358,6 +374,23 @@ namespace Horizon.Vehicle
 
         public Mesh WheelMeshOf(int bodyIndex) =>
             bodyIndex >= 0 && bodyIndex < BodyCount ? bodies[bodyIndex].WheelMesh : null;
+
+        public CarDresser Dresser => dresser;
+
+        /// <summary>Dresses the car as it stands.</summary>
+        public void Wear(CarLook look)
+        {
+            if (dresser == null)
+            {
+                return;
+            }
+
+            dresser.Take(look);
+            if (ActiveBody >= 0)
+            {
+                SetPaint(ActivePaint);
+            }
+        }
 
         public void SetRim(int rim)
         {

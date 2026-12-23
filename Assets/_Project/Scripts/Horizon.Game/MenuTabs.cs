@@ -11,7 +11,21 @@ namespace Horizon.Game
         [SerializeField] private Color shownTint = Color.white;
         [SerializeField] private Color restingTint = Color.white;
 
+        [Tooltip("Something elsewhere on the page that is shown with a tab, or nothing.")]
+        [SerializeField] private GameObject[] beside = new GameObject[0];
+
         public int Count => pages.Length;
+
+        public void SetBeside(int index, GameObject thing)
+        {
+            if (beside.Length < pages.Length)
+            {
+                System.Array.Resize(ref beside, pages.Length);
+            }
+
+            beside[index] = thing;
+            thing.SetActive(pages[index].activeSelf);
+        }
 
         public void SetParts(GameObject[] contents, Image[] buttons, Color shown, Color resting)
         {
@@ -29,6 +43,11 @@ namespace Horizon.Game
                 if (pages[i] != null)
                 {
                     pages[i].SetActive(i == index);
+                }
+
+                if (i < beside.Length && beside[i] != null)
+                {
+                    beside[i].SetActive(i == index);
                 }
 
                 if (i < tabs.Length && tabs[i] != null)

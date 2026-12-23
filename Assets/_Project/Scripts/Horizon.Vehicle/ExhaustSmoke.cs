@@ -46,6 +46,14 @@ namespace Horizon.Vehicle
                + "just be a smear behind the car.")]
         [SerializeField] private float fadeOutSpeed = 0.55f;
 
+        [Tooltip("The long blue flame of an open bottle, held for as long as it is open.")]
+        [SerializeField] private ParticleSystem nitroFlame;
+
+        [SerializeField] private float nitroRate = 90f;
+
+        private NitroSystem nitro;
+        private float nitroOwed;
+
         private ParticleSystem exhaust;
         private ParticleSystem.EmissionModule emission;
 
@@ -105,8 +113,37 @@ namespace Horizon.Vehicle
             }
         }
 
+        /// <summary>The colour the flame burns in. Tuning changes it.</summary>
+        public static Color NitroColour { get; set; } = new Color(0.35f, 0.62f, 1f, 1f);
+
+        private void BurnNitro()
+        {
+            if (nitro == null)
+            {
+                nitro = vehicle != null ? vehicle.GetComponent<NitroSystem>() : null;
+            }
+
+            if (nitro == null || nitroFlame == null || nitro.Level < 0.05f)
+            {
+                nitroOwed = 0f;
+                return;
+            }
+
+            nitroOwed += Time.deltaTime * nitroRate * nitro.Level;
+            int now = (int)nitroOwed;
+            if (now > 0)
+            {
+                nitroOwed -= now;
+                ParticleSystem.MainModule main = nitroFlame.main;
+                main.startColor = NitroColour;
+                nitroFlame.Emit(now);
+            }
+        }
+
         private void Update()
         {
+            BurnNitro();
+
             // A stopped engine has no exhaust, and this is the one layer that would not work that out
             // for itself: the plume is driven off the pedal, and the pedal is still being pressed by a
             // driver wondering why the car will not move. The comment below about never quite switching

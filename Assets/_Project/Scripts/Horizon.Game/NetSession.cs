@@ -1,4 +1,5 @@
 using Horizon.Atmosphere;
+using Horizon.Career;
 using Horizon.Input;
 using Horizon.Net;
 using Horizon.Vehicle;
@@ -79,6 +80,29 @@ namespace Horizon.Game
         /// <summary>This build's own version, encoded once, to compare an arriving one against.</summary>
         private readonly byte[] ownBuildBytes = new byte[NetProtocol.BuildBytes];
 
+        private readonly byte[] lookScratch = new byte[NetProtocol.LookBytes];
+        private readonly byte[] ownLook = new byte[NetProtocol.LookBytes];
+
+        /// <summary>How each peer's car is dressed, as it came, and how often that has changed.</summary>
+        private readonly byte[][] looks = new byte[NetProtocol.MaxPeers][];
+        private readonly int[] lookStamps = new int[NetProtocol.MaxPeers];
+        private readonly CarLook[] wornLooks = new CarLook[NetProtocol.MaxPeers];
+        private readonly int[] rims = new int[NetProtocol.MaxPeers];
+
+        /// <summary>The race this room is about to drive, is driving or has driven.</summary>
+        public RaceRoom Race { get; } = new RaceRoom();
+        private float raceTimer;
+        private float heardHostAt;
+
+        /// <summary>There is one, on the Bootstrap object.</summary>
+        public static NetSession Current { get; private set; }
+
+        /// <summary>Stands in for a socket when a test plays the rest of the room.</summary>
+        public static System.Func<bool, INetTransport> TransportForTests;
+
+        /// <summary>What the shared race counts by. Never stops for a menu.</summary>
+        public static double Clock => Time.unscaledTimeAsDouble;
+
         private readonly PeerInfo[] roster = new PeerInfo[NetProtocol.MaxPeers];
         private readonly byte[][] rosterNameBytes = new byte[NetProtocol.MaxPeers][];
         private readonly CarSnapshot[] latest = new CarSnapshot[NetProtocol.MaxPeers];
@@ -101,6 +125,7 @@ namespace Horizon.Game
         private bool hasLastSent;
 
         private WeatherPreset restoreWeather;
+        private bool restoreChanges;
         private float restoreHours;
         private bool hasRestore;
 
@@ -156,6 +181,9 @@ namespace Horizon.Game
 
         public bool WasRejected { get; private set; }
 
+        /// <summary>Whose game has to be updated when the two do not understand one another.</summary>
+        public bool HostIsOlder { get; private set; }
+
         public int PeerCount
         {
             get
@@ -194,7 +222,10 @@ namespace Horizon.Game
             for (int i = 0; i < rosterNameBytes.Length; i++)
             {
                 rosterNameBytes[i] = new byte[NetProtocol.NameBytes];
+                looks[i] = new byte[NetProtocol.LookBytes];
             }
+
+            Current = this;
 
             // Encoded through the same writer a Hello is, so the two cannot disagree about padding or
             // truncation — the comparison is against what this build would have sent, not against what
@@ -228,7 +259,14 @@ namespace Horizon.Game
             }
         }
 
-        private void OnDestroy() => Leave();
+        private void OnDestroy()
+        {
+            Leave();
+            if (Current == this)
+            {
+                Current = null;
+            }
+        }
 
         // --- Opening and closing a room --------------------------------------------------------
 
@@ -236,7 +274,7 @@ namespace Horizon.Game
         {
             Leave();
 
-            transport = useLoopback ? new LoopbackTransport() : (INetTransport)new LanTransport();
+            transport = TransportForTests != null ? TransportForTests(true) : useLoopback ? new LoopbackTransport() : (INetTransport)new LanTransport();
             discovery = transport as INetDiscovery;
 
             transport.StartHost();
@@ -247,6 +285,7 @@ namespace Horizon.Game
             }
 
             LocalPeerId = NetProtocol.HostPeerId;
+            WasRejected = false;
             AddSelfToRoster();
             discovery?.StartAdvertising();
             RememberOwnConditions();
@@ -256,8 +295,9 @@ namespace Horizon.Game
         {
             Leave();
 
-            transport = new LanTransport();
+            transport = TransportForTests != null ? TransportForTests(false) : new LanTransport();
             discovery = transport as INetDiscovery;
+            heardHostAt = Time.unscaledTime;
 
             // A fresh number every attempt. It is how a guest recognises its own row in a roster that
             // is one datagram sent to everybody — see NetProtocol.PeerRecordBytes.
@@ -295,6 +335,7 @@ namespace Horizon.Game
         /// </summary>
         public void Leave()
         {
+            RaceDirector.Current?.LeaveShared();
             if (transport != null)
             {
                 if (InRoom)
@@ -320,6 +361,7 @@ namespace Horizon.Game
                 hasLatest[i] = false;
             }
 
+            Race.Clear();
             pool?.ReleaseAll();
             RestoreOwnConditions();
         }
@@ -374,6 +416,19 @@ namespace Horizon.Game
             if (Role == NetRole.Host)
             {
                 ExpirePeers();
+                Race.Judge(Clock);
+            }
+            else if (Role == NetRole.Guest && Admitted && Time.unscaledTime - heardHostAt > HostPatience)
+            {
+                // A host that crashed or walked out of the Wi-Fi says no goodbye.
+                Reject(NetReject.Lost);
+                return;
+            }
+
+            if (transport == null)
+            {
+                // Something that came in has just closed the room.
+                return;
             }
 
             SendOnBeat(dt);
@@ -384,6 +439,9 @@ namespace Horizon.Game
                 pool.CullAgainstStreaming(vehicle.transform.position);
             }
         }
+
+        /// <summary>Longer than a guest is given: a dropped second in somebody's router should not end an evening.</summary>
+        private const float HostPatience = 6f;
 
         private void UpdateRates(float dt)
         {
@@ -407,7 +465,7 @@ namespace Horizon.Game
         {
             int length;
 
-            while ((length = transport.Receive(incoming, out int channel)) > 0)
+            while (transport != null && (length = transport.Receive(incoming, out int channel)) > 0)
             {
                 bytesIn += length;
                 Handle(incoming, length, channel);
@@ -479,6 +537,10 @@ namespace Horizon.Game
                     ReadLapClaim(peerId, ref reader);
                     break;
 
+                case NetMessage.RaceClaim:
+                    Race.ReadClaim(peerId, ref reader, Clock);
+                    break;
+
                 case NetMessage.Bye:
                     DropPeer(peerId);
                     break;
@@ -490,9 +552,12 @@ namespace Horizon.Game
         {
             if (version != NetProtocol.Version)
             {
+                HostIsOlder = version < NetProtocol.Version;
                 Reject(NetReject.Protocol);
                 return;
             }
+
+            heardHostAt = Time.unscaledTime;
 
             switch (kind)
             {
@@ -508,6 +573,10 @@ namespace Horizon.Game
                     ReadLaps(count, ref reader);
                     break;
 
+                case NetMessage.Race:
+                    Race.Read(ref reader, Clock);
+                    break;
+
                 case NetMessage.Reject:
                     ReadReject(ref reader);
                     break;
@@ -520,7 +589,7 @@ namespace Horizon.Game
 
         private void ReadHello(byte peerId, int channel, ref NetReader reader)
         {
-            if (!reader.Has(4 + 2 + NetProtocol.NameBytes + NetProtocol.BuildBytes))
+            if (!reader.Has(NetProtocol.HelloBytes))
             {
                 return;
             }
@@ -530,6 +599,8 @@ namespace Horizon.Game
             byte carPaint = reader.Byte();
             reader.FixedStringBytes(nameScratch, NetProtocol.NameBytes);
             reader.FixedStringBytes(buildScratch, NetProtocol.BuildBytes);
+            ushort index = reader.UInt16();
+            reader.FixedStringBytes(lookScratch, NetProtocol.LookBytes);
 
             // Same protocol, different world. The geometry is baked, so two builds agree about the
             // rules and disagree about where the mountains are — which is the worse of the two
@@ -548,6 +619,8 @@ namespace Horizon.Game
             roster[peerId].Token = peerToken;
             roster[peerId].Body = carBody;
             roster[peerId].Paint = carPaint;
+            roster[peerId].Index = index;
+            TakeLook(peerId);
 
             if (!SameBytes(rosterNameBytes[peerId], nameScratch))
             {
@@ -581,9 +654,28 @@ namespace Horizon.Game
                 hasLatest[snapshot.PeerId] = true;
 
                 RemoteCar car = pool != null ? pool.Acquire(snapshot.PeerId) : null;
-                car?.Push(snapshot);
+                if (car != null)
+                {
+                    car.Wear(wornLooks[snapshot.PeerId], rims[snapshot.PeerId], lookStamps[snapshot.PeerId]);
+                    car.Push(snapshot);
+                }
             }
         }
+
+        /// <summary>Takes what is in <see cref="lookScratch"/>. Unpacked only when it is different.</summary>
+        private void TakeLook(byte peerId)
+        {
+            if (lookStamps[peerId] != 0 && SameBytes(looks[peerId], lookScratch))
+            {
+                return;
+            }
+
+            System.Array.Copy(lookScratch, looks[peerId], NetProtocol.LookBytes);
+            wornLooks[peerId] = NetLook.Unpack(lookScratch, out rims[peerId]);
+            lookStamps[peerId] = ++lastStamp;
+        }
+
+        private int lastStamp;
 
         private void ReadRoom(byte count, ref NetReader reader)
         {
@@ -610,6 +702,8 @@ namespace Horizon.Game
                 byte peerPaint = reader.Byte();
                 uint peerToken = reader.UInt32();
                 reader.FixedStringBytes(nameScratch, NetProtocol.NameBytes);
+                ushort index = reader.UInt16();
+                reader.FixedStringBytes(lookScratch, NetProtocol.LookBytes);
 
                 if (peerId >= NetProtocol.MaxPeers)
                 {
@@ -627,6 +721,8 @@ namespace Horizon.Game
                 roster[peerId].PeerId = peerId;
                 roster[peerId].Body = peerBody;
                 roster[peerId].Paint = peerPaint;
+                roster[peerId].Index = index;
+                TakeLook(peerId);
                 roster[peerId].Token = peerToken;
                 roster[peerId].LastHeardAt = Time.unscaledTime;
 
@@ -705,6 +801,12 @@ namespace Horizon.Game
 
         private void Reject(NetReject reason)
         {
+            if (Admitted)
+            {
+                Notices.Post(UiText.Of(reason == NetReject.Lost
+                    ? "The connection to the shared game was lost" : "The host has closed the shared game"));
+            }
+
             RejectedBecause = reason;
             WasRejected = true;
             Leave();
@@ -763,6 +865,13 @@ namespace Horizon.Game
                 }
             }
 
+            raceTimer += dt;
+            if (raceTimer >= 1f / RaceRoom.Rate)
+            {
+                raceTimer = 0f;
+                SendRace();
+            }
+
             if (beaconTimer >= 1f / NetProtocol.BeaconRate)
             {
                 beaconTimer = 0f;
@@ -815,16 +924,108 @@ namespace Horizon.Game
         private void SendHello()
         {
             NetWriter writer = NetWire.BeginDatagram(outgoing, NetMessage.Hello, 0, 1, tick);
-            writer.UInt32(token);
-            writer.Byte((byte)PlayerChoices.Car);
-            writer.Byte((byte)PlayerChoices.Paint);
-            writer.FixedString(PlayerChoices.DisplayName(), NetProtocol.NameBytes);
-            writer.FixedString(Application.version, NetProtocol.BuildBytes);
+            PeerInfo mine = Myself(token);
+            NetWire.WriteHello(ref writer, mine, ownLook, Application.version);
             Broadcast(writer.Offset);
+        }
+
+        /// <summary>The car as it stands in the garage, and how it is dressed in <see cref="ownLook"/>.</summary>
+        private PeerInfo Myself(uint ownToken)
+        {
+            // Nobody changes a car in the middle of a race, and it is a dozen small objects to ask.
+            if (!RaceDirector.IsRacing || ownIndex == 0)
+            {
+                NetLook.Pack(ownLook, PlayerChoices.Rim, CareerBook.LookOf(CareerBook.State.CarOf(PlayerChoices.Car)));
+            }
+
+            return new PeerInfo
+            {
+                Token = ownToken, Body = (byte)PlayerChoices.Car, Paint = (byte)PlayerChoices.Paint,
+                Name = PlayerChoices.DisplayName(), Index = OwnIndex(),
+            };
+        }
+
+        private VehicleConfig indexOf;
+        private ushort ownIndex;
+
+        /// <summary>Worked out again only for another configuration: it takes a simulated run to 200.</summary>
+        private ushort OwnIndex()
+        {
+            VehicleConfig config = vehicle != null ? vehicle.Config : null;
+            if (config != null && config != indexOf && !RaceDirector.IsRacing)
+            {
+                indexOf = config;
+                ownIndex = (ushort)PerformanceIndex.Of(config).Value;
+            }
+
+            return ownIndex;
+        }
+
+        /// <summary>The host's picture of the race, or this guest's word about itself.</summary>
+        private void SendRace()
+        {
+            if (Role == NetRole.Host)
+            {
+                NetWriter writer = NetWire.BeginDatagram(
+                    outgoing, NetMessage.Race, NetProtocol.HostPeerId, (byte)Race.Count, tick);
+                Race.Write(ref writer, Clock);
+                Broadcast(writer.Offset);
+            }
+            else if (Admitted && Race.HasClaim)
+            {
+                NetWriter writer = NetWire.BeginDatagram(outgoing, NetMessage.RaceClaim, LocalPeerId, 1, tick);
+                Race.WriteClaim(ref writer);
+                Broadcast(writer.Offset);
+            }
+        }
+
+        /// <summary>
+        /// The host's button: everybody in the room onto the grid. Whoever was slowest last time starts in front,
+        /// and before there has been a last time it is drawn.
+        /// </summary>
+        public bool CallRace()
+        {
+            if (Role != NetRole.Host || PeerCount < 2)
+            {
+                return false;
+            }
+
+            var peers = new byte[NetProtocol.MaxPeers];
+            int count = 0;
+            for (byte i = 0; i < NetProtocol.MaxPeers; i++)
+            {
+                if (roster[i].InUse)
+                {
+                    peers[count++] = i;
+                }
+            }
+
+            for (int i = count - 1; i > 0; i--)
+            {
+                int other = Random.Range(0, i + 1);
+                (peers[i], peers[other]) = (peers[other], peers[i]);
+            }
+
+            if (Race.Stage == RaceStage.Over)
+            {
+                var was = new int[NetProtocol.MaxPeers];
+                for (int place = 0; place < Race.Count; place++)
+                {
+                    was[Race.At(Race.Placed(place)).PeerId] = place + 1;
+                }
+
+                System.Array.Sort(peers, 0, count, System.Collections.Generic.Comparer<byte>.Create(
+                    (a, b) => was[b].CompareTo(was[a])));
+            }
+
+            Race.Call(peers, count, Clock);
+            raceTimer = 1f;
+            return true;
         }
 
         private void SendRoom()
         {
+            AddSelfToRoster();
             byte written = 0;
             NetWriter writer = NetWire.BeginDatagram(
                 outgoing, NetMessage.Room, NetProtocol.HostPeerId, 0, tick);
@@ -842,11 +1043,7 @@ namespace Horizon.Game
                     continue;
                 }
 
-                writer.Byte(roster[i].PeerId);
-                writer.Byte(roster[i].Body);
-                writer.Byte(roster[i].Paint);
-                writer.UInt32(roster[i].Token);
-                writer.FixedString(roster[i].Name, NetProtocol.NameBytes);
+                NetWire.WritePeer(ref writer, roster[i], looks[i]);
                 written++;
             }
 
@@ -1030,16 +1227,11 @@ namespace Horizon.Game
 
         private void AddSelfToRoster()
         {
-            roster[NetProtocol.HostPeerId] = new PeerInfo
-            {
-                PeerId = NetProtocol.HostPeerId,
-                Body = (byte)PlayerChoices.Car,
-                Paint = (byte)PlayerChoices.Paint,
-                Token = 0u,
-                Name = PlayerChoices.DisplayName(),
-                LastHeardAt = Time.unscaledTime,
-                InUse = true,
-            };
+            roster[NetProtocol.HostPeerId] = Myself(0u);
+            roster[NetProtocol.HostPeerId].PeerId = NetProtocol.HostPeerId;
+            roster[NetProtocol.HostPeerId].LastHeardAt = Time.unscaledTime;
+            roster[NetProtocol.HostPeerId].InUse = true;
+            System.Array.Copy(ownLook, looks[NetProtocol.HostPeerId], NetProtocol.LookBytes);
         }
 
         private void ExpirePeers()
@@ -1063,6 +1255,11 @@ namespace Horizon.Game
         {
             roster[peerId] = default;
             hasLatest[peerId] = false;
+            lookStamps[peerId] = 0;
+            wornLooks[peerId] = null;
+            rims[peerId] = 0;
+            System.Array.Clear(looks[peerId], 0, NetProtocol.LookBytes);
+            Race.Drop(peerId);
             System.Array.Clear(rosterNameBytes[peerId], 0, NetProtocol.NameBytes);
             pool?.Release(peerId);
             LapBoard?.Forget(peerId);
@@ -1160,6 +1357,8 @@ namespace Horizon.Game
             }
 
             restoreWeather = PlayerChoices.Weather;
+            restoreChanges = PlayerChoices.WeatherChanges;
+            PlayerChoices.WeatherChanges = false;
             restoreHours = timeOfDay != null ? timeOfDay.TimeOfDayHours : PlayerChoices.Hours;
             hasRestore = true;
         }
@@ -1173,9 +1372,13 @@ namespace Horizon.Game
 
             hasRestore = false;
 
-            if (pauseMenu != null && PlayerChoices.Weather != restoreWeather)
+            if (pauseMenu != null)
             {
                 pauseMenu.SetWeather((int)restoreWeather);
+                if (restoreChanges)
+                {
+                    pauseMenu.SetWeather(PlayerChoices.WeatherNames.Length - 1);
+                }
             }
 
             if (timeOfDay != null)
@@ -1205,7 +1408,8 @@ namespace Horizon.Game
         /// </summary>
         private void ApplyHostConditions(float hostHours, byte weather)
         {
-            if (Role != NetRole.Guest)
+            // A race has an hour and a sky of its own, the same on every device, and gives them back itself.
+            if (Role != NetRole.Guest || RaceDirector.IsRacing)
             {
                 return;
             }

@@ -1,0 +1,20 @@
+{
+    "name": "Horizon.Racing",
+    "rootNamespace": "Horizon.Racing",
+    "references": [
+        "Horizon.Core",
+        "Horizon.Career",
+        "Horizon.Input",
+        "Horizon.Vehicle",
+        "Horizon.World"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

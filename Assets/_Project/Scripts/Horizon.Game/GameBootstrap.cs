@@ -97,7 +97,7 @@ namespace Horizon.Game
         /// </summary>
         public void WireUpWorld()
         {
-            PlayerVehicle = FindFirstObjectByType<VehicleController>();
+            PlayerVehicle = Horizon.Vehicle.PlayerVehicle.Current;
             if (PlayerVehicle == null)
             {
                 Debug.LogError(

@@ -251,6 +251,54 @@ namespace Horizon.World
             SolidLineBelowRadius = 0f,
             DashedLineAboveRadius = 1f,
         };
+
+        /// <summary>
+        /// The Ostschnellstraße: four lanes of four metres and a bit on one carriageway, two each way.
+        ///
+        /// <para>Banked by three degrees and not by the pass's four, for the reason the motorway is: the camber
+        /// lowers the inner edge by half the width times its sine, and that has to stay under
+        /// <see cref="TerrainShape.RoadShelfDrop"/>.</para>
+        /// </summary>
+        public static RoadShape Express => new RoadShape
+        {
+            HalfWidth = 8.6f,
+            ShoulderWidth = 2.4f,
+            ShoulderDrop = 0.72f,
+            StepLength = 5f,
+            SurfaceLift = 0.08f,
+            Crown = 0.14f,
+            Markings = RoadMarkings.Default,
+            MaxBankDegrees = 3f,
+            FullBankRadius = 300f,
+            SolidLineBelowRadius = 0f,
+            DashedLineAboveRadius = 1f,
+        };
+
+        /// <summary>
+        /// The airfield's runway. Hardly any crown, so that the apron can be laid flush against its edge and
+        /// paint on it lies on what it is painted on.
+        /// </summary>
+        public static RoadShape Runway => new RoadShape
+        {
+            HalfWidth = 18f,
+            ShoulderWidth = 2.5f,
+            ShoulderDrop = 0.6f,
+            StepLength = 10f,
+            SurfaceLift = 0.08f,
+            Crown = 0.02f,
+            Markings = new RoadMarkings
+            {
+                DashLength = 36f,
+                GapLength = 24f,
+                CentreLineWidth = 0.9f,
+                EdgeLineWidth = 0.9f,
+                EdgeLineInset = 0.5f,
+            },
+            MaxBankDegrees = 0f,
+            FullBankRadius = 1000f,
+            SolidLineBelowRadius = 0f,
+            DashedLineAboveRadius = 1f,
+        };
     }
 
     /// <summary>

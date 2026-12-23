@@ -71,8 +71,16 @@ namespace Horizon.EditorTools
         /// <para>It does not prompt about unsaved scenes, because there is nobody to ask. That is safe
         /// only because it is never reached from the menu.</para>
         /// </summary>
+        /// <summary>The same with the bottle open whenever the throttle is: nothing may tip over on it.</summary>
+        public static void MeasureNitroBatch()
+        {
+            SessionState.SetString(HandlingBenchRunner.KindKey, "Nitro");
+            Begin();
+        }
+
         public static void MeasureBatch()
         {
+            SessionState.EraseString(HandlingBenchRunner.KindKey);
             Begin();
         }
 

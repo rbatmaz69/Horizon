@@ -110,7 +110,7 @@ namespace Horizon.Game
         {
             if (vehicle == null)
             {
-                vehicle = FindFirstObjectByType<VehicleController>();
+                vehicle = PlayerVehicle.Current;
                 if (vehicle == null)
                 {
                     return;

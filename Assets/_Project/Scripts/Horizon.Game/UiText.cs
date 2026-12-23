@@ -16,7 +16,7 @@ namespace Horizon.Game
     /// it, and a sentence nobody has translated yet comes out in English rather than as a key. What the
     /// build found without an entry is printed by <c>MenuUiSetup</c>.</para>
     /// </summary>
-    public static class UiText
+    public static partial class UiText
     {
         public static UiLanguage Current { get; private set; } = UiLanguage.English;
 
@@ -30,11 +30,13 @@ namespace Horizon.Game
             return Application.systemLanguage == SystemLanguage.German ? UiLanguage.German : UiLanguage.English;
         }
 
-        public static bool Has(string english) => !string.IsNullOrEmpty(english) && German.ContainsKey(english);
+        public static bool Has(string english) => !string.IsNullOrEmpty(english) && (German.ContainsKey(english) || Career.ContainsKey(english) || Roaming.ContainsKey(english));
 
         public static string Of(string english)
         {
-            if (Current == UiLanguage.German && english != null && German.TryGetValue(english, out string german))
+            if (Current == UiLanguage.German && english != null
+                && (German.TryGetValue(english, out string german) || Career.TryGetValue(english, out german)
+                    || Roaming.TryGetValue(english, out german)))
             {
                 return german;
             }
@@ -99,8 +101,14 @@ namespace Horizon.Game
             { "Moon", "Vollmond" },
             { "Eight-spoke", "Achtspeiche" },
             { "Wire", "Drahtspeiche" },
+            { "Three-spoke", "Dreispeiche" },
+            { "Blade", "Klinge" },
+            { "Petal", "Blüte" },
+            { "Y-spoke", "Y-Speiche" },
+            { "Centre-lock", "Zentralverschluss" },
             { "Locked  ·  1 more discovery", "Gesperrt  ·  noch 1 Entdeckung" },
             { "Locked  ·  {0} more discoveries", "Gesperrt  ·  noch {0} Entdeckungen" },
+            { "Your journal has earned you: {0}", "Dein Tagebuch hat dir etwas verdient: {0}" },
             { "New in your garage: {0}", "Neu in deiner Garage: {0}" },
 
             // Paints
@@ -158,6 +166,9 @@ namespace Horizon.Game
             { "Throttle", "Gas" },
             { "Steering sensitivity", "Lenkempfindlichkeit" },
             { "Drift help", "Drifthilfe" },
+            { "Gearbox", "Getriebe" },
+            { "Manual", "Manuell" },
+            { "Automatic", "Automatik" },
             { "Recalibrate tilt", "Neigung neu einstellen" },
             { "Left-handed", "Linkshänder" },
             { "Move the controls", "Bedienung verschieben" },
@@ -374,6 +385,7 @@ namespace Horizon.Game
             { "Tap a place to drive there", "Tippe auf einen Ort, um ihn als Ziel zu setzen" },
             { "Remove destination", "Ziel entfernen" },
             { "a road", "Straße" },
+            { "Race music", "Rennmusik" },
             { "The Pass", "Passstraße" },
             { "Westmeer", "Westmeer" },
             { "Autobahn", "Autobahn" },
@@ -402,7 +414,6 @@ namespace Horizon.Game
               "Suche Spiele in diesem Netz.\nBeide Geräte müssen im selben WLAN sein." },
             { "That game is running a different version of Horizon.\nBoth of you need the same build.",
               "Dort läuft eine andere Version von Horizon.\nIhr braucht beide dieselbe." },
-            { "That game speaks a different protocol.", "Dort läuft eine unpassende Version." },
             { "That game is full.", "Das Spiel ist voll." },
             { "different version", "andere Version" },
             { "hosting", "Gastgeber" },
@@ -455,7 +466,9 @@ namespace Horizon.Game
             { "The camera button changes the view.", "Die Kamerataste wechselt die Ansicht." },
             { "Tap the small map, then a place, and it shows you the way.",
               "Tippe auf die kleine Karte und dann auf einen Ort. Sie zeigt dir die Richtung." },
-            { "There is no goal and no clock. Enjoy the drive.", "Kein Ziel, keine Uhr. Gute Fahrt." },
+            { "That is all of it. Race when you like, or just drive.", "Das war alles. Fahr Rennen, wann du willst, oder fahr einfach." },
+            { "Left Shift is nitro. Drifts and slipstream fill the bottle.", "Linke Umschalttaste ist Nitro. Drifts und Windschatten füllen die Flasche." },
+            { "The blue button is nitro. Drifts and slipstream fill the bottle.", "Die blaue Taste ist Nitro. Drifts und Windschatten füllen die Flasche." },
         };
     }
 }

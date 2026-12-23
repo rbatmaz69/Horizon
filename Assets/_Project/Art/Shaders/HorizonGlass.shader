@@ -6,7 +6,7 @@
 //
 // Vertex colour: rgb is that tone, with whatever shade was baked over it. Alpha is whether anybody lives
 // behind it: nought is a window that stays dark, which is how lit and unlit glass share one draw call.
-// See VegetationMeshBuffer.Glaze.
+// See VegetationMeshBuffer.Glaze. Half is a neon tube, which burns in its vertices' own colour.
 Shader "Horizon/Glass"
 {
     Properties
@@ -97,8 +97,10 @@ Shader "Horizon/Glass"
                 half3 colour = _GlassColor.rgb * (input.ambient + sun.color * saturate(dot(normal, sun.direction)) * 0.5h);
                 colour = lerp(colour, sky, mirror) + sun.color * glint;
 
-                half home = _Lit * input.colour.a;
+                half neon = step(0.3h, input.colour.a) * step(input.colour.a, 0.7h);
+                half home = _Lit * input.colour.a * (1.0h - neon);
                 colour = lerp(colour, _BaseColor.rgb * input.colour.rgb, home * 0.94h);
+                colour = lerp(colour, input.colour.rgb * lerp(0.55h, 1.75h, _Lit), neon);
 
                 colour = MixFog(HorizonMist(colour, input.positionWS), input.fogFactor);
                 return half4(colour, 1.0h);

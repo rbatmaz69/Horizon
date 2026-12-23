@@ -131,6 +131,13 @@ namespace Horizon.World
         /// <para>No probe-and-graft solve is needed, for the same reason the coast road needs none:
         /// this starts where something else finished and runs on, so there is nothing to solve for.</para>
         /// </summary>
+        /// <summary>Where the Nordabfahrt comes in, and which way this road runs there.</summary>
+        public static Vector3 NorthForkPoint { get; private set; }
+
+        public static float NorthForkHeading { get; private set; }
+
+        public const float NorthForkGrade = 1.4f;
+
         public static RoadCourse Build()
         {
             var builder = new RoadCourseBuilder(
@@ -173,7 +180,14 @@ namespace Horizon.World
             // piece of this road — everywhere else is either bending or on the crest. Left-hand side,
             // away from the Bergsee.
             builder.AddFuelStation("Auenhof", -1f);
-            builder.Straight(340f, 1.4f);
+            builder.Straight(205f, NorthForkGrade);
+
+            // The bottom of the Nordabfahrt, on the same straight and clear of the forecourt.
+            NorthForkPoint = builder.Position;
+            NorthForkHeading = builder.HeadingDegrees;
+            builder.AddJunction(NordabfahrtCourse.BottomName);
+
+            builder.Straight(135f, NorthForkGrade);
             builder.Turn(400f, 46f, 2f);
             builder.Straight(160f, CrestGrade);
             builder.AddViewpoint("Hochwiese");
