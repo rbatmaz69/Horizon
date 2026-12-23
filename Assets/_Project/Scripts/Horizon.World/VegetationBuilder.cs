@@ -1177,6 +1177,7 @@ namespace Horizon.World
             VegetationContext context,
             string meshName,
             out VegetationStats stats,
+            out Vector4 frame,
             LandRegion region = null)
         {
             stats = new VegetationStats();
@@ -1252,7 +1253,7 @@ namespace Horizon.World
             // tile — the largest single line in the draw-call budget, larger than the town's.
             buffer.MergeTinted(PlantMeshes.FoliageTints());
 
-            return buffer.ToMesh(meshName, stats.Submeshes);
+            return buffer.ToFarMesh(meshName, stats.Submeshes, out frame);
         }
 
         /// <summary>

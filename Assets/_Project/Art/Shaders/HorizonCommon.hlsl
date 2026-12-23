@@ -47,10 +47,10 @@ float3 HorizonSway(float3 positionWS, float alpha)
 // goes at once. Anything that is not a plant carries an offset of thousands of metres and never does.
 float4 _HorizonNearCentre;
 
-float4 HorizonNearSwap(float4 positionCS, float3 positionWS, float2 toTrunk, float enabled)
+float4 HorizonNearSwap(float4 positionCS, float3 positionWS, float2 toTrunk)
 {
     float2 away = positionWS.xz + toTrunk - _HorizonNearCentre.xz;
-    bool inside = enabled > 0.5 && dot(away, away) < _HorizonNearCentre.w * _HorizonNearCentre.w;
+    bool inside = dot(away, away) < _HorizonNearCentre.w * _HorizonNearCentre.w;
 
     // Every vertex of the triangle on one point outside the frustum: nothing is rasterised.
     return inside ? float4(2.0, 2.0, 2.0, 1.0) : positionCS;

@@ -425,9 +425,12 @@ namespace Horizon.World
             Vector3 foot = place.Position;
             Vector3 axis = place.Up;
             float tall = height;
+
+            // Horizon/FarPlant darkens an underside itself, so that two faces can share a corner.
+            bool far = toTrunk != null;
             Occlude(mark, (position, normal) =>
                 Mathf.Lerp(0.66f, 1f, Mathf.Clamp01(Vector3.Dot(position - foot, axis) / tall))
-                * Mathf.Lerp(0.72f, 1f, Mathf.Clamp01(normal.y + 1f)));
+                * (far ? 1f : Mathf.Lerp(0.72f, 1f, Mathf.Clamp01(normal.y + 1f))));
 
             if (toTrunk == null)
             {
@@ -775,21 +778,14 @@ namespace Horizon.World
 
             var mesh = new Mesh { name = meshName };
             mesh.indexFormat = vertices.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16;
-            if (toTrunk != null)
-            {
-                SetPacked(mesh);
-            }
-            else
-            {
-                mesh.SetVertices(vertices);
-                mesh.SetNormals(normals);
+            mesh.SetVertices(vertices);
+            mesh.SetNormals(normals);
 
-                if (colours != null)
-                {
-                    // Whatever was drawn after the last vertex anybody shaded still wants a colour.
-                    EnsureColours();
-                    mesh.SetColors(colours);
-                }
+            if (colours != null)
+            {
+                // Whatever was drawn after the last vertex anybody shaded still wants a colour.
+                EnsureColours();
+                mesh.SetColors(colours);
             }
 
             mesh.subMeshCount = usedSubmeshes.Count;
@@ -803,46 +799,161 @@ namespace Horizon.World
             return mesh;
         }
 
-        /// <summary>24 bytes a vertex where the plain layout with an offset in it would be 36.</summary>
-        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
-        private struct PackedVertex
+        /// <summary>
+        /// The buffer as Horizon/FarPlant wants it: one vertex to a corner and not one to a face, sixteen bytes
+        /// each, with the place as a fraction of <paramref name="frame"/> — its middle, and half its longest
+        /// side. Whatever it hangs on has to be put there and scaled by that.
+        ///
+        /// <para>A step is a sixty-four-thousandth of the tile, which is three millimetres.</para>
+        /// </summary>
+        public Mesh ToFarMesh(string meshName, List<int> usedSubmeshes, out Vector4 frame)
         {
-            public Vector3 Position;
-            public sbyte NormalX;
-            public sbyte NormalY;
-            public sbyte NormalZ;
-            public sbyte NormalW;
-            public Color32 Colour;
-            public ushort ToTrunkX;
-            public ushort ToTrunkZ;
-        }
-
-        private void SetPacked(Mesh mesh)
-        {
-            EnsureColours();
-            var packed = new PackedVertex[vertices.Count];
-
-            for (int i = 0; i < packed.Length; i++)
+            usedSubmeshes.Clear();
+            frame = new Vector4(0f, 0f, 0f, 1f);
+            if (vertices.Count == 0)
             {
+                return null;
+            }
+
+            EnsureColours();
+
+            var bounds = new Bounds(vertices[0], Vector3.zero);
+            for (int i = 1; i < vertices.Count; i++)
+            {
+                bounds.Encapsulate(vertices[i]);
+            }
+
+            Vector3 middle = bounds.center;
+            float half = Mathf.Max(0.01f, Mathf.Max(bounds.extents.x, Mathf.Max(bounds.extents.y, bounds.extents.z)));
+            frame = new Vector4(middle.x, middle.y, middle.z, half);
+
+            var known = new Dictionary<FarVertex, int>(vertices.Count / 2);
+            var packed = new List<FarVertex>(vertices.Count / 2);
+            var place = new int[vertices.Count];
+            for (int i = 0; i < vertices.Count; i++)
+            {
+                Vector3 at = (vertices[i] - middle) * (32767f / half);
                 Vector2 away = i < toTrunk.Count ? toTrunk[i] : NoTrunk;
-                packed[i] = new PackedVertex
+                var vertex = new FarVertex
                 {
-                    Position = vertices[i],
-                    NormalX = (sbyte)Mathf.RoundToInt(normals[i].x * 127f),
-                    NormalY = (sbyte)Mathf.RoundToInt(normals[i].y * 127f),
-                    NormalZ = (sbyte)Mathf.RoundToInt(normals[i].z * 127f),
+                    X = (short)Mathf.RoundToInt(at.x),
+                    Y = (short)Mathf.RoundToInt(at.y),
+                    Z = (short)Mathf.RoundToInt(at.z),
                     Colour = colours[i],
                     ToTrunkX = Mathf.FloatToHalf(away.x),
                     ToTrunkZ = Mathf.FloatToHalf(away.y),
                 };
+
+                if (!known.TryGetValue(vertex, out place[i]))
+                {
+                    place[i] = packed.Count;
+                    known.Add(vertex, packed.Count);
+                    packed.Add(vertex);
+                }
             }
 
-            mesh.SetVertexBufferParams(packed.Length,
-                new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
-                new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.SNorm8, 4),
+            for (int i = 0; i < submeshes.Length; i++)
+            {
+                if (submeshes[i].Count > 0)
+                {
+                    usedSubmeshes.Add(i);
+                }
+            }
+
+            Mesh sorted = SortForDrawing(packed, place, usedSubmeshes);
+            var mesh = new Mesh { name = meshName };
+            mesh.indexFormat = packed.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16;
+            mesh.SetVertexBufferParams(packed.Count,
+                new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.SNorm16, 4),
                 new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4),
                 new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float16, 2));
-            mesh.SetVertexBufferData(packed, 0, 0, packed.Length);
+            mesh.SetVertexBufferData(packed, 0, 0, packed.Count);
+
+            mesh.subMeshCount = usedSubmeshes.Count;
+            var whole = new Bounds(Vector3.zero, bounds.size / half);
+            for (int slot = 0; slot < usedSubmeshes.Count; slot++)
+            {
+                mesh.SetTriangles(sorted.GetTriangles(slot), slot, false);
+
+                // Written and not worked out: Unity can only measure places that are three whole floats.
+                SubMeshDescriptor part = mesh.GetSubMesh(slot);
+                part.bounds = whole;
+                mesh.SetSubMesh(slot, part, MeshUpdateFlags.DontRecalculateBounds);
+            }
+
+            mesh.bounds = whole;
+            Object.DestroyImmediate(sorted);
+            return mesh;
+        }
+
+        /// <summary>
+        /// Puts corners and triangles in the order a GPU likes best. Unity does it for a mesh with whole floats in
+        /// it and complains about any other, so it sorts a stand-in that carries each corner's old number, and
+        /// <paramref name="packed"/> is put in the same order.
+        /// </summary>
+        private Mesh SortForDrawing(List<FarVertex> packed, IList<int> place, List<int> usedSubmeshes)
+        {
+            var at = new Vector3[packed.Count];
+            var number = new Vector2[packed.Count];
+            for (int i = 0; i < at.Length; i++)
+            {
+                at[i] = new Vector3(packed[i].X, packed[i].Y, packed[i].Z);
+                number[i] = new Vector2(i, 0f);
+            }
+
+            var sorted = new Mesh { indexFormat = IndexFormat.UInt32, vertices = at, uv = number };
+            sorted.subMeshCount = usedSubmeshes.Count;
+            var corners = new List<int>();
+            for (int slot = 0; slot < usedSubmeshes.Count; slot++)
+            {
+                corners.Clear();
+                foreach (int index in submeshes[usedSubmeshes[slot]])
+                {
+                    corners.Add(place[index]);
+                }
+
+                sorted.SetTriangles(corners, slot, false);
+            }
+
+            sorted.Optimize();
+            number = sorted.uv;
+            FarVertex[] old = packed.ToArray();
+            for (int i = 0; i < old.Length; i++)
+            {
+                packed[i] = old[(int)number[i].x];
+            }
+
+            return sorted;
+        }
+
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        private struct FarVertex : System.IEquatable<FarVertex>
+        {
+            public short X;
+            public short Y;
+            public short Z;
+            public short W;
+            public Color32 Colour;
+            public ushort ToTrunkX;
+            public ushort ToTrunkZ;
+
+            public bool Equals(FarVertex other) =>
+                X == other.X && Y == other.Y && Z == other.Z
+                && ToTrunkX == other.ToTrunkX && ToTrunkZ == other.ToTrunkZ
+                && Colour.r == other.Colour.r && Colour.g == other.Colour.g
+                && Colour.b == other.Colour.b && Colour.a == other.Colour.a;
+
+            public override bool Equals(object other) => other is FarVertex vertex && Equals(vertex);
+
+            public override int GetHashCode()
+            {
+                unchecked
+                {
+                    int hash = X * 73856093 ^ Y * 19349663 ^ Z * 83492791;
+                    hash = hash * 31 + (Colour.r | Colour.g << 8 | Colour.b << 16 | Colour.a << 24);
+                    return hash * 31 + (ToTrunkX | ToTrunkZ << 16);
+                }
+            }
         }
     }
 

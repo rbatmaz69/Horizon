@@ -162,6 +162,81 @@ namespace Horizon.EditorTools
             }
         }
 
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        private struct PackedVertex
+        {
+            public Vector3 Position;
+            public sbyte NormalX;
+            public sbyte NormalY;
+            public sbyte NormalZ;
+            public sbyte NormalW;
+            public Color32 Colour;
+        }
+
+        /// <summary>
+        /// Stores the normals in four bytes where they came in twelve. The places stay whole floats, because a
+        /// collider can be cooked from nothing else.
+        /// </summary>
+        public static void PackNormals(Mesh mesh)
+        {
+            Vector3[] at = mesh.vertices;
+            Vector3[] facing = mesh.normals;
+            Color32[] colours = mesh.colors32;
+            Vector2[] uvs = mesh.uv;
+            Bounds bounds = mesh.bounds;
+            if (facing.Length != at.Length || colours.Length != at.Length)
+            {
+                return;
+            }
+
+            var packed = new PackedVertex[at.Length];
+            for (int i = 0; i < packed.Length; i++)
+            {
+                packed[i] = new PackedVertex
+                {
+                    Position = at[i],
+                    NormalX = (sbyte)Mathf.RoundToInt(facing[i].x * 127f),
+                    NormalY = (sbyte)Mathf.RoundToInt(facing[i].y * 127f),
+                    NormalZ = (sbyte)Mathf.RoundToInt(facing[i].z * 127f),
+                    Colour = colours[i],
+                };
+            }
+
+            var layout = new List<VertexAttributeDescriptor>
+            {
+                new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
+                new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.SNorm8, 4),
+                new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4),
+            };
+            bool mapped = uvs.Length == at.Length;
+            if (mapped)
+            {
+                layout.Add(new VertexAttributeDescriptor(
+                    VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 2, stream: 1));
+            }
+
+            mesh.SetVertexBufferParams(packed.Length, layout.ToArray());
+            mesh.SetVertexBufferData(packed, 0, 0, packed.Length);
+            if (mapped)
+            {
+                mesh.SetVertexBufferData(uvs, 0, 0, uvs.Length, stream: 1);
+            }
+
+            mesh.bounds = bounds;
+        }
+
+        /// <summary>
+        /// Says that nothing reads this mesh once it is drawn. A readable mesh is held twice on a phone, once
+        /// for the graphics chip and once for a script that never asks. Not for anything a collider is cooked
+        /// from. Call it before the mesh becomes an asset; after it, nothing in the editor can read it either.
+        /// </summary>
+        public static void DropCpuCopy(Mesh mesh)
+        {
+            var serialized = new SerializedObject(mesh);
+            serialized.FindProperty("m_IsReadable").boolValue = false;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+        }
+
         /// <summary>
         /// How long this build has spent inside <see cref="ReplaceAsset"/>, and how many times.
         ///
@@ -1317,7 +1392,6 @@ namespace Horizon.EditorTools
         private static Color IconMark(float u, float v, float pixel)
         {
             var sunCore = new Color(1f, 0.91f, 0.64f);
-            var ridgeTint = new Color(0.31f, 0.19f, 0.21f);
             var groundTint = new Color(0.14f, 0.095f, 0.085f);
             var roadTint = new Color(0.78f, 0.66f, 0.56f);
             var lineTint = new Color(0.98f, 0.89f, 0.68f);
@@ -1340,11 +1414,11 @@ namespace Horizon.EditorTools
             float sunAlpha = Mathf.Max(Disc(sunU, sunV, 0.16f, pixel), halo * halo * halo);
             mark = IconOver(new Color(sunCore.r, sunCore.g, sunCore.b, sunAlpha), mark);
 
-            // The ridge: one shoulder falling in from the left, so the skyline is not a sea horizon.
-            float shoulder = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.14f, -1.1f, u));
-            float ridgeTop = IconHorizon + 0.46f * shoulder;
-            float ridgeAlpha = Mathf.Clamp01((ridgeTop - v) / pixel);
-            mark = IconOver(new Color(ridgeTint.r, ridgeTint.g, ridgeTint.b, ridgeAlpha), mark);
+            // Two peaks with a lit side and a dark one, which is all a mountain is in this world, and the
+            // gap between them is where the road goes.
+            mark = IconOver(IconPeak(u, v, -0.62f, 0.62f, 0.72f, pixel), mark);
+            mark = IconOver(IconPeak(u, v, -1.12f, 0.44f, 0.62f, pixel), mark);
+            mark = IconOver(IconPeak(u, v, 1.06f, 0.50f, 0.66f, pixel), mark);
 
             float groundAlpha = Mathf.Clamp01((IconHorizon - v) / pixel);
             mark = IconOver(new Color(groundTint.r, groundTint.g, groundTint.b, groundAlpha), mark);
@@ -1371,7 +1445,49 @@ namespace Horizon.EditorTools
                 onRoad);
             mark = IconOver(new Color(lineTint.r, lineTint.g, lineTint.b, onLine), mark);
 
-            return mark;
+            // What the car stands on goes dark first, or it hangs over the road.
+            float shade = Mathf.Clamp01(1f - new Vector2((u - 0.07f) / 0.74f, (v + 0.68f) / 0.17f).magnitude);
+            mark = IconOver(new Color(0.05f, 0.03f, 0.04f, Mathf.SmoothStep(0f, 0.8f, shade * 1.6f)), mark);
+
+            return IconOver(IconCarAt(u, v), mark);
+        }
+
+        /// <summary>One peak: its left face in the light of the sun behind it, its right face out of it.</summary>
+        private static Color IconPeak(float u, float v, float at, float height, float reach, float pixel)
+        {
+            float across = u - at;
+
+            // Steep at the summit and flatter below, with a shoulder on the way down. Straight sides are a pyramid.
+            float away = Mathf.Abs(across) / reach;
+            float fall = away < 0.24f ? away * 1.75f
+                : away < 0.42f ? 0.42f + (away - 0.24f) * 0.35f
+                : 0.483f + (away - 0.42f) * 0.891f;
+            float top = IconHorizon + height * (1f - fall);
+
+            // The edge between the two faces runs down at a slant, or it is a tent.
+            float down = IconHorizon + height - v;
+            float edge = across + down * 0.22f + Mathf.PingPong(down, 0.16f) * 0.5f;
+            bool lit = at < 0f ? edge > 0f : edge < 0f;
+            Color tint = lit ? new Color(0.62f, 0.33f, 0.27f) : new Color(0.33f, 0.18f, 0.23f);
+            tint.a = Mathf.Clamp01((top - v) / pixel) * Mathf.Clamp01((v - IconHorizon) / pixel + 1f);
+            return tint;
+        }
+
+        private static Texture2D iconCar;
+
+        /// <summary>The car, drawn once and laid over the lower half of the design.</summary>
+        private static Color IconCarAt(float u, float v)
+        {
+            if (iconCar == null)
+            {
+                iconCar = new Texture2D(2, 2, TextureFormat.RGBA32, true);
+                iconCar.LoadImage(CarPreviewRenderer.RenderIconCar(1024));
+            }
+
+            const float size = 0.92f;
+            float x = (u - 0.09f) / size * 0.5f + 0.5f;
+            float y = (v + 0.38f) / size * 0.5f + 0.5f;
+            return x < 0f || x > 1f || y < 0f || y > 1f ? Color.clear : iconCar.GetPixelBilinear(x, y);
         }
 
         /// <summary>

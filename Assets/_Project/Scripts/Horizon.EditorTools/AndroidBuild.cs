@@ -119,6 +119,8 @@ namespace Horizon.EditorTools
             // cycle to notice and another to fix.
             PlayerSettings.Android.forceInternetPermission = true;
 
+            LeaveMeshesAlone();
+
             // The icon, the launch screen and the company name. Late, because it writes assets and the
             // settings above are the ones a failed build would need to have taken effect anyway.
             ConfigureAppearance();
@@ -130,6 +132,27 @@ namespace Horizon.EditorTools
 
             Debug.Log($"[Horizon] Android player: {ApplicationId}, ARM64, IL2CPP, landscape, "
                       + $"min SDK {PlayerSettings.Android.minSdkVersion}, INTERNET, VIBRATE. APK, not AAB.");
+        }
+
+        /// <summary>
+        /// Turns static batching off. It writes every static mesh of a scene into the scene a second time, and the
+        /// SRP batcher already draws them with one shader setup. There is no public call for it.
+        /// </summary>
+        private static void LeaveMeshesAlone()
+        {
+            var settings = new SerializedObject(
+                AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/ProjectSettings.asset")[0]);
+            SerializedProperty targets = settings.FindProperty("m_BuildTargetBatching");
+            for (int i = 0; targets != null && i < targets.arraySize; i++)
+            {
+                SerializedProperty target = targets.GetArrayElementAtIndex(i);
+                if (target.FindPropertyRelative("m_BuildTarget").stringValue == "Android")
+                {
+                    target.FindPropertyRelative("m_StaticBatching").boolValue = false;
+                }
+            }
+
+            settings.ApplyModifiedPropertiesWithoutUndo();
         }
 
         /// <summary>

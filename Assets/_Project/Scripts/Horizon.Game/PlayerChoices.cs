@@ -420,7 +420,7 @@ namespace Horizon.Game
                 (int)WeatherPreset.Clear, (int)WeatherPreset.Rain);
 
             Quality = (QualityPreset)Mathf.Clamp(
-                PlayerPrefs.GetInt(QualityKey, (int)QualityPreset.Balanced),
+                PlayerPrefs.GetInt(QualityKey, (int)FirstQuality),
                 (int)QualityPreset.Low, (int)QualityPreset.High);
 
             Name = PlayerPrefs.GetString(NameKey, string.Empty);
@@ -566,6 +566,15 @@ namespace Horizon.Game
 
         /// <summary>What the weather buttons say. Index matches <see cref="WeatherPreset"/>.</summary>
         public static readonly string[] WeatherNames = { "Clear", "Hazy", "Overcast", "Rain" };
+
+        /// <summary>
+        /// The quality a phone starts on before anybody has chosen one. A phone sold with four gigabytes reports
+        /// about three and a half, and those are the ones that cannot hold sixty here.
+        /// </summary>
+        private static QualityPreset FirstQuality =>
+            SystemInfo.systemMemorySize > 0 && SystemInfo.systemMemorySize < 3900
+                ? QualityPreset.Low
+                : QualityPreset.Balanced;
 
         /// <summary>What the quality buttons say. Index matches <see cref="QualityPreset"/>.</summary>
         public static readonly string[] QualityNames = { "Low", "Balanced", "High" };

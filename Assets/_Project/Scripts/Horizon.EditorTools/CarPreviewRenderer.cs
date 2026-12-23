@@ -453,6 +453,69 @@ namespace Horizon.EditorTools
         }
 
         /// <summary>
+        /// The car on the app icon: the first one there is, from the front and low, with its lamps on and
+        /// nothing behind it. <c>HorizonAssetUtility.LoadOrCreateAppIcon</c> puts it on its road.
+        /// </summary>
+        public static byte[] RenderIconCar(int size)
+        {
+            CarMeshBuilder.CarProfile profile = CarMeshBuilder.PlayerProfiles[0];
+            Mesh mesh = CarModels.Body(profile, "IconCar");
+            Mesh wheelMesh = CarModels.Wheel(profile, "IconWheel");
+            var stand = new GameObject("IconCar");
+            var lightObject = new GameObject("IconLight");
+            var cameraObject = new GameObject("IconCamera");
+            var target = new RenderTexture(size, size, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB)
+            {
+                antiAliasing = 8,
+            };
+            var picture = new Texture2D(size, size, TextureFormat.RGBA32, false);
+
+            try
+            {
+                Light light = lightObject.AddComponent<Light>();
+                light.type = LightType.Directional;
+                light.intensity = 2.3f;
+                light.color = new Color(1f, 0.90f, 0.74f);
+                lightObject.transform.rotation = Quaternion.Euler(34f, 205f, 0f);
+
+                stand.transform.position = StagePosition + Vector3.up * profile.RideHeight;
+                stand.AddComponent<MeshFilter>().sharedMesh = mesh;
+                Material[] painted = CarModels.Materials(profile, PlayerMaterials()[0]);
+                painted[CarMeshBuilder.HeadlightSubmesh] = AssetDatabase.LoadAssetAtPath<Material>(
+                    "Assets/_Project/Art/Materials/M_HeadLampLit.mat");
+                stand.AddComponent<MeshRenderer>().sharedMaterials = painted;
+                AddThumbnailWheels(stand.transform, profile, wheelMesh, WheelMaterials());
+
+                Camera camera = cameraObject.AddComponent<Camera>();
+                camera.clearFlags = CameraClearFlags.SolidColor;
+                camera.backgroundColor = Color.clear;
+                camera.fieldOfView = 40f;
+                camera.nearClipPlane = 0.1f;
+                camera.farClipPlane = 100f;
+                camera.enabled = false;
+                camera.targetTexture = target;
+                camera.transform.position = StagePosition + new Vector3(2.9f, 1.25f, 7.6f);
+                camera.transform.LookAt(StagePosition + new Vector3(-0.35f, 0.75f, 1.6f));
+                camera.Render();
+
+                RenderTexture.active = target;
+                picture.ReadPixels(new Rect(0f, 0f, size, size), 0, 0);
+                return picture.EncodeToPNG();
+            }
+            finally
+            {
+                RenderTexture.active = null;
+                Object.DestroyImmediate(cameraObject);
+                Object.DestroyImmediate(lightObject);
+                Object.DestroyImmediate(stand);
+                Object.DestroyImmediate(mesh);
+                Object.DestroyImmediate(wheelMesh);
+                Object.DestroyImmediate(target);
+                Object.DestroyImmediate(picture);
+            }
+        }
+
+        /// <summary>
         /// Hangs the four wheels where the prefab hangs them: at the track and wheelbase the arches were
         /// carved for, dropped by the suspension rest length so the tyres sit in the openings rather
         /// than beside them.

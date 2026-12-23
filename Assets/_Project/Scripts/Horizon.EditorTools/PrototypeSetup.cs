@@ -414,6 +414,7 @@ namespace Horizon.EditorTools
             public readonly Material TyreSmoke;
             public readonly Material WheelDust;
             public readonly Material TyreMark;
+            public readonly Material ContactShade;
 
             /// <summary>
             /// The exhaust flame. Additive, so it brightens what it is over rather than being pasted on
@@ -528,10 +529,17 @@ namespace Horizon.EditorTools
                 FoliageTint = HorizonAssetUtility.LoadOrCreateTintMaterial(
                     MaterialsFolder + "/M_FoliageTint.mat", "M_FoliageTint", 0.06f);
 
-                // The baked plants stand aside where the near field draws its own. Set on every build
-                // rather than at creation, because the material is older than the switch.
-                FoliageTint.SetFloat("_NearSwap", 1f);
-                EditorUtility.SetDirty(FoliageTint);
+                // Set on every build rather than at creation, because the material is older than the shader.
+                Shader farPlant = Shader.Find("Horizon/FarPlant");
+                if (farPlant == null)
+                {
+                    Debug.LogError("[Horizon] Horizon/FarPlant not found, so no wood in the world is drawn.");
+                }
+                else
+                {
+                    FoliageTint.shader = farPlant;
+                    EditorUtility.SetDirty(FoliageTint);
+                }
 
 
                 // Unlit, all of them. TownLights swaps between day and night on the lit-glass and lamp
@@ -718,6 +726,7 @@ namespace Horizon.EditorTools
                     MaterialsFolder + "/M_WheelDust.mat", "M_WheelDust", smokeTexture, Color.white);
 
                 TyreMark = LoadOrCreateShaderMaterial("M_TyreMark", "Horizon/TyreMark");
+                ContactShade = LoadOrCreateShaderMaterial("M_ContactShade", "Horizon/ContactShade");
 
                 AirRush = HorizonAssetUtility.LoadOrCreateParticleMaterial(
                     MaterialsFolder + "/M_AirRush.mat", "M_AirRush", smokeTexture,
@@ -1824,6 +1833,7 @@ namespace Horizon.EditorTools
 
             // --- The garage. Last, because it needs the collider, the controller and the lights.
             VehicleBodySet bodySet = root.AddComponent<VehicleBodySet>();
+            ContactShade shade = CreateContactShade(root, bodySet, controller, wheelFilters, materials);
             HorizonAssetUtility.Configure(bodySet, serialized =>
             {
                 SerializedProperty array = serialized.FindProperty("bodies");
@@ -1859,6 +1869,7 @@ namespace Horizon.EditorTools
                 serialized.FindProperty("lights").objectReferenceValue = lights;
                 serialized.FindProperty("hull").objectReferenceValue = collider;
                 serialized.FindProperty("engineAudio").objectReferenceValue = engineAudio;
+                serialized.FindProperty("shade").objectReferenceValue = shade;
             });
 
             // The four that would fail silently: without the collider the car keeps the fastback's box
@@ -1868,6 +1879,7 @@ namespace Horizon.EditorTools
             HorizonAssetUtility.AssertReferenceAssigned(bodySet, "lights");
             HorizonAssetUtility.AssertReferenceAssigned(bodySet, "hull");
             HorizonAssetUtility.AssertReferenceAssigned(bodySet, "engineAudio");
+            HorizonAssetUtility.AssertReferenceAssigned(bodySet, "shade");
 
             HorizonAssetUtility.EnsureFolder(PrefabsFolder);
             GameObject prefab = PrefabUtility.SaveAsPrefabAsset(root, VehiclePrefabPath);
@@ -1992,6 +2004,7 @@ namespace Horizon.EditorTools
                 }
 
                 VehicleBodySet bodySet = carObject.AddComponent<VehicleBodySet>();
+                ContactShade shade = CreateContactShade(carObject, bodySet, null, filters, materials);
                 HorizonAssetUtility.Configure(bodySet, serialized =>
                 {
                     SerializedProperty array = serialized.FindProperty("bodies");
@@ -2011,6 +2024,7 @@ namespace Horizon.EditorTools
 
                     HorizonAssetUtility.SetObjectArray(serialized, "paints", materials.CarPaints);
                     HorizonAssetUtility.SetObjectArray(serialized, "wheelFilters", filters);
+                    serialized.FindProperty("shade").objectReferenceValue = shade;
 
                     // controller, lights, hull and engineAudio are deliberately left null. See the
                     // remarks above, and VehicleBodySet.Select, which checks each of them.
@@ -2036,6 +2050,53 @@ namespace Horizon.EditorTools
 
             ReportRemoteCarPool(pool, profiles.Length, materials.CarPaints.Length, heaviest);
             return pool;
+        }
+
+        /// <summary>The dark patch under one car. It places itself, off the four wheels.</summary>
+        private static ContactShade CreateContactShade(
+            GameObject car, VehicleBodySet bodies, VehicleController controller, MeshFilter[] wheels,
+            PrototypeMaterials materials)
+        {
+            // One quad for every car. Written once and never again: replacing it would empty the cars before it.
+            const string path = "Assets/_Project/Art/Models/ContactShade.asset";
+            var mesh = AssetDatabase.LoadAssetAtPath<Mesh>(path);
+            if (mesh == null)
+            {
+                mesh = new Mesh
+                {
+                    name = "ContactShade",
+                    vertices = new[]
+                    {
+                        new Vector3(-0.5f, 0f, -0.5f), new Vector3(-0.5f, 0f, 0.5f),
+                        new Vector3(0.5f, 0f, 0.5f), new Vector3(0.5f, 0f, -0.5f),
+                    },
+                    uv = new[] { Vector2.zero, Vector2.up, Vector2.one, Vector2.right },
+                    triangles = new[] { 0, 1, 2, 0, 2, 3 },
+                };
+                mesh.RecalculateNormals();
+                mesh.RecalculateBounds();
+                mesh = HorizonAssetUtility.ReplaceAsset(mesh, path);
+            }
+
+            var patch = new GameObject("ContactShade");
+            patch.transform.SetParent(car.transform, false);
+            patch.AddComponent<MeshFilter>().sharedMesh = mesh;
+            MeshRenderer renderer = patch.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = materials.ContactShade;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+
+            ContactShade shade = car.AddComponent<ContactShade>();
+            HorizonAssetUtility.Configure(shade, serialized =>
+            {
+                serialized.FindProperty("patch").objectReferenceValue = patch.transform;
+                serialized.FindProperty("bodies").objectReferenceValue = bodies;
+                serialized.FindProperty("controller").objectReferenceValue = controller;
+                HorizonAssetUtility.SetObjectArray(
+                    serialized, "wheels", System.Array.ConvertAll(wheels, wheel => wheel.transform));
+            });
+            HorizonAssetUtility.AssertReferenceAssigned(shade, "patch");
+            return shade;
         }
 
         /// <summary>
@@ -9318,6 +9379,7 @@ namespace Horizon.EditorTools
                     petalTriangles += tints.Petal;
                     crags += tints.Crags;
 
+                    HorizonAssetUtility.PackNormals(mesh);
                     mesh = HorizonAssetUtility.ReplaceAsset(mesh, $"{GeneratedFolder}/{name}.asset");
 
                     tileObject = CreateMeshObject(
@@ -9330,6 +9392,8 @@ namespace Horizon.EditorTools
 
                 if (water != null)
                 {
+                    HorizonAssetUtility.PackNormals(water);
+                    HorizonAssetUtility.DropCpuCopy(water);
                     water = HorizonAssetUtility.ReplaceAsset(water, $"{GeneratedFolder}/{name}_Water.asset");
 
                     // No collider. What the car hits is the basin the terrain already carries; the
@@ -9344,7 +9408,7 @@ namespace Horizon.EditorTools
 
                 Mesh plants = VegetationBuilder.BuildTile(
                     key, field, terrainShape, vegetationShape, vegetationContext,
-                    name + "_Plants", out VegetationStats stats, region);
+                    name + "_Plants", out VegetationStats stats, out Vector4 frame, region);
 
                 if (stats.Near.Count > 0)
                 {
@@ -9365,16 +9429,19 @@ namespace Horizon.EditorTools
 
                 if (plants != null)
                 {
+                    HorizonAssetUtility.DropCpuCopy(plants);
                     plants = HorizonAssetUtility.ReplaceAsset(plants, $"{GeneratedFolder}/{name}_Plants.asset");
 
                     // Static, but not batched and not lit-baked. The mesh is already one merged draw, so
                     // BatchingStatic would only duplicate a few hundred thousand vertices into the static
                     // batch buffer, and putting this much geometry into a lightmap bake is not a trade worth
                     // making for foliage. Trees are poor occluders, so they are only ever occludees.
-                    CreateMeshObject(
+                    GameObject wood = CreateMeshObject(
                         tileObject.transform, name + "_Plants", plants, PlantMaterials(materials, stats),
                         addCollider: false, markStatic: true,
                         staticFlags: StaticEditorFlags.OccludeeStatic);
+                    wood.transform.position = frame;
+                    wood.transform.localScale = Vector3.one * frame.w;
 
                     if (stats.Triangles > heaviestTile)
                     {
@@ -9396,6 +9463,8 @@ namespace Horizon.EditorTools
 
                     if (buildings != null)
                     {
+                        HorizonAssetUtility.PackNormals(buildings);
+                        HorizonAssetUtility.DropCpuCopy(buildings);
                         buildings = HorizonAssetUtility.ReplaceAsset(
                             buildings, $"{GeneratedFolder}/{name}_{town.Name}.asset");
 
@@ -9409,8 +9478,7 @@ namespace Horizon.EditorTools
                             tileObject.transform, $"{name}_{town.Name}", buildings,
                             TownMaterials(materials, townStats),
                             addCollider: false, markStatic: true,
-                            staticFlags: StaticEditorFlags.BatchingStatic
-                                         | StaticEditorFlags.OccluderStatic
+                            staticFlags: StaticEditorFlags.OccluderStatic
                                          | StaticEditorFlags.OccludeeStatic);
 
                         // Looked up rather than assumed, because empty submeshes are dropped when the tile
@@ -14321,11 +14389,11 @@ namespace Horizon.EditorTools
 
             if (markStatic)
             {
-                // Generated world geometry never moves, so let Unity batch and light-bake it. The car
-                // obviously must not be marked static. Vegetation overrides this: see BuildTerrainTiles.
+                // Not BatchingStatic. A static batch is a second copy of every mesh in it, and all it saves is
+                // what the SRP batcher already does without one. The car obviously must not be marked static. Vegetation overrides this: see
+                // BuildTerrainTiles.
                 GameObjectUtility.SetStaticEditorFlags(meshObject, staticFlags
-                    ?? (StaticEditorFlags.BatchingStatic
-                        | StaticEditorFlags.ContributeGI
+                    ?? (StaticEditorFlags.ContributeGI
                         | StaticEditorFlags.OccluderStatic
                         | StaticEditorFlags.OccludeeStatic));
             }
