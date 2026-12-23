@@ -48,7 +48,6 @@ def build(spec):
     k.mirror(0.78)
     k.wipers(1.07, 0.372)
     k.cap(-2.36, 0.12, side=1)
-    k.cabin_furniture(0.84, 0.00, rear=(-0.98,), width=0.40)
     return k.finish()
 
 

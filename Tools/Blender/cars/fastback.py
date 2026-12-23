@@ -6,6 +6,7 @@ lamps and the exhaust all still stand where the game puts them.
 import bmesh, math
 from mathutils import Vector
 from horizon_car import *
+import cockpit
 
 
 # Rows along the lower body. remote.py asks for fewer.
@@ -91,6 +92,14 @@ def build(spec):
                 p.revolve((0, axle_h, al), 'x', [(0, x0), (arch_r, x0), (arch_r, x1), (0, x1)], TRIM, 36)
             cut(well)
 
+    # The greenhouse's roofline, which the cabin under it is measured by as well.
+    roof = curve([(-2.72, 0.325), (-2.30, 0.415), (-1.80, 0.545), (-1.30, 0.655), (-0.85, 0.725), (-0.45, 0.752),
+                  (0.0, 0.757), (0.24, 0.748), (0.34, 0.725), (0.75, 0.555), (1.10, 0.350)])
+    foot = lambda l: half(l) - 0.105 + max(bump(l, wb, 1.05), bump(l, -wb, 1.3)) * fl * 0.35
+    cab = cockpit.Cab(spec, half, belt, top, roof, sill, foot, CABIN, (0.34, 1.08), arch_r)
+    if cockpit.HOLLOW:
+        cab.hollow(cut)
+
     # --- The face: one full-width recess holding the lamps and the grille.
     fw = half(front) - 0.11
     gh, gt = -0.02, 0.285          # recess centre and height
@@ -148,14 +157,12 @@ def build(spec):
     side_line([(sill(0) + 0.085, 1.02), (sill(0) + 0.085, -1.02)], 0.026, CHROME)
 
     # --- The greenhouse. Rows run from the beltline to the centre of the roof.
-    roof = curve([(-2.72, 0.325), (-2.30, 0.415), (-1.80, 0.545), (-1.30, 0.655), (-0.85, 0.725), (-0.45, 0.752),
-                  (0.0, 0.757), (0.24, 0.748), (0.34, 0.725), (0.75, 0.555), (1.10, 0.350)])
     tuck = curve([(-2.72, 0.93), (-2.0, 0.90), (-1.3, 0.855), (-0.56, 0.815), (0.24, 0.805), (0.7, 0.865), (1.10, 0.95)])
     gl = [-2.72, -2.60, -2.35, -2.05, -1.75, -1.50, -1.36, -1.02, -0.68, -0.60, -0.56, -0.30, 0.0, 0.22, 0.30, 0.36,
           0.58, 0.80, 0.90, 1.03, 1.10]
 
     def green(l):
-        base_w = half(l) - 0.105 + max(bump(l, wb, 1.05), bump(l, -wb, 1.3)) * fl * 0.35
+        base_w = foot(l)
         b, r, t = belt(l) + 0.012, roof(l), tuck(l)
         r = max(r, b + 0.012)
         t = min(t, base_w - 0.01)
@@ -193,17 +200,24 @@ def build(spec):
             f.material_index = TRIM
         for f in s:
             f.material_index = GLASS
-    # A headliner, so that looking in through the glass does not look straight out through the roof.
-    lining = [f for f in house.bm.faces if f.material_index == BODY]
-    dup = bmesh.ops.duplicate(house.bm, geom=lining)["geom"]
-    df = [g for g in dup if isinstance(g, bmesh.types.BMFace)]
-    dv = [g for g in dup if isinstance(g, bmesh.types.BMVert)]
-    norm = {vv: vv.normal.copy() for vv in dv}
-    for vv in dv:
-        vv.co -= norm[vv] * 0.018
-    bmesh.ops.reverse_faces(house.bm, faces=df)
-    for f in df:
-        f.material_index = INTERIOR
+    # A headliner, so that looking in through the glass does not look straight out through the roof. The garage's
+    # car has the cockpit's.
+    if not cockpit.HOLLOW:
+        lining = [f for f in house.bm.faces if f.material_index == BODY]
+        dup = bmesh.ops.duplicate(house.bm, geom=lining)["geom"]
+        df = [g for g in dup if isinstance(g, bmesh.types.BMFace)]
+        dv = [g for g in dup if isinstance(g, bmesh.types.BMVert)]
+        norm = {vv: vv.normal.copy() for vv in dv}
+        for vv in dv:
+            vv.co -= norm[vv] * 0.018
+        bmesh.ops.reverse_faces(house.bm, faces=df)
+        for f in df:
+            f.material_index = INTERIOR
+    house.bm.normal_update()
+    cab.lining = [[v.co - v.normal * cockpit.LINING for v in reversed(f.verts)] for f in house.bm.faces
+                  if f.material_index not in (GLASS, INTERIOR)]
+    cab.glass = [[v.co - v.normal * 0.004 for v in reversed(f.verts)] for f in house.bm.faces
+                 if f.material_index == GLASS and f.normal.y > 0.25]
     hobj = house.to_object("house", SLOTS)
     glasshouse = Skin(hobj)
 
@@ -308,8 +322,8 @@ def build(spec):
         p, _ = lay.side(sg, 0.155, door_r + 0.17)
         if p:
             car.box((p.x + sg * 0.012, 0.155, door_r + 0.17), (0.026, 0.026, 0.135), CHROME, bevel=0.008)
-        for i, x in enumerate((0.42, -0.14)):
-            car.box((sg * x if i == 0 else -0.14, 0.385, 1.03), (0.52, 0.012, 0.016), TRIM, bevel=0.003) if sg > 0 else None
+        for x in () if sg < 0 or cockpit.HOLLOW else (0.42, -0.14):
+            car.box((x, 0.385, 1.03), (0.52, 0.012, 0.016), TRIM, bevel=0.003)
     p, _ = lay.side(-1, 0.10, -2.32)
     if p:
         car.revolve((p.x - 0.004, 0.10, -2.32), 'x', [(0.062, 0.02), (0.062, -0.006), (0.050, -0.012), (0, -0.012)], CHROME, 18)
@@ -317,30 +331,6 @@ def build(spec):
     p, _ = lay.top(0, scoop_l)
     car.box((0, p.z + 0.018, scoop_l), (0.52, 0.085, 0.62), BODY, bevel=0.022, taper=(0.86, 0.80), segments=2)
     car.box((0, p.z + 0.030, scoop_l + 0.283), (0.36, 0.028, 0.03), TRIM, bevel=0.004)
-
-    # --- The cabin.
-    car.box((0, 0.325, 0.80), (1.62, 0.11, 0.34), INTERIOR, bevel=0.03, segments=2)
-    for x in (0.42, -0.42):
-        car.box((x, 0.30, -0.22), (0.56, 0.13, 0.56), INTERIOR, bevel=0.04, segments=2)
-        car.box((x, 0.44, -0.50), (0.54, 0.46, 0.14), INTERIOR, bevel=0.045, rot=0.22, segments=2)
-    car.box((0, 0.36, -1.12), (1.30, 0.20, 0.16), INTERIOR, bevel=0.05, rot=0.3, segments=2)
-    wheel_c = P(-0.42, 0.47, 0.50)
-    tmp = bmesh.new()
-    R, r, n, m = 0.175, 0.016, 18, 6
-    tilt = math.radians(62)
-    ring = []
-    for i in range(n):
-        a = 2 * math.pi * i / n
-        ring.append([tmp.verts.new(wheel_c + P((R + r * math.cos(b)) * math.cos(a),
-                    (R + r * math.cos(b)) * math.sin(a) * math.sin(tilt) + r * math.sin(b) * math.cos(tilt),
-                    (R + r * math.cos(b)) * math.sin(a) * math.cos(tilt) - r * math.sin(b) * math.sin(tilt)))
-                     for b in [2 * math.pi * k / m for k in range(m)]])
-    for i in range(n):
-        for k in range(m):
-            tmp.faces.new([ring[i][k], ring[i][(k + 1) % m], ring[(i + 1) % n][(k + 1) % m], ring[(i + 1) % n][k]])
-    bmesh.ops.recalc_face_normals(tmp, faces=tmp.faces)
-    car.take(tmp, TRIM)
-    car.box((-0.42, 0.45, 0.56), (0.30, 0.03, 0.03), TRIM, bevel=0.006)
 
     car.add_object(shell)
     car.add_object(hobj)

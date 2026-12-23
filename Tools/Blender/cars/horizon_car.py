@@ -263,7 +263,7 @@ def export(objects, filename):
                              apply_unit_scale=True, apply_scale_options='FBX_SCALE_UNITS',
                              axis_forward='-Z', axis_up='Y', bake_space_transform=True,
                              mesh_smooth_type='OFF', use_tspace=False, add_leaf_bones=False,
-                             bake_anim=False, path_mode='STRIP')
+                             bake_anim=False, colors_type='SRGB', path_mode='STRIP')
 
 
 def studio(folder, name, body, wheel, spec, shots=None, size=(1280, 720), aim=-0.12):

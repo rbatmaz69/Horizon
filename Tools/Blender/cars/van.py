@@ -60,8 +60,7 @@ def build(spec):
     k.mirror(1.86, mat=TRIM, size=(0.19, 0.27, 0.10), up=0.18)
     k.wipers(2.20, 0.655, width=0.66)
     k.cap(1.18, -0.02, side=-1, r=0.070)
-    k.cabin_furniture(1.86, 0.92, width=0.50)
-    # A bulkhead, so the windscreen does not look down an empty tube.
+    # A bulkhead behind the seats, so the windscreen does not look down an empty tube.
     k.car.box((0, 0.98, 0.42), (2.16, 0.74, 0.03), INTERIOR)
     return k.finish()
 

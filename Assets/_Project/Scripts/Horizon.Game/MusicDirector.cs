@@ -74,6 +74,7 @@ namespace Horizon.Game
         private void Awake()
         {
             source = GetComponent<AudioSource>();
+            source.bypassListenerEffects = true;
             source.playOnAwake = false;
             source.loop = true;
             source.spatialBlend = 0f;

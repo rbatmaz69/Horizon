@@ -52,7 +52,6 @@ def build(spec):
         p, _ = k.lay.top(sg * 0.42, 1.95)
         k.car.box((sg * 0.42, p.z + 0.004, 1.95), (0.26, 0.016, 0.16), TRIM, bevel=0.006)
         k.car.box((sg * 0.42, p.z + 0.014, 1.98), (0.24, 0.010, 0.03), BODY, bevel=0.003)
-    k.cabin_furniture(0.86, -0.14, rear=(-0.98,))
     return k.finish()
 
 

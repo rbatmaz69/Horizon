@@ -252,6 +252,8 @@ namespace Horizon.EditorTools
                     Shoot(chase, vehicle, camera, directory, $"CarPreview_View_{name}_{view}.png");
                 }
 
+                ShootTheCabin(chase, vehicle, bodies, camera, directory, name);
+
                 chase.View = CameraView.Near;
                 chase.LookBack = true;
                 Shoot(chase, vehicle, camera, directory, $"CarPreview_View_{name}_Back.png");
@@ -270,6 +272,60 @@ namespace Horizon.EditorTools
                 chase.LookBack = false;
                 chase.View = CameraView.Near;
                 camera.nearClipPlane = near;
+            }
+        }
+
+        /// <summary>
+        /// From behind the wheel by day, at night and in the rain, the first also as wide as a modern phone is.
+        ///
+        /// <para>The hands, the wipers and the drops are put where they would be by the component that puts them
+        /// there in the game. No Update has run in this scene.</para>
+        /// </summary>
+        private static void ShootTheCabin(
+            ChaseCamera chase, VehicleController vehicle, VehicleBodySet bodies, Camera camera,
+            string directory, string name)
+        {
+            Cockpit cockpit = bodies.ActiveRoot.GetComponent<Cockpit>();
+            var clock = Object.FindFirstObjectByType<Horizon.Atmosphere.TimeOfDayController>();
+            if (cockpit == null || clock == null)
+            {
+                return;
+            }
+
+            float hours = clock.TimeOfDayHours;
+            float overcast = clock.Overcast;
+            chase.View = CameraView.Driver;
+            cockpit.Driven = true;
+
+            try
+            {
+                void At(float hour, float cloud, float rain, float strokes, string suffix, int width)
+                {
+                    clock.TimeOfDayHours = hour;
+                    clock.Overcast = cloud;
+                    clock.Apply();
+                    Shader.SetGlobalFloat("_HorizonHeadlights", hour > 19f || hour < 6f ? 1f : 0f);
+                    cockpit.Rain = rain;
+                    cockpit.Pose(0.42f, 0.55f, 0.7f, strokes);
+                    PlaceLikeTheRig(chase, vehicle, camera);
+                    camera.nearClipPlane = chase.GetComponent<Camera>().nearClipPlane;
+                    PreviewCapture.Shoot(camera, width, Height, Path.Combine(directory, $"CarPreview_Cabin_{name}_{suffix}.png"));
+                }
+
+                At(14f, 0.1f, 0f, 0f, "Day", Width);
+                At(14f, 0.1f, 0f, 0f, "Wide", Height * 20 / 9);
+                At(22.5f, 0.1f, 0f, 0f, "Night", Width);
+                At(15f, 0.8f, 1f, 0.33f, "Rain", Width);
+            }
+            finally
+            {
+                cockpit.Rain = 0f;
+                cockpit.Driven = false;
+                cockpit.Pose(0f, 0.08f, 1f, 0f);
+                clock.TimeOfDayHours = hours;
+                clock.Overcast = overcast;
+                clock.Apply();
+                Shader.SetGlobalFloat("_HorizonHeadlights", 0f);
             }
         }
 

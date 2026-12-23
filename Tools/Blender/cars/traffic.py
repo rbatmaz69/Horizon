@@ -14,8 +14,11 @@ import bpy, bmesh, importlib, json, math, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.dont_write_bytecode = True
 import horizon_car as hc
+import cockpit
 import kit
 from horizon_car import *
+
+cockpit.HOLLOW = False
 
 LEFT, RIGHT, TYRE, RIM, CARGO = range(9, 14)
 ALL = SLOTS + [("09_IndicatorLeft", (0.8, 0.25, 0.01), 0, 0.3), ("10_IndicatorRight", (0.8, 0.25, 0.01), 0, 0.3),
@@ -241,7 +244,7 @@ class LowKit(kit.Kit):
     def cap(k, *a, **kw):
         pass
 
-    wipers = cabin_furniture = cap
+    wipers = cap
 
     def tube(k, pts, r=0.018, mat=TRIM, mirror=True, sides=8):
         super().tube([pts[0], *pts[1:-1][::max(1, (len(pts) - 2) // 3)], pts[-1]], r, mat, mirror, 3 if r < 0.03 else 4)

@@ -56,6 +56,11 @@ namespace Horizon.Game
                 source = GetComponent<AudioSource>();
             }
 
+            if (source != null)
+            {
+                source.bypassListenerEffects = true;
+            }
+
             forward = BuildTickClip();
             back = BuildBackClip();
         }

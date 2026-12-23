@@ -64,10 +64,6 @@ def build(spec):
     k.mirror(0.72)
     k.wipers(1.01, 0.396)
     k.cap(-1.98, 0.17, side=1)
-    k.cabin_furniture(0.78, -0.14, width=0.41)
-    # The cage, seen through the glass.
-    k.tube([(0.76, 0.30, -0.62), (0.70, 0.690, -0.62), (0.0, 0.715, -0.62)], 0.022, CHROME)
-    k.tube([(0.70, 0.690, -0.62), (0.76, 0.28, -1.70)], 0.022, CHROME)
     return k.finish()
 
 

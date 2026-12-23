@@ -1,6 +1,7 @@
 """The Roadster: a small open car with a long nose, round lamps, wire wheels and the hood folded behind the seats."""
 import bmesh
 from horizon_car import *
+import cockpit
 from kit import Kit, wheel as kit_wheel
 
 OPEN = True
@@ -15,9 +16,11 @@ def build(spec):
             tuck=[(0.12, 0.74), (0.80, 0.86)],
             cabin=(0.12, 0.80), screen=(0.22, 0.80, 0.06, 0.92), sides=[(0.20, 0.66)],
             inner=0.66, under=0.9, crown=1.25, shoulder=0.74, scoop=0.022, haunch=1.3,
-            nose=(0.26, 0.05), tail=(0.20, 0.03), frame=CHROME)
-    # The place for two, let into the top of the car.
-    k.cut(lambda p: p.box((0, 0.20, -0.42), (1.46, 0.86, 1.30), INTERIOR, bevel=0.06, segments=2))
+            nose=(0.26, 0.05), tail=(0.20, 0.03), frame=CHROME, seats=(-1.12, 0.80))
+    # The place for two, let into the top of the car. The garage's car has a cockpit that makes its own.
+    plain = not cockpit.HOLLOW
+    if plain:
+        k.cut(lambda p: p.box((0, 0.20, -0.42), (1.46, 0.86, 1.30), INTERIOR, bevel=0.06, segments=2))
     k.recess(1, -0.075, 1.02, 0.20, 0.10, bevel=0.08)
     k.skin()
     k.arches(lip=0.012)
@@ -58,20 +61,21 @@ def build(spec):
         k.tube([(x - 0.19, 0.27, -1.00), (x - 0.18, 0.43, -1.02), (x - 0.10, 0.490, -1.03), (x + 0.10, 0.490, -1.03),
                 (x + 0.18, 0.43, -1.02), (x + 0.19, 0.27, -1.00)], 0.020, CHROME, mirror=False)
 
-    k.car.box((0, 0.215, 0.24), (1.40, 0.13, 0.24), INTERIOR, bevel=0.03, segments=2)
-    for x in (0.36, -0.36):
-        k.car.box((x, -0.085, -0.40), (0.54, 0.14, 0.54), TRIM, bevel=0.045, segments=2)
-        k.car.box((x, 0.120, -0.74), (0.52, 0.48, 0.14), TRIM, bevel=0.050, rot=0.20, segments=2)
-    k.car.box((0, -0.04, -0.30), (0.16, 0.16, 0.90), INTERIOR, bevel=0.03)
-    c, R, r, n, m, tilt = P(-0.36, 0.235, 0.03), 0.165, 0.014, 16, 5, math.radians(62)
-    rows = []
-    for i in range(n + 1):
-        a = 2 * math.pi * i / n
-        rows.append([c + P((R + r * math.cos(t)) * math.cos(a),
-                           (R + r * math.cos(t)) * math.sin(a) * math.sin(tilt) + r * math.sin(t) * math.cos(tilt),
-                           (R + r * math.cos(t)) * math.sin(a) * math.cos(tilt) - r * math.sin(t) * math.sin(tilt))
-                     for t in [2 * math.pi * q / m for q in range(m + 1)]])
-    k.car.grid(rows, TRIM)
+    if plain:
+        k.car.box((0, 0.215, 0.24), (1.40, 0.13, 0.24), INTERIOR, bevel=0.03, segments=2)
+        for x in (0.36, -0.36):
+            k.car.box((x, -0.085, -0.40), (0.54, 0.14, 0.54), TRIM, bevel=0.045, segments=2)
+            k.car.box((x, 0.120, -0.74), (0.52, 0.48, 0.14), TRIM, bevel=0.050, rot=0.20, segments=2)
+        k.car.box((0, -0.04, -0.30), (0.16, 0.16, 0.90), INTERIOR, bevel=0.03)
+        c, R, r, n, m, tilt = P(-0.36, 0.235, 0.03), 0.165, 0.014, 16, 5, math.radians(62)
+        rows = []
+        for i in range(n + 1):
+            a = 2 * math.pi * i / n
+            rows.append([c + P((R + r * math.cos(t)) * math.cos(a),
+                               (R + r * math.cos(t)) * math.sin(a) * math.sin(tilt) + r * math.sin(t) * math.cos(tilt),
+                               (R + r * math.cos(t)) * math.sin(a) * math.cos(tilt) - r * math.sin(t) * math.sin(tilt))
+                         for t in [2 * math.pi * q / m for q in range(m + 1)]])
+        k.car.grid(rows, TRIM)
     return k.finish()
 
 

@@ -58,9 +58,9 @@ def finished(self, name, slots, sharp=32):
 hc.Part.box, hc.Part.revolve, hc.Part.to_object = plain_box, plain_revolve, finished
 hc.path = lambda points, step=0.09: path(points, max(step, 0.03) * 4)
 
-import kit, fastback
+import cockpit, kit, fastback
 kit.Kit.ROW, kit.Kit.HOUSE_ROW, fastback.ROWS = 0.21, 0.65, 26
-kit.Kit.cabin_furniture = lambda *a, **kw: None
+cockpit.HOLLOW = False
 
 args = sys.argv[sys.argv.index("--") + 1:]
 preview = None

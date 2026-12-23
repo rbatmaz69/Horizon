@@ -69,7 +69,6 @@ def build(spec):
         k.car.box((x, 1.688, -1.05), (0.045, 0.012, 1.90), stripe)
     k.tube([(1.17, 1.300, 0.40), (1.17, 1.300, -2.60)], 0.050, BODY, mirror=False)
 
-    k.cabin_furniture(1.86, 0.92, rear=(-0.60, -1.70), width=0.50)
     return k.finish()
 
 

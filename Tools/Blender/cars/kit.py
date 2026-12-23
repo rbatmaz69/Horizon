@@ -8,6 +8,7 @@ place on a plane, and Kit.finish() then bends the whole end of the car round in 
 import bmesh, math
 from mathutils import Vector
 from horizon_car import *
+import cockpit
 
 
 def smooth(t):
@@ -21,11 +22,12 @@ class Kit:
 
     def __init__(k, spec, deck, roof, tuck, cabin, screen, sides, rear=None, sill=None, inner=0.70,
                  under=1.0, crown=1.0, shoulder=0.775, scoop=0.0, haunch=1.0, nose=(0.10, 0.04),
-                 tail=(0.05, 0.0), well=0.70, frame=TRIM, pillars=(), roof_crown=0.026, arch_drop=0.0):
+                 tail=(0.05, 0.0), well=0.70, frame=TRIM, pillars=(), roof_crown=0.026, arch_drop=0.0, seats=None):
         """deck, roof, tuck and sill are (l, value) keys. screen and rear are (l at the roof, l at the
         base, from, to) with the glass running between those two fractions of the slope. sides are the
         (l0, l1) of the side windows. nose and tail are (set-back at the corner, lean per metre up).
-        arch_drop lowers the arch over the wheel on a car whose suspension leaves it standing high."""
+        arch_drop lowers the arch over the wheel on a car whose suspension leaves it standing high.
+        seats is the stretch the driver sits in, where that is not the greenhouse: an open car."""
         st = spec["stations"]
         k.spec = spec
         k.half = curve([(s["z"], s["halfWidth"]) for s in st])
@@ -42,10 +44,12 @@ class Kit:
         k.inner = inner if callable(inner) else (lambda l: inner)
         k.under, k.crown, k.shoulder, k.scoop_d, k.haunch = under, crown, shoulder, scoop, haunch
         k.nose, k.tail, k.well, k.frame, k.roof_crown = nose, tail, well, frame, roof_crown
-        # How high the cabin furniture stands: the Fastback's was placed against a belt at 0.28.
-        k.lift = k.belt(0.0) - 0.28
         k.car = Part()
         k.shell = k._lower()
+        base = lambda l: k.half(l) - 0.105 * k.crown + k.swell(l) * 0.35
+        k.cab = cockpit.Cab(spec, k.half, k.belt, k.deck, k.roof, k.sill, base, seats or cabin, screen, k.arch_r)
+        if cockpit.HOLLOW:
+            k.cab.hollow(k.cut)
 
     # --- The lower body.
 
@@ -229,15 +233,23 @@ class Kit:
                     f.material_index = mat
             for f in s:
                 f.material_index = GLASS
-        # A headliner, so that looking in through the glass does not look straight out through the roof.
-        dup = bmesh.ops.duplicate(house.bm, geom=[f for f in house.bm.faces if f.material_index == BODY])["geom"]
-        df = [g for g in dup if isinstance(g, bmesh.types.BMFace)]
-        dv = [g for g in dup if isinstance(g, bmesh.types.BMVert)]
-        for co, v in [(v.co - v.normal * 0.018, v) for v in dv]:
-            v.co = co
-        bmesh.ops.reverse_faces(house.bm, faces=df)
-        for f in df:
-            f.material_index = INTERIOR
+        # A headliner, so that looking in through the glass does not look straight out through the roof. The garage's
+        # car has the cockpit's.
+        if not cockpit.HOLLOW:
+            dup = bmesh.ops.duplicate(house.bm, geom=[f for f in house.bm.faces if f.material_index == BODY])["geom"]
+            df = [g for g in dup if isinstance(g, bmesh.types.BMFace)]
+            dv = [g for g in dup if isinstance(g, bmesh.types.BMVert)]
+            for co, v in [(v.co - v.normal * 0.018, v) for v in dv]:
+                v.co = co
+            bmesh.ops.reverse_faces(house.bm, faces=df)
+            for f in df:
+                f.material_index = INTERIOR
+        # The cockpit's own lining is these faces again, a little further in, with the frames of the windows.
+        house.bm.normal_update()
+        k.cab.lining = [[v.co - v.normal * cockpit.LINING for v in reversed(f.verts)] for f in house.bm.faces
+                        if f.material_index not in (GLASS, INTERIOR)]
+        k.cab.glass = [[v.co - v.normal * 0.004 for v in reversed(f.verts)] for f in house.bm.faces
+                       if f.material_index == GLASS and f.normal.y > 0.25]
         k.hobj = house.to_object("house", SLOTS)
         k.glasshouse = Skin(k.hobj)
 
@@ -343,6 +355,8 @@ class Kit:
                       (size[0] - 0.027, size[1] - 0.025, 0.012), CHROME, bevel=0.004)
 
     def wipers(k, l, h, width=0.52):
+        if cockpit.HOLLOW:
+            return  # These move, and are objects of their own.
         for x in (0.40, -0.16):
             k.car.box((x, h, l), (width, 0.012, 0.016), TRIM, bevel=0.003)
 
@@ -352,24 +366,6 @@ class Kit:
             o = -side
             prof = [(r, 0.02 * o), (r, -0.004 * o), (r - 0.012, -0.008 * o), (0, -0.008 * o)]
             k.car.revolve((p.x, h, l), 'x', prof if side < 0 else prof[::-1], mat, 16)
-
-    def cabin_furniture(k, dash, front, rear=None, width=0.42):
-        y = k.lift
-        k.car.box((0, 0.325 + y, dash), (k.half(dash) * 1.36, 0.12, 0.34), INTERIOR, bevel=0.03, segments=2)
-        for x in (width, -width):
-            k.car.box((x, 0.28 + y, front), (0.56, 0.13, 0.56), INTERIOR, bevel=0.04, segments=2)
-            k.car.box((x, 0.42 + y, front - 0.28), (0.54, 0.44, 0.14), INTERIOR, bevel=0.045, rot=0.22, segments=2)
-        for l in rear or ():
-            k.car.box((0, 0.36 + y, l), (1.34, 0.30, 0.16), INTERIOR, bevel=0.05, rot=0.25, segments=2)
-        c, R, r, n, m, tilt = P(-width, 0.46 + y, front + 0.70), 0.175, 0.016, 16, 5, math.radians(62)
-        rows = []
-        for i in range(n + 1):
-            a = 2 * math.pi * i / n
-            rows.append([c + P((R + r * math.cos(b)) * math.cos(a),
-                               (R + r * math.cos(b)) * math.sin(a) * math.sin(tilt) + r * math.sin(b) * math.cos(tilt),
-                               (R + r * math.cos(b)) * math.sin(a) * math.cos(tilt) - r * math.sin(b) * math.sin(tilt))
-                         for b in [2 * math.pi * q / m for q in range(m + 1)]])
-        k.car.grid(rows, TRIM)
 
     def wing(k, l, h, half, chord=0.27, stalk=0.55, plate_h=0.11, thick=0.028, sweep=0.0, mat=BODY):
         """A blade on two stalks. sweep drops its ends into the deck, which makes a hoop of it."""

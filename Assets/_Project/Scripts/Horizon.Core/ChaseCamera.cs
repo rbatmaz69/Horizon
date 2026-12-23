@@ -165,6 +165,18 @@ namespace Horizon.Core
                + "because there is no car in the frame to say how fast it is going.")]
         [SerializeField] private float mountedFieldOfView = 66f;
 
+        [Tooltip("Field of view from behind the wheel. Narrower than over the bonnet: the pillars and the "
+               + "dashboard are close, and at the edge of a wide lens they are all there is to see.")]
+        [SerializeField] private float driverFieldOfView = 58f;
+
+        [Tooltip("Degrees the driver looks down, so that the instruments are in the picture. "
+               + "cockpit.py measures what is left of the road at this angle.")]
+        [SerializeField] private float driverPitch = 5f;
+
+        [Tooltip("The same for the driver's head. Nearly all of it, or the dashboard slides about under the eye.")]
+        [Range(0f, 1f)]
+        [SerializeField] private float driverTilt = 0.88f;
+
         [Tooltip("How much of the car's own pitch and roll the fixed cameras take. All of it is a camera "
                + "bolted to a car, which on a phone is seasickness.")]
         [Range(0f, 1f)]
@@ -368,7 +380,7 @@ namespace Horizon.Core
         private const float ChaseNearPlane = 0.3f;
 
         /// <summary>The dashboard is thirty centimetres from the lens.</summary>
-        private const float MountedNearPlane = 0.08f;
+        private const float MountedNearPlane = 0.05f;
 
         private CameraView view = CameraView.Near;
         private bool lookBack;
@@ -420,6 +432,19 @@ namespace Horizon.Core
         {
             bonnetMount = bonnet;
             driverMount = driver;
+        }
+
+        private float seatHeight;
+        private float seatFieldOfView;
+
+        /// <summary>
+        /// Moves the driver's eye up by so many metres and widens their view by so many degrees. The
+        /// player's own choice, added to what the car asks for.
+        /// </summary>
+        public void SetSeat(float height, float fieldOfView)
+        {
+            seatHeight = height;
+            seatFieldOfView = fieldOfView;
         }
 
         private void Awake()
@@ -565,9 +590,10 @@ namespace Horizon.Core
                 return;
             }
 
-            Vector3 mount = view == CameraView.Bonnet ? bonnetMount : driverMount;
-            Quaternion facing = Quaternion.Slerp(level, target.rotation, mountedTilt)
-                                * Quaternion.Euler(3f, mountedLook * cornerLook, 0f);
+            bool driver = view == CameraView.Driver;
+            Vector3 mount = driver ? driverMount + Vector3.up * seatHeight : bonnetMount;
+            Quaternion facing = Quaternion.Slerp(level, target.rotation, driver ? driverTilt : mountedTilt)
+                                * Quaternion.Euler(driver ? driverPitch : 3f, mountedLook * cornerLook, 0f);
 
             transform.SetPositionAndRotation(
                 target.TransformPoint(mount), facing * ShakeOffset() * ImpactOffset());
@@ -914,6 +940,11 @@ namespace Horizon.Core
             float accelerationGain = acceleration01 > 0f
                 ? accelerationFieldOfViewGain * acceleration01
                 : brakingFieldOfViewLoss * acceleration01;
+
+            if (view == CameraView.Driver)
+            {
+                return driverFieldOfView + seatFieldOfView + 0.35f * (speedGain + accelerationGain);
+            }
 
             return IsMounted
                 ? mountedFieldOfView + 0.6f * (speedGain + accelerationGain)

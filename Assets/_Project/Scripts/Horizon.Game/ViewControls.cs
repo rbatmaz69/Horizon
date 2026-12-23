@@ -48,6 +48,7 @@ namespace Horizon.Game
                 NextView();
             }
 
+            rig.SetSeat(PlayerChoices.SeatMetres, PlayerChoices.SeatDegrees);
             rig.View = PlayerChoices.View;
             rig.LookBack = driving && (TouchControlState.LookBack || ViewKeys.LookBackHeld);
         }

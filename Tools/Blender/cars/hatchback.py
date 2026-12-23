@@ -49,7 +49,6 @@ def build(spec):
     k.wipers(1.01, 0.396)
     k.cap(-1.98, 0.17, side=1)
     k.tube([(0.30, 0.775, -1.90), (0.30, 0.875, -2.02)], 0.006, mirror=False)
-    k.cabin_furniture(0.78, -0.14, rear=(-1.10,), width=0.41)
     return k.finish()
 
 

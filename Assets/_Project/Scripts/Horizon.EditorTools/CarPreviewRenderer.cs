@@ -165,6 +165,7 @@ namespace Horizon.EditorTools
                         }
 
                         AddThumbnailWheels(stand.transform, profile, wheelMesh, wheelMaterials);
+                        CabinModels.Build(stand.transform, profile, null);
 
                         RenderFrom(camera, stand.transform, new Vector3(11f, 0.5f, 0f),
                             Path.Combine(directory, $"CarPreview_Side_{profile.Name}.png"));
@@ -285,6 +286,7 @@ namespace Horizon.EditorTools
                         }
 
                         AddThumbnailWheels(stand.transform, profile, wheelMesh, wheelMaterials);
+                        CabinModels.Build(stand.transform, profile, null);
 
                         // High enough to look into an open load bed, low enough that the tail panel is
                         // still a panel rather than a sliver. This is the only render in the project
@@ -430,6 +432,7 @@ namespace Horizon.EditorTools
                         }
 
                         AddThumbnailWheels(stand.transform, profile, wheelMesh, wheelMaterials);
+                        CabinModels.Build(stand.transform, profile, null);
 
                         RenderThumbnail(camera, stand.transform,
                             $"{UiFolder}/CarThumb_{profile.Name}.png");
@@ -485,6 +488,7 @@ namespace Horizon.EditorTools
                     "Assets/_Project/Art/Materials/M_HeadLampLit.mat");
                 stand.AddComponent<MeshRenderer>().sharedMaterials = painted;
                 AddThumbnailWheels(stand.transform, profile, wheelMesh, WheelMaterials());
+                CabinModels.Build(stand.transform, profile, null);
 
                 Camera camera = cameraObject.AddComponent<Camera>();
                 camera.clearFlags = CameraClearFlags.SolidColor;
