@@ -3287,13 +3287,18 @@ namespace Horizon.EditorTools
             // What each region is known by. Placed now, so the wood leaves room for it, and built after the
             // ground it stands on.
             var ground = new GroundProbe(field);
-            PropPlan props = PlanRegionProps(
-                RegionWishes(materials, roadShape, motorwayShape, circuitShape,
+            List<PropWish> wishes = RegionWishes(materials, roadShape, motorwayShape, circuitShape,
                     path, course, ebentalPath, ebentalCourse, stadtfeldPath, stadtfeldCourse,
                     kalkgratPath, kalkgratCourse, meerengePath, meerengeCourse,
                     yalikoyPath, yalikoyCourse, weissjochPath, weissjochCourse, ringPath, ringCourse,
-                    bahcePath, bahceCourse),
-                ground, towns);
+                    bahcePath, bahceCourse);
+            // After the regions' own, which are bigger and have fewer places to stand.
+            wishes.AddRange(DiscoveryWishes(roadShape, motorwayShape, circuitShape,
+                path, course, ebentalPath, ebentalCourse, stadtfeldPath, stadtfeldCourse,
+                kalkgratPath, kalkgratCourse, meerengePath, meerengeCourse, yalikoyPath, yalikoyCourse,
+                coastPath, coastCourse, weissjochPath, weissjochCourse, ringPath, ringCourse,
+                bahcePath, bahceCourse, eastbound, motorwayCourse));
+            PropPlan props = PlanRegionProps(wishes, ground, towns);
             PlanLift(weissjochPath, roadShape, weissjochCourse, ground,
                 weissjochPath.Length * 0.62f, weissjochPath.Length - 200f, props, out Vector3[] liftLine);
             Phase(clock, "finding places for the region props");
@@ -4048,8 +4053,8 @@ namespace Horizon.EditorTools
                 coastPath, weissjochPath, westbound, eastbound, motorwayShape, linkPath, motorwayPath,
                 course, ebentalCourse, stadtfeldCourse, kalkgratCourse, meerengeCourse, yalikoyCourse,
                 coastCourse, weissjochCourse, motorwayCourse, linkCourse, ringPath, ringCourse,
-                ringAccessPath, bahcePath, bahceCourse, bahceAccessPath, circuitShape, towns, waters,
-                spawns);
+                ringAccessPath, bahcePath, bahceCourse, bahceAccessPath, bahceAccessCourse, circuitShape, towns, waters,
+                spawns, props);
 
             // Last, because it is the only check in this build that asks the *scene* rather than the
             // data — every collider and every tile has to exist before a ray can be cast at one.
@@ -5706,10 +5711,12 @@ namespace Horizon.EditorTools
             RoadPath bahce,
             RoadCourse bahceCourse,
             RoadPath bahceAccess,
+            RoadCourse bahceAccessCourse,
             in RoadShape circuitShape,
             IReadOnlyList<TownBuild> towns,
             IReadOnlyList<WaterBody> waters,
-            IReadOnlyList<SpawnPoint> spawns)
+            IReadOnlyList<SpawnPoint> spawns,
+            PropPlan props)
         {
             float half = roadShape.HalfWidth;
 
@@ -5755,6 +5762,7 @@ namespace Horizon.EditorTools
                 new WorldMapBuilder.Featured(link, linkCourse),
                 new WorldMapBuilder.Featured(ring, ringCourse),
                 new WorldMapBuilder.Featured(bahce, bahceCourse),
+                new WorldMapBuilder.Featured(bahceAccess, bahceAccessCourse),
             };
 
             var settlements = new List<WorldMapBuilder.Town>(towns.Count);
@@ -5791,6 +5799,14 @@ namespace Horizon.EditorTools
                 roads, featured, settlements, waters, places, regions, out string report);
 
             map.name = "WorldMap";
+            FillStops(map, featured, new Dictionary<IRoadPath, string>
+            {
+                { pass, "The Pass" }, { ebental, "Ebental" }, { stadtfeld, "Stadtfeld" }, { kalkgrat, "Kalkgrat" },
+                { meerenge, "Meerenge" }, { yalikoy, "Anadolu" }, { coast, "Westmeer" }, { weissjoch, "Weissjoch" },
+                { ring, "Weissjochring" }, { bahce, "Bahçe" }, { bahceAccess, "Bahçe" }, { motorway, "Autobahn" }, { link, "Autobahn" },
+                { eastbound, "Autobahn" },
+            }, props, meerenge, motorway);
+            ValidateDrives(map, spawns);
             map = HorizonAssetUtility.ReplaceAsset(map, WorldMapPath);
 
             Debug.Log($"[Horizon] Map:{report}");
@@ -5884,27 +5900,21 @@ namespace Horizon.EditorTools
                     + "course measured against a road it is not on.");
             }
 
-            // Counted apart from the rest, because the viewpoints are the one kind of marker that two
-            // things now read: the map draws them hollow until they are stood at, and `Viewpoints` walks
-            // the same array to decide where the car may stop. A map with none in it builds, validates
-            // and draws perfectly, and the only symptom is that nothing in the world can ever be
-            // reached — which is indistinguishable from a player who has not been anywhere.
+            // Counted apart, because the journal and the viewpoints both walk the stops: a map with none in it
+            // builds, validates and draws perfectly, and nothing in the world could ever be reached.
             int views = 0;
-            for (int i = 0; i < map.MarkerCount; i++)
+            for (int i = 0; i < map.StopCount; i++)
             {
-                if (map.MarkerKindOf(i) == MapMarkerKind.Viewpoint)
-                {
-                    views++;
-                }
+                views += map.StopKindOf(i) == MapStopKind.View ? 1 : 0;
             }
 
             Debug.Log(
                 $"[Horizon] Map check: {segments} segments ({wide} outside the towns), "
-                + $"{map.MarkerCount} markers of which {views} are viewpoints, {adrift} adrift.");
+                + $"{map.MarkerCount} markers, {adrift} adrift, {views} viewpoints to stop at.");
 
             if (views == 0)
             {
-                Debug.LogError("[Horizon] No viewpoint markers on the map. Viewpoints reads this array "
+                Debug.LogError("[Horizon] No viewpoints among the stops on the map. Viewpoints reads this array "
                                + "to know where the car may stop, so nothing in the world would be "
                                + "reachable — and a map with none looks exactly like a player who has "
                                + "not been anywhere yet.");
@@ -6190,6 +6200,10 @@ namespace Horizon.EditorTools
 
             var buffer = new VegetationMeshBuffer(HarbourMeshes.SubmeshCount);
             HarbourMeshes.AddHarbour(buffer, site);
+            if (name == "Seeburg")
+            {
+                lighthouseTop = HarbourMeshes.LighthouseFoot(site) + Vector3.up * HarbourMeshes.LighthouseHeight * 0.6f;
+            }
 
             // The same figure twice: it is how far outside the kerb the rail nominally stands, and it is
             // the margin the clearance test holds it to. Two numbers here means every post on a dead

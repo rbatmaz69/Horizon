@@ -46,6 +46,9 @@ namespace Horizon.EditorTools
 
             public Action<PropSketch, PlantPlacement, PlantRandom> Draw;
             public Action<Transform, PlantPlacement, int> After;
+
+            /// <summary>What this is called in the journal, if finding it counts.</summary>
+            public string Find;
         }
 
         /// <summary>
@@ -93,6 +96,9 @@ namespace Horizon.EditorTools
             public PlantPlacement Place;
             public Vector3 Eye;
             public Vector3 LookAt;
+
+            /// <summary>Metres from the edge of its road to the near edge of it.</summary>
+            public float Off;
         }
 
         private sealed class PropPlan
@@ -201,6 +207,7 @@ namespace Horizon.EditorTools
                             {
                                 Wish = wish,
                                 Place = place,
+                                Off = off,
                                 Eye = wish.Path.GetPositionAtDistance(eyeAt) + Vector3.up * 1.7f,
                                 LookAt = at + Vector3.up * 2.5f + ahead * 2f,
                             };
@@ -461,6 +468,7 @@ namespace Horizon.EditorTools
             in TerrainShape terrain, PrototypeMaterials materials, float barrierFrom, float barrierTo)
         {
             int gantries = 0;
+            gantryAt = null;
             for (float wanted = 700f; wanted < median.Length - 500f; wanted += 950f)
             {
                 for (float shift = 0f; shift < 400f; shift += 20f)
@@ -479,6 +487,7 @@ namespace Horizon.EditorTools
                     RegionPropMeshes.Gantry(sketch, place, AutobahnCourse.CarriagewayOffset, shape.OuterHalfWidth, gantries);
                     GameObject made = FinishSketch(parent, $"Gantry{gantries}", sketch, materials, null);
                     Stream(made);
+                    gantryAt ??= at + Vector3.up * 6f;
                     Vector3 lane = median.GetPositionAtDistance(d - 48f)
                                    + median.GetRightAtDistance(d - 48f) * AutobahnCourse.CarriagewayOffset;
                     AddEye(made, lane + Vector3.up * 1.7f, at + Vector3.up * 4f + median.GetRightAtDistance(d) * 6f);

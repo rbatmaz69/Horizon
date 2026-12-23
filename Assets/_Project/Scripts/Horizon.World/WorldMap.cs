@@ -74,6 +74,16 @@ namespace Horizon.World
         Viewpoint = 2,
         Tunnel = 3,
         Bridge = 4,
+
+        // Never baked as a marker: a found thing is drawn from the stops, once it has been found.
+        Find = 5,
+    }
+
+    /// <summary>What a stop on the way is: somewhere to look from, or something that stands there.</summary>
+    public enum MapStopKind : byte
+    {
+        View = 0,
+        Find = 1,
     }
 
     /// <summary>
@@ -228,6 +238,80 @@ namespace Horizon.World
         }
 
         public int ItemAt(int index) => cellItems[index];
+
+        // Everything the journal counts. A list of its own and not the markers, because a marker is dropped
+        // when a start place already carries its name, which is right for a drawing and lost three viewpoints.
+        [SerializeField] private Vector2[] stopAt = new Vector2[0];
+        [SerializeField] private string[] stopName = new string[0];
+        [SerializeField] private byte[] stopKind = new byte[0];
+        [SerializeField] private int[] stopRegion = new int[0];
+        [SerializeField] private float[] stopReach = new float[0];
+
+        // One subject for a photograph per region, by the region's own index.
+        [SerializeField] private Vector3[] motifAt = new Vector3[0];
+        [SerializeField] private string[] motifName = new string[0];
+
+        public int StopCount => stopAt.Length;
+        public Vector2 StopAt(int stop) => stopAt[stop];
+        public string StopNameOf(int stop) => stopName[stop];
+        public MapStopKind StopKindOf(int stop) => (MapStopKind)stopKind[stop];
+        public int StopRegionOf(int stop) => stopRegion[stop];
+
+        /// <summary>How near counts as being there, metres in plan.</summary>
+        public float StopReachOf(int stop) => stopReach[stop];
+
+        public int MotifCount => motifName.Length;
+        public Vector3 MotifAt(int region) => motifAt[region];
+        public string MotifNameOf(int region) => motifName[region];
+
+        /// <summary>
+        /// What the save calls a stop. A viewpoint is its bare name, which is what every save so far holds.
+        /// </summary>
+        public string StopKeyOf(int stop)
+        {
+            // Kept, because the minimap asks for every one of them in every frame it is drawn.
+            if (stopKeys == null || stopKeys.Length != stopName.Length)
+            {
+                stopKeys = new string[stopName.Length];
+                for (int i = 0; i < stopKeys.Length; i++)
+                {
+                    stopKeys[i] = StopKindOf(i) == MapStopKind.View ? stopName[i] : "Find." + stopName[i];
+                }
+            }
+
+            return stopKeys[stop];
+        }
+
+        [System.NonSerialized] private string[] stopKeys;
+
+        /// <summary>Where a stop of that name is.</summary>
+        public bool TryStop(string name, out Vector2 at)
+        {
+            for (int i = 0; i < stopName.Length; i++)
+            {
+                if (stopName[i] == name)
+                {
+                    at = stopAt[i];
+                    return true;
+                }
+            }
+
+            at = default;
+            return false;
+        }
+
+        public void SetStops(Vector2[] at, string[] names, byte[] kinds, int[] regions, float[] reaches,
+            Vector3[] motifsAt, string[] motifNames)
+        {
+            stopKeys = null;
+            stopAt = at;
+            stopName = names;
+            stopKind = kinds;
+            stopRegion = regions;
+            stopReach = reaches;
+            motifAt = motifsAt;
+            motifName = motifNames;
+        }
 
         public int RegionCount => regionAt.Length;
         public Vector2 RegionAt(int region) => regionAt[region];

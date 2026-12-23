@@ -83,6 +83,7 @@ crashlytics-build.properties
 /BuildingPreview_*.png
 /TownPreview_*.png
 /RegionPreview_*.png
+/DiscoveryPreview_*.png
 /IconPreview_*.png
 
 # Claude Code local settings

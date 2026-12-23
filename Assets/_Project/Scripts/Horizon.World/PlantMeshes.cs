@@ -703,6 +703,13 @@ namespace Horizon.World
             AddTriangleRaw(submesh, a, c, b);
         }
 
+        /// <summary>Both windings of the same quad, its corners in order round the edge.</summary>
+        public void AddDoubleSided(int submesh, Vector3 a, Vector3 b, Vector3 c, Vector3 d)
+        {
+            AddDoubleSided(submesh, a, b, c);
+            AddDoubleSided(submesh, a, c, d);
+        }
+
         /// <summary>
         /// A box standing on <paramref name="foot"/> and rising <paramref name="height"/>, with no
         /// bottom face.

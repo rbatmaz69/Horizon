@@ -160,6 +160,10 @@ namespace Horizon.World
             }
         }
 
+        /// <summary>Where the lighthouse stands: the head of one mole.</summary>
+        public static Vector3 LighthouseFoot(in HarbourSite site) =>
+            site.At(180f - MouthHalfAngle, site.Radius + MoleOffset, MoleCrestY(site));
+
         /// <summary>
         /// The whole harbour, into one buffer.
         ///
@@ -178,8 +182,7 @@ namespace Horizon.World
             // On the head of one arm only. Two lights facing each other across a seventy-metre mouth is
             // what a commercial port has; a town harbour has one, and one vertical on a horizon is worth
             // more than two.
-            Vector3 head = site.At(180f - MouthHalfAngle, site.Radius + MoleOffset, MoleCrestY(site));
-            AddLighthouse(buffer, site, head);
+            AddLighthouse(buffer, site, LighthouseFoot(site));
 
             AddPontoons(buffer, site);
         }
