@@ -923,6 +923,15 @@ namespace Horizon.Vehicle
             }
         }
 
+        /// <summary>Hangs the wheels where the springs hold them, for a car that is only going to stand there.</summary>
+        public void PoseWheels()
+        {
+            for (int i = 0; i < WheelCount; i++)
+            {
+                UpdateWheelVisual(i, wheels[i].SpringLength, i < 2 ? 14f : 0f, 0f, 0f);
+            }
+        }
+
         /// <summary>How high the car's origin stands over the road when it is at rest on its springs.</summary>
         public static float RideHeightOf(VehicleConfig of) => of == null
             ? 0.8f

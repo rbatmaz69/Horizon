@@ -75,6 +75,8 @@ namespace Horizon.Racing
             float at, float across, float wetGrip, CarLook look = null)
         {
             gameObject.SetActive(true);
+            Parked = false;
+            Cruise = float.MaxValue;
             route = newRoute;
             style = newStyle;
             driver = new RivalDriver(style, racer);
@@ -98,8 +100,35 @@ namespace Horizon.Racing
             nitro.Restart(1f);
         }
 
+        /// <summary>Stands it somewhere to be looked at: solid, and nobody in it.</summary>
+        public void Park(
+            Vector3 ground, Vector3 facing, int bodyIndex, int paint, int rim, CarLook look)
+        {
+            gameObject.SetActive(true);
+            vehicle.IsRival = true;
+            bodies.Dresser?.Take(look);
+            bodies.Select(bodyIndex, paint);
+            bodies.SetRim(rim);
+            VehicleConfig used = bodies.ConfigOf(bodyIndex);
+            vehicle.SetConfig(used);
+            rideHeight = VehicleController.RideHeightOf(used);
+            Vector3 spot = ground + Vector3.up * rideHeight;
+            vehicle.PlaceRolling(spot, Quaternion.LookRotation(facing, Vector3.up), 0f);
+            vehicle.PoseWheels();
+            SetRails(true);
+            hull.enabled = true;
+            Parked = true;
+        }
+
+        public bool Parked { get; private set; }
+
+        /// <summary>Never faster than this for now, m/s: somebody out for a drive and not in a race.</summary>
+        public float Cruise { get; set; } = float.MaxValue;
+
         public void Leave()
         {
+            Parked = false;
+            Cruise = float.MaxValue;
             vehicle.SetInput(null);
             gameObject.SetActive(false);
         }
@@ -181,7 +210,7 @@ namespace Horizon.Racing
 
             outside = nowOutside;
             driver.Push = Push;
-            driver.Ceiling = finished ? RollOut() : float.MaxValue;
+            driver.Ceiling = finished ? RollOut() : Cruise;
             driver.Think(dt, route, profile, vehicle, body, nitro, At, across, road);
 
             bool lost = Mathf.Abs(across) > route.HalfAt(At) + 14f
@@ -215,7 +244,7 @@ namespace Horizon.Racing
         private void Ride(float dt, bool finished)
         {
             float want = profile.PaceAt(At) * style.Pace * Push * RailShare;
-            want = finished ? Mathf.Min(want, RollOut()) : want;
+            want = Mathf.Min(want, finished ? RollOut() : Cruise);
             railSpeed = Mathf.MoveTowards(railSpeed, want, dt * (want > railSpeed ? 6f : 14f));
             At = route.Wrap(At + railSpeed * dt);
             railSide = Mathf.MoveTowards(railSide, route.LineAt(At), 2.5f * dt);

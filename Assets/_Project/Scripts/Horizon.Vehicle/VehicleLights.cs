@@ -102,6 +102,11 @@ namespace Horizon.Vehicle
         /// <summary>True while the headlights are lit.</summary>
         public bool HeadlightsOn { get; private set; }
 
+        private float flashedAt = -10f;
+
+        /// <summary>Twice with the full beam: come on, then.</summary>
+        public void Flash() => flashedAt = Time.time;
+
         /// <summary>What the headlamps are filled with: the lens and the light it throws.</summary>
         public Color LampColour
         {
@@ -140,6 +145,15 @@ namespace Horizon.Vehicle
         private void Update()
         {
             HeadlightsOn = IsDark() || (cover != null && cover.IsCovered);
+            float flash = Time.time - flashedAt;
+            bool flashing = flash < 0.6f;
+            if (flashing)
+            {
+                // Twice: on by day, and by night off and on again.
+                bool pulse = flash % 0.3f < 0.17f;
+                HeadlightsOn = pulse != HeadlightsOn;
+                headlightAmount = pulse ? 1.6f : 0f;
+            }
 
             for (int i = 0; i < headlights.Length; i++)
             {
@@ -163,7 +177,7 @@ namespace Horizon.Vehicle
                 lit = Mathf.Max(lit, cover.CoverAmount);
             }
 
-            headlightAmount = Mathf.MoveTowards(headlightAmount, lit, 3f * Time.deltaTime);
+            headlightAmount = flashing ? headlightAmount : Mathf.MoveTowards(headlightAmount, lit, 3f * Time.deltaTime);
 
             // The brake pedal doubles as reverse below walking pace, and the controller is the only
             // thing that knows which of the two is happening. Reading the raw pedal lit the brake lamps
@@ -225,7 +239,7 @@ namespace Horizon.Vehicle
             taillightBlock.SetColor(BaseColorId, taillightColor * tailGlow);
             bodyRenderer.SetPropertyBlock(taillightBlock, taillightMaterialIndex);
 
-            float headGlow = Mathf.Lerp(headlightOffGlow, headlightGlow, headlightAmount);
+            float headGlow = Mathf.LerpUnclamped(headlightOffGlow, headlightGlow, headlightAmount);
             headlightBlock.SetColor(BaseColorId, headlightColor * headGlow);
             bodyRenderer.SetPropertyBlock(headlightBlock, headlightMaterialIndex);
 

@@ -21,7 +21,7 @@ namespace Horizon.World
 
         /// <summary>Writes a word. <paramref name="at"/> is the foot of its first letter.</summary>
         public static void Add(VegetationMeshBuffer buffer, int submesh, string word, Vector3 at, Vector3 right,
-            Vector3 up, Vector3 towards, float height)
+            Vector3 up, Vector3 towards, float height, Color? burning = null)
         {
             float unit = height / 6f;
             float x = 0f;
@@ -54,6 +54,12 @@ namespace Horizon.World
                 Vector2 side = new Vector2(-along.y, along.x);
                 a -= along;
                 b += along;
+                if (burning.HasValue)
+                {
+                    buffer.AddNeon(submesh, On(a - side), On(b - side), On(b + side), On(a + side), towards, burning.Value);
+                    return;
+                }
+
                 buffer.AddQuadFacing(submesh, On(a - side), On(b - side), On(b + side), On(a + side), towards);
             }
 

@@ -162,6 +162,67 @@ namespace Horizon.Career
             return true;
         }
 
+        // --- The open world ------------------------------------------------------------------------------
+
+        private static readonly int[] SpotReputation = { 60, 100, 160 };
+        private static readonly int[] SpotCredits = { 250, 500, 900 };
+
+        public static int SpotStars(CareerState state)
+        {
+            int stars = 0;
+            foreach (SpotSpec spot in SpotCatalog.All)
+            {
+                stars += state.StarsOf(spot.Id);
+            }
+
+            return stars;
+        }
+
+        /// <summary>Books what was done at a spot. Each star is paid once; the pay is nought when none was new.</summary>
+        public static bool BookSpot(CareerState state, SpotSpec spot, float value, int stars, out PayLine pay)
+        {
+            state.Stars.TryGetValue(spot.Id, out int had);
+            float worth = 1f + 0.35f * (spot.Chapter - 1);
+            float reputation = 0f, credits = 0f;
+            for (int i = 0; i < 3; i++)
+            {
+                if ((stars & 1 << i) != 0 && (had & 1 << i) == 0)
+                {
+                    reputation += SpotReputation[i] * worth;
+                    credits += SpotCredits[i] * worth;
+                }
+            }
+
+            pay = new PayLine(spot.Name, Round(reputation, 10), Round(credits, 50));
+            state.Reputation += pay.Reputation;
+            state.Credits += pay.Credits;
+            if ((had | stars) != 0)
+            {
+                state.Stars[spot.Id] = had | stars;
+            }
+
+            bool best = !state.Best.TryGetValue(spot.Id, out float before)
+                        || (spot.Kind == SpotKind.Section ? value < before : value > before);
+            if (best)
+            {
+                state.Best[spot.Id] = value;
+            }
+
+            return best;
+        }
+
+        /// <summary>What shaking off a rival in a free drive pays: more for the first time with each of them.</summary>
+        public static PayLine BookOutrun(CareerState state, int rival, CarClass with)
+        {
+            bool first = state.Given.Add("Outrun." + rival);
+            float share = first ? 1f : 0.4f;
+            var pay = new PayLine("Outrun", Round(ClassReputation[(int)with] * share, 10),
+                Round(ClassCredits[(int)with] * share, 50));
+            state.Reputation += pay.Reputation;
+            state.Credits += pay.Credits;
+            return pay;
+        }
+
         private static void GiveBossGifts(CareerState state, int chapter)
         {
             if (!state.Given.Add("Boss." + chapter))

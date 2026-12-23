@@ -7,16 +7,19 @@ namespace Horizon.Racing
     {
         [SerializeField] private RaceRouteSet routes;
         [SerializeField] private RivalCar[] rivals = new RivalCar[0];
+        [SerializeField] private CourseDressing dressing;
 
         public RaceRouteSet Routes => routes;
+        public CourseDressing Dressing => dressing;
         public int RivalCount => rivals.Length;
 
         public RivalCar Rival(int index) => rivals[index];
 
-        public void SetParts(RaceRouteSet newRoutes, RivalCar[] cars)
+        public void SetParts(RaceRouteSet newRoutes, RivalCar[] cars, CourseDressing newDressing)
         {
             routes = newRoutes;
             rivals = cars;
+            dressing = newDressing;
         }
     }
 }
