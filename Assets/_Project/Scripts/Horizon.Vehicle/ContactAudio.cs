@@ -226,7 +226,10 @@ namespace Horizon.Vehicle
             }
 
             float speed = Mathf.Clamp01(Mathf.Abs(vehicle.ForwardSpeed) / Mathf.Max(0.1f, rumbleFullSpeed));
-            float target = vehicle.SurfaceRoughness * speed;
+
+            // A slide tears loose ground up at any speed. Tarmac has no roughness, so there it adds nothing.
+            float slide = Mathf.Clamp01(vehicle.RearSlip / 5f) * 0.6f;
+            float target = vehicle.SurfaceRoughness * Mathf.Min(1.2f, speed + slide);
 
             rumbleLevel = Mathf.Lerp(rumbleLevel, target, follow);
             gritBlend = Mathf.Lerp(gritBlend, vehicle.SurfaceGrit, follow);

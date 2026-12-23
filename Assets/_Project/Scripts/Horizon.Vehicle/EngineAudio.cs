@@ -8,16 +8,16 @@ namespace Horizon.Vehicle
     /// Engine sound, synthesised at runtime — the project carries no audio files, and a generated
     /// harmonic stack is both cheaper and more controllable than a recorded loop.
     ///
-    /// Five layers, all generated in code — the engine voices at <c>Awake</c> and again whenever the
-    /// player changes car, see <c>RebuildClips</c>; the exhaust, the turbo and the tyres once, because
-    /// none of those depends on which engine is fitted:
+    /// All of it is generated in code — the engine voices at <c>Awake</c> and again whenever the player changes
+    /// car, see <c>RebuildClips</c> and <see cref="EngineSynth"/>; the rest once, because none of it depends on
+    /// which engine is fitted:
     ///
     /// <list type="bullet">
-    /// <item><b>Two engine voices</b> — the same note played with a different amount of anger,
-    /// crossfaded on load. An engine being worked does not get louder so much as it gets <i>rougher</i>,
-    /// and no gain curve on a single clip reproduces that. Revs come from the drivetrain's own gearbox
-    /// rather than sweeping monotonically to top speed, because a pitch that only ever rises reads as a
-    /// scooter or a CVT, and the drop on each upshift is most of what makes it sound like a car.</item>
+    /// <item><b>Two engine voices</b> — the same note played with a different amount of anger, crossfaded
+    /// on load. An engine being worked does not get louder so much as it gets <i>rougher</i>, and no gain
+    /// curve on a single clip reproduces that. Each, and the pipe behind it, is a pair for low and high revs.
+    /// Revs come from the drivetrain's own gearbox, because the drop on each upshift is most of what makes it
+    /// sound like a car.</item>
     /// <item><b>The exhaust</b> — a bang on a hard upshift and a crackle on lift-off, both gated so
     /// they stay events rather than tics.</item>
     /// <item><b>The turbo</b> — a whistle tracking boost and a dump valve when the throttle shuts, both
@@ -74,6 +74,18 @@ namespace Horizon.Vehicle
                + "resonances and nothing else. Behind the driver, where an exhaust is.")]
         [SerializeField] private AudioSource exhaustToneSource;
 
+        [Header("The same three at high revs")]
+        [SerializeField] private AudioSource engineHighSource;
+        [SerializeField] private AudioSource engineLoadHighSource;
+        [SerializeField] private AudioSource exhaustToneHighSource;
+
+        [Header("One-shots and tyres")]
+        [Tooltip("The gearbox taking the next gear. On its own source because it is pitched.")]
+        [SerializeField] private AudioSource shiftSource;
+
+        [Tooltip("The scrub of a tyre that is well past its limit, under the squeal.")]
+        [SerializeField] private AudioSource skidSource;
+
         [Tooltip("Tyre squeal, looping, driven by how far the car is sliding.")]
         [SerializeField] private AudioSource tyreSource;
 
@@ -82,8 +94,8 @@ namespace Horizon.Vehicle
         [SerializeField] private AudioSource turboSource;
 
         [Header("Engine")]
-        [SerializeField] private float idleVolume = 0.34f;
-        [SerializeField] private float loadVolume = 0.58f;
+        [SerializeField] private float idleVolume = 0.24f;
+        [SerializeField] private float loadVolume = 0.52f;
 
         [Tooltip("How fast revs follow the wheels. Deliberately slow: a heavy flywheel takes its time, "
                + "and the lag is a large part of why the car sounds big.")]
@@ -111,9 +123,9 @@ namespace Horizon.Vehicle
         [Tooltip("Shared cover probe. Found automatically if left empty.")]
         [SerializeField] private VehicleCover cover;
 
-        [Tooltip("Reverb on the engine layer, faded in under cover. This is what actually sells being "
-               + "inside a tunnel — more than the darkness does.")]
-        [SerializeField] private AudioReverbFilter engineReverb;
+        [Tooltip("The hall round the car, faded in under cover. This is what actually sells being inside a "
+               + "tunnel — more than the darkness does.")]
+        [SerializeField] private AudioReverbZone hall;
 
         [Tooltip("How much louder the engine gets with walls around it.")]
         [SerializeField] private float coveredEngineBoost = 0.3f;
@@ -144,6 +156,9 @@ namespace Horizon.Vehicle
         [SerializeField] private float overrunInterval = 0.11f;
 
         [SerializeField] private float overrunVolume = 0.22f;
+
+        [Tooltip("The gearbox itself. Quiet: it is there to give a gear change an edge, not to be listened to.")]
+        [Range(0f, 1f)] [SerializeField] private float shiftVolume = 0.20f;
 
         [Header("Turbo")]
         [Tooltip("Ceiling for the whistle: what a car with TurboWhistle = 1 reaches at full boost.\n\n"
@@ -184,18 +199,11 @@ namespace Horizon.Vehicle
                + "turn should be the loudest thing the tyres do.")]
         [SerializeField] private float squealFullSlip = 3.5f;
 
-        [SerializeField] private float squealVolume = 0.42f;
+        [SerializeField] private float squealVolume = 0.34f;
+
+        [SerializeField] private float skidVolume = 0.40f;
 
         private const int SampleRate = 44100;
-
-        // A V8 at a lazy idle fires around 48 times a second. 48 over exactly one second is 48 whole
-        // cycles, and the components at half and quarter order land on 24 and 12 — all integers, so the
-        // loop closes without a click. Change this and you must keep that property.
-        //
-        // Only the fallback now: the note comes from VehicleConfig.EngineFundamentalHz, and this is what
-        // is used before a config exists. It is the same 48, so a car with no config sounds like the
-        // fastback rather than like silence.
-        private const float FallbackFundamental = 48f;
 
         private float revs;
         private float smoothedThrottle;
@@ -219,16 +227,30 @@ namespace Horizon.Vehicle
 
         private AudioClip bangClip;
 
+        private AudioClip shiftClip;
+
         /// <summary>
-        /// Kept so <see cref="RebuildClips"/> can destroy them. A generated <c>AudioClip</c> is an
-        /// engine object, not managed memory — dropping the reference leaks 350 kB per car change, and
-        /// the player swapping cars in the garage is exactly the person who would do it forty times.
+        /// The engine's six clips, kept so that <see cref="RebuildClips"/> can destroy them. A generated
+        /// <c>AudioClip</c> is an engine object and not managed memory, and somebody swapping cars in the
+        /// garage would leak a few megabytes of them in a minute.
         /// </summary>
-        private AudioClip engineClip;
+        private readonly AudioClip[] voices = new AudioClip[VoiceCount];
 
-        private AudioClip engineLoadClip;
+        private readonly AudioSource[] voiceSources = new AudioSource[VoiceCount];
 
-        private AudioClip exhaustToneClip;
+        private const int VoiceCount = 6;
+
+        private EngineVoiceSpec spec;
+
+        /// <summary>What the worker is building, or has built. Replaced when another car is asked for.</summary>
+        private volatile VoiceJob job;
+
+        private float lowFiring = 1f;
+        private float highFiring = 1f;
+
+        private float settled;
+        private float squeal;
+        private float skid;
 
         private AudioClip blowOffClip;
 
@@ -255,6 +277,9 @@ namespace Horizon.Vehicle
         /// </summary>
         public float Boost01 => boostPressure;
 
+        /// <summary>How hard the engine is being worked, 0 to 1. The music steps back for it.</summary>
+        public float Load => load;
+
         private void Awake()
         {
             if (vehicle == null)
@@ -267,18 +292,21 @@ namespace Horizon.Vehicle
                 cover = GetComponentInParent<VehicleCover>();
             }
 
-            if (engineLoadSource != null)
-            {
-                AudioLevels.SetVehicleVolume(engineLoadSource, 0f);
-            }
-
-            if (exhaustToneSource != null)
-            {
-                AudioLevels.SetVehicleVolume(exhaustToneSource, 0f);
-            }
-
-            // Builds the three clips and starts all three sources.
+            voiceSources[0] = engineSource;
+            voiceSources[1] = engineHighSource;
+            voiceSources[2] = engineLoadSource;
+            voiceSources[3] = engineLoadHighSource;
+            voiceSources[4] = exhaustToneSource;
+            voiceSources[5] = exhaustToneHighSource;
             RebuildClips();
+
+            if (skidSource != null)
+            {
+                skidSource.clip = BuildSkidClip();
+                skidSource.loop = true;
+                AudioLevels.SetVehicleVolume(skidSource, 0f);
+                skidSource.Play();
+            }
 
             if (tyreSource != null)
             {
@@ -303,6 +331,7 @@ namespace Horizon.Vehicle
             // other off — an overrun is several bangs deep.
             bangClip = BuildBangClip();
             blowOffClip = BuildBlowOffClip();
+            shiftClip = BuildShiftClip();
         }
 
         /// <summary>
@@ -322,6 +351,7 @@ namespace Horizon.Vehicle
         {
             float deltaTime = Time.deltaTime;
             float throttle = Mathf.Clamp01(DriveInput.Current.Throttle);
+            TakeVoices();
 
             // A dead engine has to stop making a noise, and it does not do so on its own. Revs fall to
             // zero and the pitch follows them down, but the level is idleVolume plus a load term — so
@@ -354,10 +384,15 @@ namespace Horizon.Vehicle
                 + accelerationLoadWeight * pulling);
 
             VehicleConfig config = vehicle != null ? vehicle.Config : null;
-            float idlePitch = config != null ? config.IdlePitch : 0.46f;
-            float redlinePitch = config != null ? config.RedlinePitch : 1.50f;
 
-            float pitch = Mathf.Lerp(idlePitch, redlinePitch, revs);
+            // Heard as how often it fires, which is what both clips of a pair are played at.
+            float firing = EngineSynth.FiringAt(spec, revs);
+
+            // Nothing ticks over like a clock. Gone with the first breath of throttle.
+            float idling = Mathf.Clamp01(1f - revs * 8f) * (1f - smoothedThrottle);
+            float lope = (Mathf.PerlinNoise(Time.time * 2.6f, 0.5f) - 0.5f)
+                * 2f * idling * (config != null ? config.IdleLope : 0.5f);
+            firing *= 1f + lope * 0.09f;
 
             // Drop off during the shift. The gearbox has cut the torque, so the engine should go
             // quiet for that moment too — it is half of why a gear change registers.
@@ -369,56 +404,88 @@ namespace Horizon.Vehicle
             if (vehicle != null && vehicle.IsShifting)
             {
                 load *= 0.35f;
-                pitch -= (redlinePitch - idlePitch) * shiftPitchDrop;
+                firing -= (spec.RedlineHz - spec.IdleHz) * shiftPitchDrop;
             }
             // Renamed from "boost" when the turbo arrived: in a file that now models plenum pressure,
             // one name for two things is a bug waiting for whoever reads it next.
             float coverGain = 1f + coveredEngineBoost * coverAmount;
-            float level = (idleVolume + loadVolume * load) * coverGain * runGain;
 
-            // The two voices are the same note played with a different amount of anger, crossfaded on
-            // load — so the engine *hardens* as it is worked rather than only getting louder, which is
-            // what one clip and a volume curve could ever do. Same pitch on both, or the crossfade
-            // beats against itself.
-            if (engineSource != null)
-            {
-                engineSource.pitch = pitch;
-                AudioLevels.SetVehicleVolume(engineSource, level * (1f - load));
-            }
+            // An engine held where it is stops being news. It draws back over some seconds, and comes
+            // forward again with the first movement of the foot.
+            bool steady = load < 0.5f && Mathf.Abs(throttle - smoothedThrottle) < 0.02f;
+            settled = Mathf.MoveTowards(settled, steady ? 1f : 0f, deltaTime * (steady ? 0.16f : 2.5f));
 
-            if (engineLoadSource != null)
-            {
-                engineLoadSource.pitch = pitch;
-                AudioLevels.SetVehicleVolume(engineLoadSource, level * load);
-            }
+            float level = (idleVolume + loadVolume * load) * (1f - 0.35f * settled) * (1f + lope * 0.25f)
+                          * coverGain * runGain;
+            float exhaustLevel = config != null ? config.ExhaustLevel : 0.55f;
 
-            // The pipe follows the same note, and is loudest when the engine is working — but never
-            // silent, because an exhaust does not stop existing when you lift. It is also the layer that
-            // carries the car when the engine layer is quiet, which is most of a cruise.
-            if (exhaustToneSource != null)
-            {
-                float exhaustLevel = config != null ? config.ExhaustLevel : 0.55f;
+            // The pipe is loudest when the engine is working and never silent, because an exhaust does not
+            // stop existing when you lift.
+            float pipe = exhaustVolume * exhaustLevel * (0.30f + 0.70f * load) * (1f - 0.35f * settled)
+                         * coverGain * runGain;
 
-                exhaustToneSource.pitch = pitch;
-                AudioLevels.SetVehicleVolume(
-                    exhaustToneSource,
-                    exhaustVolume * exhaustLevel * (0.35f + 0.65f * load) * coverGain * runGain);
-            }
+            float high = EngineSynth.HighShare(revs);
+            SetVoices(0, firing, level * (1f - load), high);
+            SetVoices(2, firing, level * load, high);
+            SetVoices(4, firing, pipe, high);
 
-            if (engineReverb != null)
-            {
-                // Faded rather than switched: a preset toggling on a frame boundary is audible as a click,
-                // and the mouth of a tunnel is a gradual thing anyway.
-                engineReverb.reverbLevel = Mathf.Lerp(-10000f, 600f, coverAmount);
-                engineReverb.dryLevel = Mathf.Lerp(0f, -280f, coverAmount);
-            }
+            UpdateHall(coverAmount);
 
             // Before the exhaust, because the dump valve is a thing the exhaust source plays and it
             // wants this frame's boost rather than the last one's.
             UpdateTurbo(deltaTime, throttle, coverGain, config);
 
             UpdateExhaust(deltaTime, throttle, coverGain);
-            UpdateTyres();
+            UpdateTyres(deltaTime);
+        }
+
+        /// <summary>One voice, low and high: the same note, and a share of it each.</summary>
+        private void SetVoices(int first, float firing, float level, float high)
+        {
+            AudioSource low = voiceSources[first];
+            AudioSource top = voiceSources[first + 1];
+            if (low != null)
+            {
+                low.pitch = firing / lowFiring;
+                AudioLevels.SetVehicleVolume(low, level * (1f - high));
+            }
+
+            if (top != null)
+            {
+                top.pitch = firing / highFiring;
+                AudioLevels.SetVehicleVolume(top, level * high);
+            }
+        }
+
+        /// <summary>
+        /// The hall round the car. Everything the car does is in it: with the reverb on one engine voice alone, a
+        /// tunnel went quiet as the driver put a foot down.
+        ///
+        /// <para>How long it rings is how closed in the car is. A bridge is a slap, a gallery is half a
+        /// tunnel, and only a bore has the whole of it.</para>
+        /// </summary>
+        private void UpdateHall(float coverAmount)
+        {
+            if (hall == null)
+            {
+                return;
+            }
+
+            bool under = coverAmount > 0.01f;
+            if (hall.enabled != under)
+            {
+                hall.enabled = under;
+            }
+
+            if (!under)
+            {
+                return;
+            }
+
+            float closed = cover != null ? cover.Enclosure : 1f;
+            hall.room = Mathf.RoundToInt(Mathf.Lerp(-4500f, Mathf.Lerp(-1500f, -650f, closed), coverAmount));
+            hall.decayTime = Mathf.Lerp(0.7f, 2.4f, closed);
+            hall.reverbDelay = Mathf.Lerp(0.008f, 0.028f, closed);
         }
 
         /// <summary>
@@ -441,18 +508,25 @@ namespace Horizon.Vehicle
             }
 
             bool shifting = vehicle.IsShifting;
+            float crackle = vehicle.Config != null ? vehicle.Config.ExhaustCrackle : 1f;
 
             // The first frame of the shift, not every frame of it.
-            if (shifting && !wasShifting && throttle >= bangThrottle && revs >= bangRevs)
+            if (shifting && !wasShifting && shiftSource != null)
             {
-                AudioLevels.PlayVehicleOneShot(exhaustSource, bangClip, bangVolume * boost);
+                shiftSource.pitch = 0.94f + 0.12f * NextFloat();
+                AudioLevels.PlayVehicleOneShot(shiftSource, shiftClip, shiftVolume * (0.35f + 0.65f * throttle) * boost);
+            }
+
+            if (shifting && !wasShifting && throttle >= bangThrottle && revs >= bangRevs && crackle > 0.2f)
+            {
+                AudioLevels.PlayVehicleOneShot(exhaustSource, bangClip, bangVolume * crackle * boost);
                 Banged?.Invoke();
             }
 
             wasShifting = shifting;
 
             // Overrun: revs up, foot off, not mid-shift.
-            if (!shifting && throttle < 0.05f && revs >= overrunRevs)
+            if (!shifting && throttle < 0.05f && revs >= overrunRevs && crackle > 0.01f)
             {
                 overrunTimer -= deltaTime;
 
@@ -461,10 +535,10 @@ namespace Horizon.Vehicle
                     // Quieter than a shift bang and quieter still as the revs fall away.
                     float fade = Mathf.InverseLerp(overrunRevs, 1f, revs);
                     AudioLevels.PlayVehicleOneShot(
-                        exhaustSource, bangClip, overrunVolume * boost * (0.4f + 0.6f * fade));
+                        exhaustSource, bangClip, overrunVolume * crackle * boost * (0.4f + 0.6f * fade));
                     Crackled?.Invoke();
 
-                    overrunTimer = overrunInterval * (0.55f + NextFloat() * 1.1f);
+                    overrunTimer = overrunInterval * (0.55f + NextFloat() * 1.1f) / Mathf.Max(0.3f, crackle);
                 }
             }
             else
@@ -581,24 +655,61 @@ namespace Horizon.Vehicle
         }
 
         /// <summary>
-        /// Tyre squeal, on how far the car is actually sliding rather than on how fast it is going.
+        /// What sliding rubber says, from what each tyre is actually doing.
         ///
-        /// Without this the friction circle is something you can see and not hear, and a drift with no
-        /// noise reads as the car being on ice rather than as the tyres being at their limit.
+        /// <para>Two noises, because there are two: a squeal while the tread is still gripping and letting go, and
+        /// under it a scrub once it has given up. <b>Only on tarmac</b> — rubber does not sing on grass, and for as
+        /// long as this read one number for the whole car it did. In the wet it hardly sings either.
+        /// <c>ContactAudio</c> has what a slide sounds like on anything loose.</para>
         /// </summary>
-        private void UpdateTyres()
+        private void UpdateTyres(float deltaTime)
         {
-            if (tyreSource == null || vehicle == null)
+            if (vehicle == null)
             {
                 return;
             }
 
-            float slip = Mathf.Clamp01(vehicle.RearSlip / Mathf.Max(0.1f, squealFullSlip));
+            // The rear of the car says how far it is sliding, and the wheels say on what.
+            float worst = 0f;
+            float paved = 0f;
+            int down = 0;
+            for (int i = 0; i < VehicleController.WheelSlipCount; i++)
+            {
+                if (!vehicle.TryGetWheelContact(i, out VehicleController.WheelContact contact))
+                {
+                    continue;
+                }
 
-            // Squared, so a tyre on the edge of grip whispers and one properly alight howls — a linear
-            // ramp has the car squealing gently through every roundabout.
-            AudioLevels.SetVehicleVolume(tyreSource, squealVolume * slip * slip);
-            tyreSource.pitch = Mathf.Lerp(0.82f, 1.25f, slip);
+                down++;
+                if (contact.Surface == SurfaceKind.Asphalt)
+                {
+                    paved += 1f;
+                    worst = Mathf.Max(worst, contact.SlipSpeed);
+                }
+            }
+
+            paved = down > 0 ? paved / down : 0f;
+            float full = Mathf.Max(0.1f, squealFullSlip);
+            float slip = Mathf.Clamp01(Mathf.Max(vehicle.RearSlip, worst * 0.6f) / full) * paved;
+            float past = Mathf.Clamp01((Mathf.Max(vehicle.RearSlip * 0.8f, worst) - full * 0.8f) / (full * 2f)) * paved;
+            float dry = 1f - 0.75f * Mathf.Clamp01(vehicle.RoadWetness);
+
+            // Squared, so a tyre on the edge whispers and one properly alight howls.
+            float follow = 1f - Mathf.Exp(-18f * deltaTime);
+            squeal = Mathf.Lerp(squeal, slip * slip * dry * (1f - 0.45f * past), follow);
+            skid = Mathf.Lerp(skid, past, follow);
+
+            if (tyreSource != null)
+            {
+                AudioLevels.SetVehicleVolume(tyreSource, squealVolume * squeal);
+                tyreSource.pitch = Mathf.Lerp(0.82f, 1.18f, slip);
+            }
+
+            if (skidSource != null)
+            {
+                AudioLevels.SetVehicleVolume(skidSource, skidVolume * skid);
+                skidSource.pitch = Mathf.Lerp(0.85f, 1.15f, past);
+            }
         }
 
         /// <summary>Raised on a hard upshift, for the exhaust flame to fire on.</summary>
@@ -617,75 +728,115 @@ namespace Horizon.Vehicle
         }
 
         /// <summary>
-        /// Re-synthesises the two engine voices from the vehicle's current config.
+        /// Builds the engine's voices again for whatever car this is now.
         ///
-        /// <para>Called from <c>Awake</c> and again by <c>VehicleBodySet.Select</c> whenever the player
-        /// changes car — a diesel and a turbocharged six are different notes, not the same note at a
-        /// different pitch, so nothing short of rebuilding the clip gets there.</para>
+        /// <para>Called from <c>Awake</c> and by <c>VehicleBodySet.Select</c> — a diesel and a turbocharged six
+        /// are different notes and not one note at two pitches.</para>
         ///
-        /// <para><b>Not from Update, and not from anything that runs while driving.</b> Two seconds of
-        /// audio is about two million <c>Sin</c> calls and a 350 kB allocation each time. The one caller
-        /// does it with the game paused and immediately before a <c>Teleport</c>, where a ten-millisecond
-        /// stall is invisible; anywhere else it is a stutter, which is the failure this project's budget
-        /// section exists to prevent.</para>
-        ///
-        /// <para>The sources keep playing across the swap. Assigning a clip to a playing
-        /// <c>AudioSource</c> restarts it from zero, which is a discontinuity — but the old car's note
-        /// has just been replaced by a different engine, so a clean restart is what it should sound
-        /// like.</para>
+        /// <para><b>On a worker thread.</b> It is a quarter of a second of arithmetic on a phone, and it used to
+        /// be done between two frames. The old engine is heard until the new one is ready.</para>
         /// </summary>
         public void RebuildClips()
         {
-            AudioClip previousEngine = engineClip;
-            AudioClip previousLoad = engineLoadClip;
-            AudioClip previousExhaust = exhaustToneClip;
-
-            engineClip = BuildEngineClip(Voice.OffLoad);
-            engineLoadClip = BuildEngineClip(Voice.OnLoad);
-            exhaustToneClip = BuildEngineClip(Voice.Exhaust);
-
-            // Assign, then Play. Assigning a clip to a playing AudioSource stops it, and it does not
-            // resume on its own — so a rebuild left the engine and the exhaust silent for the rest of
-            // the session while the turbo, whose clip is never reassigned, carried on. Every car sounded
-            // like it had no engine, because it had none.
-            Restart(engineSource, engineClip);
-            Restart(engineLoadSource, engineLoadClip);
-            Restart(exhaustToneSource, exhaustToneClip);
-
-            // After the sources point at the new ones, never before: destroying a clip an AudioSource is
-            // still holding is a stall at best.
-            Release(previousEngine);
-            Release(previousLoad);
-            Release(previousExhaust);
+            var next = new VoiceJob { Spec = SpecOf(vehicle != null ? vehicle.Config : null) };
+            job = next;
+            System.Threading.ThreadPool.QueueUserWorkItem(Synthesise, next);
         }
 
-        private static void Restart(AudioSource source, AudioClip clip)
+        private sealed class VoiceJob
         {
-            if (source == null)
+            public EngineVoiceSpec Spec;
+            public readonly float[][] Samples = new float[VoiceCount][];
+            public volatile bool Done;
+        }
+
+        private static void Synthesise(object state)
+        {
+            var work = (VoiceJob)state;
+            for (int i = 0; i < VoiceCount; i++)
+            {
+                work.Samples[i] = EngineSynth.Build(work.Spec, (EngineSynth.Voice)(i / 2), (i & 1) != 0);
+            }
+
+            work.Done = true;
+        }
+
+        private void TakeVoices()
+        {
+            VoiceJob done = job;
+            if (done == null || !done.Done)
             {
                 return;
             }
 
-            source.clip = clip;
-            source.loop = true;
-            source.Play();
+            job = null;
+            spec = done.Spec;
+            lowFiring = EngineSynth.ClipFiring(spec, false);
+            highFiring = EngineSynth.ClipFiring(spec, true);
+
+            for (int i = 0; i < VoiceCount; i++)
+            {
+                AudioClip old = voices[i];
+                AudioClip clip = AudioClip.Create(VoiceNames[i], EngineSynth.Length, 1, EngineSynth.SampleRate, false);
+                clip.SetData(done.Samples[i], 0);
+                voices[i] = clip;
+
+                // Assign, then Play: assigning a clip to a playing source stops it, and it does not resume by
+                // itself. That once left every car without an engine after a visit to the garage.
+                AudioSource source = voiceSources[i];
+                if (source != null)
+                {
+                    source.clip = clip;
+                    source.loop = true;
+                    AudioLevels.SetVehicleVolume(source, 0f);
+                    source.Play();
+                }
+
+                // After the source points at the new one: destroying a clip that is held is a stall at best.
+                if (old != null)
+                {
+                    Destroy(old);
+                }
+            }
         }
 
-        private static void Release(AudioClip clip)
+        private static readonly string[] VoiceNames =
         {
-            if (clip == null)
+            "EngineLow", "EngineHigh", "EngineLoadLow", "EngineLoadHigh", "ExhaustLow", "ExhaustHigh",
+        };
+
+        /// <summary>What the synthesis needs to know about a car. Public for the tool that writes samples of it.</summary>
+        public static EngineVoiceSpec SpecOf(VehicleConfig config)
+        {
+            bool own = config == null;
+            if (own)
             {
-                return;
+                config = ScriptableObject.CreateInstance<VehicleConfig>();
             }
 
-            if (Application.isPlaying)
+            var made = new EngineVoiceSpec
             {
-                Destroy(clip);
-            }
-            else
+                IdleHz = config.EngineFundamentalHz * config.IdlePitch,
+                RedlineHz = config.EngineFundamentalHz * config.RedlinePitch,
+                Cylinders = Mathf.Max(2, config.Cylinders),
+                Layout = config.Layout,
+                PitchHz = config.ExhaustPitchHz,
+                ClatterHz = config.ExhaustClatterHz,
+                Ring = config.ExhaustRing,
+                Rasp = config.ExhaustRasp,
+                Boom = config.ExhaustBoom,
+                Noise = config.CombustionNoise,
+                Drive = config.ExhaustDrive,
+                IntakeHz = config.IntakeHz,
+                IntakeLevel = config.IntakeLevel,
+            };
+
+            if (own)
             {
-                DestroyImmediate(clip);
+                DestroyImmediate(config);
             }
+
+            return made;
         }
 
         /// <summary>
@@ -709,19 +860,6 @@ namespace Horizon.Vehicle
             return Mathf.Clamp01((vehicle.EngineRpm - config.IdleRpm) / span);
         }
 
-        /// <summary>
-        /// One second of engine drone, in whatever engine the config describes.
-        ///
-        /// The character of an old American V8 comes from its **cross-plane crank**: the two banks do
-        /// not fire evenly, which puts a strong component at *half* the firing frequency. That
-        /// half-order is the rumble — without it you get a smooth six, not a V8. On top of that the
-        /// harmonics roll off steeply, because these engines are boomy rather than raspy, and the whole
-        /// thing is soft-clipped to add the growl that a pure sine stack lacks.
-        ///
-        /// <para>All three of those are now <see cref="VehicleConfig"/> fields, and the V8's values are
-        /// their defaults — so this paragraph still describes the fastback exactly, and a straight six
-        /// is the same paragraph with the rumble set to nothing.</para>
-        /// </summary>
         /// <summary>
         /// One exhaust report: a hard crack over a short thump.
         ///
@@ -855,6 +993,65 @@ namespace Horizon.Vehicle
             }
 
             AudioClip clip = AudioClip.Create("TyreSqueal", samples.Length, 1, SampleRate, false);
+            clip.SetData(samples, 0);
+            return clip;
+        }
+
+        /// <summary>
+        /// A tyre that has let go: a coarse tearing below the squeal, with the chatter of the tread in it.
+        /// </summary>
+        private static AudioClip BuildSkidClip()
+        {
+            const int fade = 4096;
+            int length = SampleRate * 2;
+            var raw = new float[length + fade];
+            uint state = 0x5BD1E995u;
+            Resonator carcass = Resonator.At(430f, 0.965f);
+            Resonator tread = Resonator.At(760f, 0.95f);
+            float chatter = 0f;
+
+            for (int i = 0; i < raw.Length; i++)
+            {
+                float white = NextUnit(ref state) * 2f - 1f;
+                chatter += (white - chatter) * 0.004f;
+                raw[i] = (carcass.Step(white) * 0.30f + tread.Step(white) * 0.20f + white * 0.06f)
+                         * (0.7f + Mathf.Clamp(chatter * 9f, -0.5f, 0.8f));
+            }
+
+            var samples = new float[length];
+            System.Array.Copy(raw, samples, length);
+            for (int i = 0; i < fade; i++)
+            {
+                float t = i / (float)fade;
+                samples[i] = samples[i] * t + raw[length + i] * (1f - t);
+            }
+
+            Normalize(samples, 0.85f);
+            AudioClip clip = AudioClip.Create("TyreSkid", length, 1, SampleRate, false);
+            clip.SetData(samples, 0);
+            return clip;
+        }
+
+        /// <summary>The next gear going in: a dull knock, and a smaller one just behind it.</summary>
+        private static AudioClip BuildShiftClip()
+        {
+            int length = SampleRate / 5;
+            var samples = new float[length];
+            uint state = 0x3AD8025Fu;
+            Resonator box = Resonator.At(190f, 0.9955f);
+            Resonator lever = Resonator.At(820f, 0.985f);
+            int second = (int)(SampleRate * 0.045f);
+
+            for (int i = 0; i < length; i++)
+            {
+                float white = NextUnit(ref state) * 2f - 1f;
+                float strike = i < 90 ? white : i >= second && i < second + 60 ? white * 0.55f : 0f;
+                float tail = 1f - i / (float)length;
+                samples[i] = (box.Step(strike) * 0.7f + lever.Step(strike) * 0.35f) * tail * tail;
+            }
+
+            Normalize(samples, 0.9f);
+            AudioClip clip = AudioClip.Create("GearShift", length, 1, SampleRate, false);
             clip.SetData(samples, 0);
             return clip;
         }
@@ -1012,310 +1209,6 @@ namespace Horizon.Vehicle
             {
                 samples[i] *= scale;
             }
-        }
-
-        /// <summary>Which of the three voices a clip is being built for.</summary>
-        private enum Voice
-        {
-            /// <summary>The engine cruising or trailing.</summary>
-            OffLoad,
-
-            /// <summary>The engine being worked: rougher and driven harder, not merely louder.</summary>
-            OnLoad,
-
-            /// <summary>The pipe on its own — low resonances only, no mechanical noise.</summary>
-            Exhaust,
-        }
-
-        /// <summary>
-        /// One second of engine, built from firing pulses down one or two exhaust pipes.
-        ///
-        /// <para><b>This replaced a stack of twelve sine harmonics, and the reason is the only thing
-        /// worth knowing about this method.</b> A harmonic stack is what an engine's spectrum looks
-        /// like on a meter; it is not what an engine <i>is</i>. An engine is a sequence of explosions at
-        /// particular crank angles, ringing a pipe. Synthesised as a sine stack it comes out as a drone
-        /// with an engine-shaped spectrum — recognisably a synthesiser, which is what it sounded
-        /// like. Synthesised as pulses through resonators it comes out as an engine, because that is
-        /// the mechanism rather than the result.</para>
-        ///
-        /// <para><b>The rumble is no longer a parameter.</b> The old model had a <c>HalfOrderLevel</c>
-        /// knob that had to be set to 0.85 for a V8 and 0 for a six, by hand, on trust. Here the crank
-        /// angles do it: a cross-plane V8's two banks fire at 90/180/270/180 each, so they beat against
-        /// one another, and an inline six's six evenly spaced pulses cannot. Measured on the generated
-        /// clips, sub-firing-order energy comes out 3.4 for the cross-plane V8 against 0.12 for a
-        /// flat-plane one and 0.63 for the six — a factor of nearly thirty between two engines with the
-        /// same number of cylinders, from nothing but where the throws are.</para>
-        ///
-        /// <para><b>Why the loop closes with no crossfade.</b> The excitation is built as exactly one
-        /// engine cycle and tiled, which is what an engine at a steady speed is. The resonators are run
-        /// through a warm-up first and discarded, so what is recorded is the steady-state response to a
-        /// periodic input — periodic in its turn, and therefore seamless. Every other generated loop in
-        /// this file needs its tail crossfaded into its head; this one is exact. That only holds while
-        /// <c>VehicleConfig.LoopsCleanly</c> does.</para>
-        /// </summary>
-        private AudioClip BuildEngineClip(Voice voice)
-        {
-            VehicleConfig config = vehicle != null ? vehicle.Config : null;
-
-            float firing = config != null ? config.EngineFundamentalHz : FallbackFundamental;
-            int cylinders = config != null ? Mathf.Max(2, config.Cylinders) : 8;
-            FiringLayout layout = config != null
-                ? config.Layout
-                : FiringLayout.CrossPlaneV8;
-
-            float[][] banks = BanksFor(layout, cylinders);
-
-            // Samples in one 720° cycle. Rounded rather than asserted: a config that fails
-            // LoopsCleanly still has to make a noise, and a sub-sample seam is a far better failure
-            // than silence. The reset logs the ones that fail so they get fixed at the source.
-            int cycles = Mathf.Max(1, Mathf.RoundToInt(firing / (cylinders * 0.5f)));
-            int period = Mathf.Max(64, Mathf.RoundToInt(SampleRate / (float)cycles));
-
-            float noise = config != null ? config.CombustionNoise : 0.45f;
-            if (voice == Voice.Exhaust)
-            {
-                // The pipe carries combustion, not the mechanical clatter that goes with it.
-                noise *= 0.55f;
-            }
-            else if (voice == Voice.OnLoad)
-            {
-                noise *= 1.5f;
-            }
-
-            float drive = config != null ? config.ExhaustDrive : 0.9f;
-            drive *= voice == Voice.OnLoad ? 1.6f : (voice == Voice.Exhaust ? 2f : 0.6f);
-
-            var samples = new float[SampleRate];
-
-            uint state = 0x9E3779B9u;
-            int width = Mathf.Max(2, Mathf.RoundToInt(SampleRate * 0.0016f));
-
-            for (int bank = 0; bank < banks.Length; bank++)
-            {
-                float[] cell = BuildCycle(banks[bank], period, width, noise, ref state);
-
-                // Two pipes are never quite the same length, and detuning the second is what lets the
-                // banks beat instead of summing into one louder bank.
-                float detune = bank == 0 ? 1f : 1.035f;
-                AddPipe(samples, cell, firing, config, voice, detune);
-            }
-
-            Normalize(samples, 1f);
-
-            for (int i = 0; i < samples.Length; i++)
-            {
-                samples[i] = samples[i] / (1f + Mathf.Abs(samples[i] * drive));
-            }
-
-            Normalize(samples, 0.85f);
-
-            AudioClip clip = AudioClip.Create(
-                voice == Voice.Exhaust ? "ExhaustNote"
-                    : voice == Voice.OnLoad ? "EngineDroneLoaded" : "EngineDrone",
-                samples.Length, 1, SampleRate, false);
-
-            clip.SetData(samples, 0);
-            return clip;
-        }
-
-        /// <summary>
-        /// Crank angles, in degrees of the 720° cycle, grouped by the pipe each cylinder breathes down.
-        ///
-        /// <para>The V8 tables are one real firing order split across its two banks. Written out rather
-        /// than generated because there is nothing to generate from — which cylinder sits on which throw
-        /// is a fact about a particular crankshaft, and it is the fact the whole sound rests on.</para>
-        /// </summary>
-        private static float[][] BanksFor(FiringLayout layout, int cylinders)
-        {
-            switch (layout)
-            {
-                case FiringLayout.CrossPlaneV8:
-                    return CrossPlaneBanks;
-
-                case FiringLayout.FlatPlaneV8:
-                    return FlatPlaneBanks;
-
-                default:
-                    var inline = new float[cylinders];
-                    for (int i = 0; i < cylinders; i++)
-                    {
-                        inline[i] = i * 720f / cylinders;
-                    }
-
-                    return new[] { inline };
-            }
-        }
-
-        private static readonly float[][] CrossPlaneBanks =
-        {
-            new[] { 0f, 270f, 450f, 540f },
-            new[] { 90f, 180f, 360f, 630f },
-        };
-
-        private static readonly float[][] FlatPlaneBanks =
-        {
-            new[] { 0f, 180f, 360f, 540f },
-            new[] { 90f, 270f, 450f, 630f },
-        };
-
-        /// <summary>
-        /// One engine cycle of excitation for a single bank: a shaped burst at each crank angle.
-        ///
-        /// <para>Bursts rather than ideal impulses, about 1.6 ms wide under a raised cosine, because an
-        /// ideal impulse is infinite bandwidth and aliases into a click. The per-cylinder gain varies by
-        /// three percent and is drawn <b>once per cylinder rather than once per firing</b> — cylinders
-        /// genuinely differ a little, but a fresh number every firing would make the excitation
-        /// aperiodic, which breaks the seamless loop and smears the firing order into mush. That was
-        /// tried; the measured result was an inline six with more rumble than a V8.</para>
-        /// </summary>
-        private static float[] BuildCycle(
-            float[] angles, int period, int width, float noise, ref uint state)
-        {
-            var cell = new float[period];
-
-            for (int c = 0; c < angles.Length; c++)
-            {
-                float gain = 0.97f + 0.06f * NextUnit(ref state);
-                int at = Mathf.RoundToInt(angles[c] / 720f * period);
-
-                for (int k = 0; k < width; k++)
-                {
-                    float shape = 0.5f - 0.5f * Mathf.Cos(2f * Mathf.PI * k / width);
-                    cell[(at + k) % period] += shape * gain;
-                }
-            }
-
-            // Roughness scaled by the pulse it sits on, so it rides the combustion rather than hissing
-            // in the gaps between them — which is the difference between a rough engine and a bad tape.
-            float lowpass = 0f;
-            for (int i = 0; i < period; i++)
-            {
-                lowpass += (NextUnit(ref state) * 2f - 1f - lowpass) * 0.35f;
-                cell[i] += lowpass * noise * cell[i];
-            }
-
-            return cell;
-        }
-
-        /// <summary>
-        /// Runs one bank's cycle through four resonances and adds the result in.
-        ///
-        /// <para><b>The lowest one sits on the firing order</b>, which is where an exhaust's fundamental
-        /// actually is. <c>ExhaustPitchHz</c> and its 2.5× partner are the pipe's colour on top, and
-        /// <c>ExhaustClatterHz</c> is the edge. Leaving the fundamental out — which this method did —
-        /// filters away the only part of the sound anybody calls "the engine".</para>
-        ///
-        /// <para><b>Each resonance is normalised by its own energy, not its peak.</b> A two-pole
-        /// resonator's gain runs as 1/(1−r), so at equal Q a low narrow one is many times louder than a
-        /// high broad one; without this the gains below would be labels rather than a balance, and one
-        /// resonance would be 84% of the sound whatever the numbers said. It costs a buffer per lane at
-        /// build time, which is not a budget anyone is counting.</para>
-        ///
-        /// <para>The first 0.6 s of excitation is thrown away — it fills the resonators, so what is kept
-        /// is the steady state and therefore periodic. That is longer than it was, because the
-        /// resonances now ring for tens of milliseconds instead of four.</para>
-        /// </summary>
-        private static void AddPipe(
-            float[] samples, float[] cell, float firingHz, VehicleConfig config, Voice voice,
-            float detune)
-        {
-            float pitch = (config != null ? config.ExhaustPitchHz : 92f) * detune;
-            float clatter = (config != null ? config.ExhaustClatterHz : 600f) * detune;
-            float ring = config != null ? config.ExhaustRing : 0.6f;
-            float rasp = config != null ? config.ExhaustRasp : 0.2f;
-            float boom = config != null ? config.ExhaustBoom : 0.8f;
-
-            // Q in cycles of each resonance's own frequency. See the note on VehicleConfig.ExhaustRing
-            // for what happens when this is expressed in anything else.
-            float q = Mathf.Lerp(2.5f, 10f, ring);
-
-            var lanes = new[]
-            {
-                new Lane(firingHz * detune, q * 1.2f, boom),
-                new Lane(pitch, q, Mathf.Lerp(1.00f, 0.72f, rasp)),
-                new Lane(pitch * 2.5f, q * 0.35f, Mathf.Lerp(0.48f, 0.70f, rasp) * 1.5f),
-                new Lane(clatter, q * 0.18f, Mathf.Lerp(0.20f, 0.50f, rasp) * 1.5f),
-            };
-
-            if (voice == Voice.Exhaust)
-            {
-                // The pipe layer is the bottom end and nothing else.
-                lanes[0].Gain *= 1.15f;
-                lanes[2].Gain *= 0.5f;
-                lanes[3].Gain = 0f;
-            }
-
-            int period = cell.Length;
-            int warmUp = period * Mathf.Max(1, Mathf.CeilToInt(SampleRate * 0.6f / period));
-
-            var buffers = new float[lanes.Length][];
-            for (int l = 0; l < lanes.Length; l++)
-            {
-                buffers[l] = lanes[l].Gain > 0f ? new float[samples.Length] : null;
-            }
-
-            for (int i = 0; i < warmUp + samples.Length; i++)
-            {
-                float x = cell[i % period];
-
-                for (int l = 0; l < lanes.Length; l++)
-                {
-                    float y = lanes[l].Step(x);
-
-                    if (i >= warmUp && buffers[l] != null)
-                    {
-                        buffers[l][i - warmUp] = y;
-                    }
-                }
-            }
-
-            for (int l = 0; l < lanes.Length; l++)
-            {
-                if (buffers[l] == null)
-                {
-                    continue;
-                }
-
-                float scale = lanes[l].Gain / Mathf.Max(1e-9f, RootMeanSquare(buffers[l]));
-
-                for (int i = 0; i < samples.Length; i++)
-                {
-                    samples[i] += buffers[l][i] * scale;
-                }
-            }
-        }
-
-        /// <summary>One resonance and how loudly it should end up in the mix.</summary>
-        private struct Lane
-        {
-            public float Gain;
-
-            private Resonator filter;
-
-            public Lane(float hz, float q, float gain)
-            {
-                Gain = gain;
-
-                // Damping straight out of the definition of Q: an amplitude falling to 1/e after q
-                // cycles means 1 - r = frequency / (q * sample rate).
-                float clamped = Mathf.Clamp(hz, 18f, SampleRate * 0.45f);
-                float damping = clamped / Mathf.Max(0.5f, q) / SampleRate;
-
-                filter = Resonator.At(clamped, 1f - damping);
-            }
-
-            public float Step(float x) => filter.Step(x);
-        }
-
-        private static float RootMeanSquare(float[] samples)
-        {
-            double sum = 0.0;
-            for (int i = 0; i < samples.Length; i++)
-            {
-                sum += samples[i] * (double)samples[i];
-            }
-
-            return Mathf.Sqrt((float)(sum / samples.Length));
         }
 
         /// <summary>A two-pole resonator. The same one <see cref="BuildSquealClip"/> writes out inline.</summary>

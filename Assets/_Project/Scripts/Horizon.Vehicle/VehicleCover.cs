@@ -35,6 +35,14 @@ namespace Horizon.Vehicle
         /// <summary>Height of whatever is overhead, metres. Zero when open to the sky.</summary>
         public float CoverHeight { get; private set; }
 
+        /// <summary>
+        /// How closed in the car is where there is a roof: nought under a bridge, a half in a gallery that is
+        /// open on one side, one in a bore. Eased like <see cref="CoverAmount"/>.
+        /// </summary>
+        public float Enclosure { get; private set; }
+
+        private float walls;
+
         /// <summary>Eased 0-1 version of <see cref="IsCovered"/>, for anything that should fade.</summary>
         public float CoverAmount { get; private set; }
 
@@ -51,6 +59,8 @@ namespace Horizon.Vehicle
             CoverAmount = Mathf.MoveTowards(
                 CoverAmount, target, Time.deltaTime / Mathf.Max(0.01f, responseTime));
 
+            Enclosure = Mathf.MoveTowards(Enclosure, walls, Time.deltaTime / Mathf.Max(0.01f, responseTime));
+
             // Car paint mirrors the sky, and there is none under a mountain.
             Shader.SetGlobalFloat(ShelterId, CoverAmount);
         }
@@ -59,6 +69,23 @@ namespace Horizon.Vehicle
         {
             IsCovered = RoofedAt(transform.position, transform.up, probeHeight, roofMask, out float over);
             CoverHeight = IsCovered ? over : 0f;
+            walls = 0f;
+
+            if (IsCovered)
+            {
+                Vector3 from = transform.position + transform.up * BodyClearance;
+                Vector3 side = transform.right;
+                walls = (Walled(from, side) ? 0.5f : 0f) + (Walled(from, -side) ? 0.5f : 0f);
+            }
+        }
+
+        /// <summary>The widest bore is the motorway's, and its far wall is this far from the outside lane.</summary>
+        private const float WallReach = 24f;
+
+        private bool Walled(Vector3 from, Vector3 side)
+        {
+            // Started outside the car, whose own flank is not a wall.
+            return Physics.Raycast(from + side * 2f, side, WallReach, roofMask, QueryTriggerInteraction.Ignore);
         }
 
         /// <summary>

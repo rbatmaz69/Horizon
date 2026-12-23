@@ -193,7 +193,7 @@ namespace Horizon.Vehicle
         /// bump the assets keep the short travel and the soft bar together, which is the one combination
         /// that rolls.</para>
         /// </summary>
-        public const int CurrentVersion = 28;
+        public const int CurrentVersion = 29;
 
         /// <summary>
         /// Which set of meanings this asset's numbers were chosen under.
@@ -406,16 +406,9 @@ namespace Horizon.Vehicle
         [Header("Engine voice")]
 
         /// <summary>
-        /// How many times the engine fires per second at a playback pitch of 1. The clip is one second
-        /// long, so this is also the number of firing pulses in it.
-        ///
-        /// <para><b>The loop constraint, which is arithmetic and not taste.</b> One engine cycle is two
-        /// crank revolutions and contains <see cref="Cylinders"/> firings, so the cycle rate is
-        /// <c>EngineFundamentalHz / (Cylinders / 2)</c>. For the clip to close, that rate must be a whole
-        /// number <i>and</i> must divide the 44100 sample rate exactly — otherwise one cycle is a
-        /// fractional number of samples and the seam ticks once a second, which is the failure CLAUDE.md
-        /// warns about. <see cref="LoopsCleanly"/> checks it and the config reset logs anything that
-        /// fails, because the symptom is quiet enough to ship.</para>
+        /// The engine's base firing note, in hertz. <see cref="IdlePitch"/> and <see cref="RedlinePitch"/> are
+        /// multiples of it, and what is heard at either end of the revs is their product. Any number will do:
+        /// <c>EngineSynth</c> rounds to whole cycles by itself.
         /// </summary>
         public float EngineFundamentalHz = 48f;
 
@@ -470,7 +463,7 @@ namespace Horizon.Vehicle
         /// How much of the sound is the upper resonances rather than the low one, 0 to 1. This is the
         /// old <c>HarmonicRolloff</c>'s job done by the thing that actually does it in a real exhaust.
         /// </summary>
-        [Range(0f, 1f)] public float ExhaustRasp = 0.2f;
+        [Range(0f, 1f)] public float ExhaustRasp = 0.34f;
 
         /// <summary>Roughness riding on each combustion pulse. Diesels are the noisy end of this.</summary>
         [Range(0f, 1f)] public float CombustionNoise = 0.45f;
@@ -498,36 +491,31 @@ namespace Horizon.Vehicle
         [Range(0f, 1f)] public float ExhaustLevel = 0.55f;
 
         /// <summary>
-        /// Playback pitch of the drone at idle, and at the redline.
+        /// How often the engine is heard to fire at idle and at the redline, as multiples of
+        /// <see cref="EngineFundamentalHz"/>.
         ///
-        /// <para>These lived on <c>EngineAudio</c> as component fields, which meant one pitch range for
-        /// every car in the game. That is wrong twice over: an engine that spins to 8000 sweeps a far
-        /// wider range than a diesel that gives up at 4800, and the top of the sweep is most of what
-        /// "revs" sounds like. A car whose redline is 38% higher than another's and sounds identical at
-        /// it has no redline.</para>
+        /// <para>About two fifths of what the real engine would do at its own redline, and less at idle. All of
+        /// it is a car that shouts; the third of it this once was is a note no phone speaker can play, and
+        /// thirteen cars that all sounded like diesels on one.</para>
         /// </summary>
         public float IdlePitch = 0.46f;
 
-        public float RedlinePitch = 1.50f;
+        public float RedlinePitch = 3.44f;
 
-        /// <summary>Engine cycles per second at a playback pitch of 1 — the clip's own repeat rate.</summary>
-        public float CycleHz => EngineFundamentalHz / Mathf.Max(1f, Cylinders * 0.5f);
+        /// <summary>The note of the airbox, in hertz: low for a big one, high for short open trumpets.</summary>
+        public float IntakeHz = 230f;
+
+        /// <summary>How much of the engine is heard breathing in. It comes with the load.</summary>
+        [Range(0f, 1f)] public float IntakeLevel = 0.40f;
 
         /// <summary>
-        /// Whether the generated clip closes without a tick. See <see cref="EngineFundamentalHz"/> for
-        /// what has to hold and why nothing at runtime can paper over it.
+        /// How readily the exhaust bangs on a hard shift and pops on the overrun. Nought for a diesel, which
+        /// has no throttle to shut and leaves nothing unburnt.
         /// </summary>
-        public bool LoopsCleanly
-        {
-            get
-            {
-                float cycles = CycleHz;
-                int rounded = Mathf.RoundToInt(cycles);
-                return rounded > 0
-                       && Mathf.Abs(cycles - rounded) < 0.0001f
-                       && 44100 % rounded == 0;
-            }
-        }
+        [Range(0f, 1f)] public float ExhaustCrackle = 0.75f;
+
+        /// <summary>How unevenly it ticks over. A big cam lopes and a small modern four does not.</summary>
+        [Range(0f, 1f)] public float IdleLope = 0.70f;
 
         [Header("Forced induction")]
 

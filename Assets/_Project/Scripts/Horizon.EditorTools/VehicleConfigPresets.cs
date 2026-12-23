@@ -240,8 +240,9 @@ namespace Horizon.EditorTools
                     // The fastback's engine in a heavier car with more bodywork around it: the same
                     // rumble, gone duller, and finished 400 rpm earlier.
                     Voice(config, 48f, 8, FiringLayout.CrossPlaneV8, pitchHz: 88f, clatterHz: 540f,
-                        ring: 0.68f, rasp: 0.16f, noise: 0.46f, drive: 3.07f, boom: 0.85f,
-                        exhaustLevel: 0.52f, idlePitch: 0.46f, redlinePitch: 1.40f);
+                        ring: 0.68f, rasp: 0.27f, noise: 0.46f, drive: 3.07f, boom: 0.85f,
+                        exhaustLevel: 0.52f, idlePitch: 0.46f, redlinePitch: 3.12f,
+                        intakeHz: 210f, intake: 0.35f, crackle: 0.55f, lope: 0.50f);
                     return;
 
                 case "Van":
@@ -303,7 +304,8 @@ namespace Horizon.EditorTools
                     // clatter.
                     Voice(config, 30f, 4, FiringLayout.Inline, pitchHz: 84f, clatterHz: 880f,
                         ring: 0.72f, rasp: 0.34f, noise: 0.80f, drive: 3.49f, boom: 1.05f,
-                        exhaustLevel: 0.50f, idlePitch: 0.42f, redlinePitch: 1.24f);
+                        exhaustLevel: 0.50f, idlePitch: 0.42f, redlinePitch: 2.50f,
+                        intakeHz: 190f, intake: 0.25f, crackle: 0.00f, lope: 0.35f);
 
                     // A small turbo that is on before you have finished pulling away, and no dump valve,
                     // because there is no throttle plate to shut. The whistle is barely there: it is a
@@ -357,10 +359,11 @@ namespace Horizon.EditorTools
                     config.DriftYawDamping = 2.2f;
 
                     // A large lazy V8 in a working vehicle. Nearly the fastback's rumble, duller still,
-                    // and the narrowest sweep of any petrol engine here.
+                    // and done early.
                     Voice(config, 40f, 8, FiringLayout.CrossPlaneV8, pitchHz: 82f, clatterHz: 520f,
-                        ring: 0.74f, rasp: 0.14f, noise: 0.52f, drive: 3.34f, boom: 0.95f,
-                        exhaustLevel: 0.58f, idlePitch: 0.44f, redlinePitch: 1.42f);
+                        ring: 0.74f, rasp: 0.24f, noise: 0.52f, drive: 3.34f, boom: 0.95f,
+                        exhaustLevel: 0.58f, idlePitch: 0.44f, redlinePitch: 3.12f,
+                        intakeHz: 180f, intake: 0.45f, crackle: 0.70f, lope: 0.80f);
                     return;
 
                 case "Hatchback":
@@ -428,13 +431,13 @@ namespace Horizon.EditorTools
                     config.AeroDrag = 0.36f;
                     config.Downforce = 0.7f;
 
-                    // A small four, and the widest pitch sweep in the game — 0.52 to 1.94. That is not
-                    // decoration: this engine makes its power at the top and the car has to be revved to
+                    // A small four that is let out to 135 Hz, and that is not decoration: this engine makes its power at the top and the car has to be revved to
                     // get anywhere, so the top of the band is where the player spends their time and it
                     // had better sound like somewhere worth being.
                     Voice(config, 40f, 4, FiringLayout.Inline, pitchHz: 150f, clatterHz: 1100f,
                         ring: 0.42f, rasp: 0.78f, noise: 0.40f, drive: 2.79f, boom: 0.55f,
-                        exhaustLevel: 0.45f, idlePitch: 0.52f, redlinePitch: 1.94f);
+                        exhaustLevel: 0.45f, idlePitch: 0.52f, redlinePitch: 3.38f,
+                        intakeHz: 420f, intake: 0.70f, crackle: 0.45f, lope: 0.20f);
                     return;
 
                 case "Coupe":
@@ -494,11 +497,12 @@ namespace Horizon.EditorTools
 
                     // A twin-turbo straight six that goes to 8000. No half-order whatsoever — an evenly
                     // firing six has none, and this is the single number that stops it sounding like the
-                    // fastback played high. Rolloff 0.74 is the hardest, rawest voice here, and at 84 Hz
-                    // its redline is the highest note any engine in the game reaches.
+                    // fastback played high. The hardest, rawest voice here, and at 195 Hz its redline is
+                    // the highest note any engine in the game reaches.
                     Voice(config, 45f, 6, FiringLayout.Inline, pitchHz: 132f, clatterHz: 920f,
                         ring: 0.36f, rasp: 0.88f, noise: 0.34f, drive: 3.30f, boom: 0.60f,
-                        exhaustLevel: 0.52f, idlePitch: 0.42f, redlinePitch: 1.90f);
+                        exhaustLevel: 0.52f, idlePitch: 0.42f, redlinePitch: 4.33f,
+                        intakeHz: 340f, intake: 0.55f, crackle: 0.85f, lope: 0.25f);
 
                     // Two small turbos: they come in late but arrive fast, and they sing high. spoolRevs
                     // 0.34 is deliberately the same place TorqueByRpm above stops being flat, so the
@@ -561,16 +565,13 @@ namespace Horizon.EditorTools
                     config.CountersteerAuthority = 0.80f;
 
                     // The same firing order as the coupé and a completely different engine. Bigger,
-                    // longer-stroke, 1200 rpm less: rolloff 1.18 against 0.74 is full and round where
-                    // that one is hard and raspy, and its redline note is 63 Hz against 84.
-                    //
-                    // This car, the coupé and the notchback are the three straight sixes, and they
-                    // were once literally the same six numbers. They are now laid out deliberately
-                    // apart — 84 / 71 / 63 Hz at the redline against rolloffs of 0.74 / 1.00 / 1.18 —
-                    // so no two are close on either axis. Move one and check the other two.
+                    // longer-stroke, 1200 rpm less: full and round where that one is hard and raspy, and
+                    // 170 Hz at the redline against 195. The notchback, the third of the straight sixes, is
+                    // the thin bright one between them.
                     Voice(config, 36f, 6, FiringLayout.Inline, pitchHz: 108f, clatterHz: 740f,
                         ring: 0.66f, rasp: 0.46f, noise: 0.30f, drive: 3.14f, boom: 0.80f,
-                        exhaustLevel: 0.60f, idlePitch: 0.44f, redlinePitch: 1.76f);
+                        exhaustLevel: 0.60f, idlePitch: 0.44f, redlinePitch: 4.72f,
+                        intakeHz: 300f, intake: 0.60f, crackle: 1.00f, lope: 0.30f);
 
                     // One large compressor against the coupé's two small ones, and every number says so:
                     // it starts earlier, takes half again as long to spool, whistles a fifth lower and
@@ -628,7 +629,8 @@ namespace Horizon.EditorTools
                     // voice in the garage and that is the same brief the rest of its numbers have.
                     Voice(config, 36f, 4, FiringLayout.Inline, pitchHz: 120f, clatterHz: 900f,
                         ring: 0.55f, rasp: 0.50f, noise: 0.42f, drive: 2.79f, boom: 0.70f,
-                        exhaustLevel: 0.48f, idlePitch: 0.48f, redlinePitch: 1.50f);
+                        exhaustLevel: 0.48f, idlePitch: 0.48f, redlinePitch: 3.19f,
+                        intakeHz: 310f, intake: 0.35f, crackle: 0.15f, lope: 0.20f);
                     return;
 
                 case "Notchback":
@@ -685,10 +687,11 @@ namespace Horizon.EditorTools
                     // what keeps it distinct from the other two. Smooth like them and brighter than
                     // either: a small naturally aspirated six is a thinner noise than a big boosted one,
                     // and with nothing whistling over it the engine is all there is to hear. Its
-                    // redline note sits at 71 Hz, between the coupé's 84 and the liftback's 63.
+                    // redline note is 160 Hz.
                     Voice(config, 42f, 6, FiringLayout.Inline, pitchHz: 140f, clatterHz: 980f,
                         ring: 0.44f, rasp: 0.72f, noise: 0.32f, drive: 2.79f, boom: 0.62f,
-                        exhaustLevel: 0.46f, idlePitch: 0.46f, redlinePitch: 1.78f);
+                        exhaustLevel: 0.46f, idlePitch: 0.46f, redlinePitch: 3.81f,
+                        intakeHz: 380f, intake: 0.65f, crackle: 0.50f, lope: 0.20f);
                     return;
 
                 case "Camper":
@@ -700,7 +703,8 @@ namespace Horizon.EditorTools
                     config.TurboWhistle = 0f;
                     Voice(config, 36f, 4, FiringLayout.Inline, pitchHz: 92f, clatterHz: 760f,
                         ring: 0.62f, rasp: 0.42f, noise: 0.66f, drive: 3.10f, boom: 0.95f,
-                        exhaustLevel: 0.54f, idlePitch: 0.44f, redlinePitch: 1.30f);
+                        exhaustLevel: 0.54f, idlePitch: 0.44f, redlinePitch: 2.22f,
+                        intakeHz: 200f, intake: 0.25f, crackle: 0.00f, lope: 0.45f);
                     return;
 
                 case "Rally":
@@ -726,7 +730,8 @@ namespace Horizon.EditorTools
                     config.CountersteerAuthority = 0.80f;
                     Voice(config, 42f, 4, FiringLayout.Inline, pitchHz: 140f, clatterHz: 1000f,
                         ring: 0.46f, rasp: 0.86f, noise: 0.44f, drive: 3.30f, boom: 0.66f,
-                        exhaustLevel: 0.60f, idlePitch: 0.50f, redlinePitch: 1.96f);
+                        exhaustLevel: 0.60f, idlePitch: 0.50f, redlinePitch: 3.33f,
+                        intakeHz: 400f, intake: 0.75f, crackle: 1.00f, lope: 0.45f);
                     Turbo(config, whistle: 0.70f, spoolRevs: 0.32f, spoolRate: 3.0f,
                         notePitch: 1.10f, blowOff: 0.90f);
                     return;
@@ -765,7 +770,8 @@ namespace Horizon.EditorTools
                     config.Downforce = 0.6f;
                     Voice(config, 40f, 4, FiringLayout.Inline, pitchHz: 128f, clatterHz: 860f,
                         ring: 0.52f, rasp: 0.66f, noise: 0.30f, drive: 2.90f, boom: 0.72f,
-                        exhaustLevel: 0.58f, idlePitch: 0.48f, redlinePitch: 1.78f);
+                        exhaustLevel: 0.58f, idlePitch: 0.48f, redlinePitch: 3.50f,
+                        intakeHz: 360f, intake: 0.80f, crackle: 0.60f, lope: 0.30f);
                     return;
 
                 case "Offroader":
@@ -831,13 +837,13 @@ namespace Horizon.EditorTools
                     config.DriftYawDamping = 3.6f;
                     config.CountersteerAuthority = 0.45f;
 
-                    // The lowest and boomiest thing in the game: 28 Hz under a 1.72 rolloff, sweeping to
-                    // only 1.12 because it is done at 4800. At idle that puts the quarter-order lope at
-                    // under 3 Hz, which is the throb — a diesel V8 at rest is the one engine here you
-                    // are meant to hear as separate beats rather than as a note.
+                    // The boomiest thing in the game, and done at 4800. At idle it fires eleven times a
+                    // second, which is the throb — a diesel V8 at rest is the one engine here you are meant to
+                    // hear as separate beats rather than as a note.
                     Voice(config, 28f, 8, FiringLayout.CrossPlaneV8, pitchHz: 72f, clatterHz: 940f,
                         ring: 0.80f, rasp: 0.30f, noise: 0.76f, drive: 3.69f, boom: 1.15f,
-                        exhaustLevel: 0.62f, idlePitch: 0.40f, redlinePitch: 1.12f);
+                        exhaustLevel: 0.62f, idlePitch: 0.40f, redlinePitch: 4.11f,
+                        intakeHz: 150f, intake: 0.35f, crackle: 0.00f, lope: 0.50f);
 
                     // Turbocharged and, like the van, with no valve to dump through. Spools almost off
                     // idle, whistles lower than anything else, and stays well under the engine — this is
@@ -851,12 +857,6 @@ namespace Horizon.EditorTools
         /// <summary>
         /// One engine's voice: how it is put together, and what its pipe does with that.
         ///
-        /// <para><b>The loop rule.</b> <c>firingHz / (cylinders / 2)</c> is the engine-cycle rate, and it
-        /// must be a whole number that divides 44100 — so 12, 15, 18, 20, 7, 14 are fine and 11, 13, 16
-        /// are not. Every call below is checked against it by hand and <c>VehicleConfig.LoopsCleanly</c>
-        /// re-checks it on every reset, because the symptom is one tick a second and that is quiet
-        /// enough to ship.</para>
-        ///
         /// <para><b>What tells two engines apart now, in order.</b> The <i>layout</i> first, and it is no
         /// longer a number anyone chooses: a cross-plane V8's banks fire unevenly and beat, an inline six
         /// cannot, and the measured gap between them is a factor of five with nothing dialled in. Then
@@ -869,6 +869,10 @@ namespace Horizon.EditorTools
         /// the resonance sitting on the firing order, which is the engine's fundamental and therefore
         /// most of what anybody means by an engine note. <paramref name="pitchHz"/> only colours what
         /// that produces.</para>
+        ///
+        /// <para><paramref name="idlePitch"/> and <paramref name="redlinePitch"/> are multiples of
+        /// <paramref name="firingHz"/>, and the products are what is heard. <paramref name="crackle"/> is nought
+        /// on a diesel.</para>
         /// </summary>
         private static void Voice(
             VehicleConfig config,
@@ -884,7 +888,11 @@ namespace Horizon.EditorTools
             float boom,
             float exhaustLevel,
             float idlePitch,
-            float redlinePitch)
+            float redlinePitch,
+            float intakeHz,
+            float intake,
+            float crackle,
+            float lope)
         {
             config.EngineFundamentalHz = firingHz;
             config.Cylinders = cylinders;
@@ -899,6 +907,10 @@ namespace Horizon.EditorTools
             config.ExhaustLevel = exhaustLevel;
             config.IdlePitch = idlePitch;
             config.RedlinePitch = redlinePitch;
+            config.IntakeHz = intakeHz;
+            config.IntakeLevel = intake;
+            config.ExhaustCrackle = crackle;
+            config.IdleLope = lope;
         }
 
         /// <summary>
