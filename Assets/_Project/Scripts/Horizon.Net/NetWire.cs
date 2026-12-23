@@ -61,6 +61,12 @@ namespace Horizon.Net
             offset += 4;
         }
 
+        public void Bytes(byte[] value, int count)
+        {
+            Buffer.BlockCopy(value, 0, buffer, offset, count);
+            offset += count;
+        }
+
         /// <summary>
         /// A string in a fixed field, zero-padded.
         ///
@@ -268,6 +274,30 @@ namespace Horizon.Net
 
             reader = new NetReader(buffer, NetProtocol.HeaderBytes, length - NetProtocol.HeaderBytes);
             return true;
+        }
+
+        /// <summary>One row of the roster. The host sends all of them once a second.</summary>
+        public static void WritePeer(ref NetWriter writer, in PeerInfo peer, byte[] look)
+        {
+            writer.Byte(peer.PeerId);
+            writer.Byte(peer.Body);
+            writer.Byte(peer.Paint);
+            writer.UInt32(peer.Token);
+            writer.FixedString(peer.Name, NetProtocol.NameBytes);
+            writer.UInt16(peer.Index);
+            writer.Bytes(look, NetProtocol.LookBytes);
+        }
+
+        /// <summary>What a guest says about itself, once a second for as long as it is there.</summary>
+        public static void WriteHello(ref NetWriter writer, in PeerInfo peer, byte[] look, string build)
+        {
+            writer.UInt32(peer.Token);
+            writer.Byte(peer.Body);
+            writer.Byte(peer.Paint);
+            writer.FixedString(peer.Name, NetProtocol.NameBytes);
+            writer.FixedString(build, NetProtocol.BuildBytes);
+            writer.UInt16(peer.Index);
+            writer.Bytes(look, NetProtocol.LookBytes);
         }
 
         public static void WriteSnapshot(ref NetWriter writer, in CarSnapshot snapshot)

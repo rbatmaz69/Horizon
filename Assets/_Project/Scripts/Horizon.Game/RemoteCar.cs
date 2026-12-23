@@ -136,7 +136,30 @@ namespace Horizon.Game
             Speed = 0f;
             spinAngle = 0f;
             steerAngle = 0f;
+            Wear(null, 0, 0);
             SetVisible(false);
+        }
+
+        private int wornStamp;
+
+        /// <summary>
+        /// Dresses the car as its owner has it. <paramref name="stamp"/> changes with the look, so that asking
+        /// fifteen times a second costs one comparison.
+        /// </summary>
+        public void Wear(CarLook look, int rim, int stamp)
+        {
+            if (stamp == wornStamp || bodySet == null)
+            {
+                return;
+            }
+
+            wornStamp = stamp;
+            bodySet.SetRim(rim);
+            bodySet.Wear(look);
+            slots = null;
+            slotsOwner = null;
+            lampState = -1;
+            shown = null;
         }
 
         /// <summary>Gives the car back to the pool.</summary>
@@ -189,6 +212,7 @@ namespace Horizon.Game
                 slots = null;
                 slotsOwner = null;
                 lampState = -1;
+                shown = null;
             }
         }
 
@@ -439,18 +463,23 @@ namespace Horizon.Game
             renderer.sharedMaterials = slots;
         }
 
+        private bool? shown;
+
         private void SetVisible(bool visible)
         {
-            if (bodySet == null)
+            if (bodySet == null || shown == visible)
             {
                 return;
             }
 
-            MeshRenderer renderer = bodySet.ActiveRenderer;
-
-            if (renderer != null && renderer.enabled != visible)
+            shown = visible;
+            if (bodySet.ActiveRoot != null)
             {
-                renderer.enabled = visible;
+                // The shell and whatever is bolted to it or glows under it.
+                foreach (MeshRenderer part in bodySet.ActiveRoot.GetComponentsInChildren<MeshRenderer>(true))
+                {
+                    part.enabled = visible;
+                }
             }
 
             if (wheelPivots == null)
@@ -543,6 +572,7 @@ namespace Horizon.Game
             {
                 bodySet.Select(bodyIndex, paintIndex);
                 SeatWheels();
+                shown = null;
                 slots = null;
                 slotsOwner = null;
                 lampState = -1;

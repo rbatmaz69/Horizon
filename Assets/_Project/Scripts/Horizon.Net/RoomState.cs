@@ -10,6 +10,9 @@ namespace Horizon.Net
         /// <summary>The random number this peer put in its Hello. See <c>NetProtocol.PeerRecordBytes</c>.</summary>
         public uint Token;
 
+        /// <summary>The car's performance index, as built.</summary>
+        public ushort Index;
+
         public string Name;
 
         /// <summary>Filled in on receipt. Silence past <c>NetProtocol.PeerTimeout</c> removes the row.</summary>

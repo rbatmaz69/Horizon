@@ -1,3 +1,6 @@
+using Horizon.Vehicle;
+using Horizon.Game;
+using Horizon.Career;
 using Horizon.Net;
 using UnityEditor;
 using UnityEngine;
@@ -108,6 +111,8 @@ namespace Horizon.EditorTools
                 return;
             }
 
+            CheckLooks(random);
+
             // Thresholds, and each one is what would actually be visible rather than what looks tidy.
             if (worstPosition > 0.01f)
             {
@@ -129,6 +134,71 @@ namespace Horizon.EditorTools
                 Debug.LogWarning(
                     $"[Horizon] Steering survives to only {worstSteer:0.00}°. The wheels of another "
                     + "car would step between values rather than turn.");
+            }
+        }
+
+        /// <summary>A dressed car has to come out of a full roster as it went in, and nonsense has to come out harmless.</summary>
+        private static void CheckLooks(System.Random random)
+        {
+            var buffer = new byte[NetProtocol.MaxDatagramBytes];
+            var look = new byte[NetProtocol.LookBytes];
+            var back = new byte[NetProtocol.LookBytes];
+            int wrong = 0;
+            for (int i = 0; i < 2000; i++)
+            {
+                var sent = new CarLook { Custom = i % 3 == 0 ? -1 : random.Next(0x1000000), Plate = i % 2 == 0 ? "HZ 1" + i % 1000 : string.Empty };
+                for (int kind = 0; kind < CarLook.Kinds; kind++)
+                {
+                    sent.Of[kind] = random.Next(LookCatalog.CountOf((LookKind)kind));
+                }
+
+                for (int c = 0; c < 3; c++)
+                {
+                    sent.VinylColours[c] = random.Next(CarLook.Swatches.Length);
+                }
+
+                NetLook.Pack(look, i % 19, sent);
+                NetWriter writer = NetWire.BeginDatagram(buffer, NetMessage.Room, 0, NetProtocol.MaxPeers, 0);
+                writer.Bytes(new byte[NetProtocol.RoomHeaderBytes], NetProtocol.RoomHeaderBytes);
+                for (int peer = 0; peer < NetProtocol.MaxPeers; peer++)
+                {
+                    NetWire.WritePeer(ref writer, new PeerInfo { PeerId = (byte)peer, Name = "Sechzehn Zeichen", Index = 612 }, look);
+                }
+
+                var reader = new NetReader(buffer, writer.Offset - NetProtocol.LookBytes, NetProtocol.LookBytes);
+                reader.FixedStringBytes(back, NetProtocol.LookBytes);
+                CarLook got = NetLook.Unpack(back, out int rim);
+                bool same = rim == i % 19 && got.Custom == sent.Custom && got.Plate == sent.Plate;
+                for (int kind = 0; kind < CarLook.Kinds; kind++)
+                {
+                    same &= got.Of[kind] == sent.Of[kind];
+                }
+
+                for (int c = 0; c < 3; c++)
+                {
+                    same &= got.VinylColours[c] == sent.VinylColours[c];
+                }
+
+                int expected = NetProtocol.HeaderBytes + NetProtocol.RoomHeaderBytes + NetProtocol.MaxPeers * NetProtocol.PeerRecordBytes;
+                wrong += same && writer.Offset == expected ? 0 : 1;
+
+                random.NextBytes(back);
+                CarLook nonsense = NetLook.Unpack(back, out rim);
+                for (int kind = 0; kind < CarLook.Kinds; kind++)
+                {
+                    wrong += nonsense.Of[kind] >= 0 && nonsense.Of[kind] < LookCatalog.CountOf((LookKind)kind) ? 0 : 1;
+                }
+            }
+
+            string text = $"[Horizon] Dressed cars on the wire: 2000 rosters of {NetProtocol.MaxPeers}, {NetProtocol.PeerRecordBytes} bytes "
+                          + $"a driver, {wrong} came out different.";
+            if (wrong > 0)
+            {
+                Debug.LogError(text);
+            }
+            else
+            {
+                Debug.Log(text);
             }
         }
 
