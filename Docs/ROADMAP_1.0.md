@@ -12,11 +12,11 @@ Where the work stands. The branch is `release/1.0`; `main` is untouched until th
 | 5 Map: north descent, east expressway, city ring, airfield, signs | done |
 | 6 Performance tuning | done |
 | 7 Visual tuning | done |
-| 8 Five new cars | in progress |
-| 9 Living world | open |
-| 10 Events and balance | open |
-| 11 Sound | open |
-| 12 LAN races | open |
+| 8 Five new cars | done |
+| 9 Living world | done |
+| 10 Events and balance | done |
+| 11 Sound | done |
+| 12 LAN races | in progress |
 | 13 Polish and release | open |
 
 ## Decisions
@@ -38,3 +38,7 @@ Where the work stands. The branch is `release/1.0`; `main` is untouched until th
 - With both rings closed, the city ring, the yard and the airfield: heaviest tile 25,224 as before, 14.93 M of vegetation, 484 / 645 / 727 slots,
   tree line 160 m, 419 signs and none on a carriageway.
 - Looks: 285 parts, 24 vinyls, 13.7 MB as an asset before compression.
+- Rivals over every course, 235 drives: all arrive, 230 without being put back once (97.9 %). `Measure Rivals`.
+- Career, simulated: weak 14.9 h, ordinary 13.2 h, strong 12.3 h to level 50. No race driven twice for money.
+- `Validate Career`: 90 events, 40 challenges, no faults.
+- Race tunes: -20 to -22 dB, 3 to 4 dB over the country's tunes. No gaps in the music over eleven races.
