@@ -106,6 +106,12 @@ namespace Horizon.World
         /// </summary>
         public int Flips;
 
+        /// <summary>
+        /// Triangles whose corners disagree about their trunk. Must be zero — see
+        /// <see cref="VegetationMeshBuffer.ToFarMesh"/>.
+        /// </summary>
+        public int TornTriangles;
+
         /// <summary>Closest any plant came to the centreline. Nothing should ever be on the asphalt.</summary>
         public float ClosestToRoad = float.MaxValue;
 
@@ -165,6 +171,7 @@ namespace Horizon.World
             Triangles += other.Triangles;
             SwayingVertices += other.SwayingVertices;
             Flips += other.Flips;
+            TornTriangles += other.TornTriangles;
             ClosestToRoad = Mathf.Min(ClosestToRoad, other.ClosestToRoad);
             ClosestToStreet = Mathf.Min(ClosestToStreet, other.ClosestToStreet);
         }
@@ -1253,7 +1260,9 @@ namespace Horizon.World
             // tile — the largest single line in the draw-call budget, larger than the town's.
             buffer.MergeTinted(PlantMeshes.FoliageTints());
 
-            return buffer.ToFarMesh(meshName, stats.Submeshes, out frame);
+            Mesh mesh = buffer.ToFarMesh(meshName, stats.Submeshes, out frame);
+            stats.TornTriangles = mesh != null ? VegetationMeshBuffer.CountTornTriangles(mesh) : 0;
+            return mesh;
         }
 
         /// <summary>

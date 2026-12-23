@@ -10472,6 +10472,24 @@ namespace Horizon.EditorTools
         }
 
         /// <summary>
+        /// Asks the finished meshes whether every triangle of a baked plant has one trunk. No still picture
+        /// shows it when one does not: the tree is torn across the screen for the single frame in which the
+        /// edge of the near field passes it. <c>Measure Flicker</c> is the other half.
+        /// </summary>
+        private static void ValidateFarPlants(VegetationStats stats)
+        {
+            if (stats.TornTriangles > 0)
+            {
+                Debug.LogError($"[Horizon] {stats.TornTriangles} triangles of baked plants have corners that "
+                             + "disagree about their trunk. Each is a splinter across the screen whenever the "
+                             + "near field passes it. See VegetationMeshBuffer.ToFarMesh.");
+                return;
+            }
+
+            Debug.Log("[Horizon] Far plants: every triangle has one trunk.");
+        }
+
+        /// <summary>
         /// Whether any face had to be turned round on its way into a mesh buffer.
         ///
         /// Zero is the only acceptable answer and it costs nothing to ask. The correction happens either
@@ -11872,6 +11890,7 @@ namespace Horizon.EditorTools
             }
 
             ReportWindingFlips("Vegetation", stats.Flips);
+            ValidateFarPlants(stats);
         }
 
         /// <summary>

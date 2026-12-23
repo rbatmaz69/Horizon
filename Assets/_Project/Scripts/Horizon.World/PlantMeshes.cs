@@ -135,14 +135,14 @@ namespace Horizon.World
 
         private int swayingVertices;
 
-        // The way from each vertex to its own plant's trunk, in plan, and the plants themselves. Only the
+        // Where each vertex's own plant has its trunk, in plan, and the plants themselves. Only the
         // vegetation tiles ask for either. See NearFieldRenderer.
-        private List<Vector2> toTrunk;
+        private List<Vector2> trunks;
         private List<NearPlantRecord> near;
         private int lastSubmesh;
 
-        /// <summary>Far enough that nothing carrying it is ever inside the near field.</summary>
-        private static readonly Vector2 NoTrunk = new Vector2(30000f, 30000f);
+        /// <summary>What anything that is not a plant carries instead.</summary>
+        private static readonly Vector2 NoTrunk = Vector2.positiveInfinity;
 
         public VegetationMeshBuffer(int submeshCount)
         {
@@ -376,7 +376,7 @@ namespace Horizon.World
         public void CollectNear(List<NearPlantRecord> records)
         {
             near = records;
-            toTrunk = new List<Vector2>(8192);
+            trunks = new List<Vector2>(8192);
         }
 
         /// <summary>
@@ -427,24 +427,24 @@ namespace Horizon.World
             float tall = height;
 
             // Horizon/FarPlant darkens an underside itself, so that two faces can share a corner.
-            bool far = toTrunk != null;
+            bool far = trunks != null;
             Occlude(mark, (position, normal) =>
                 Mathf.Lerp(0.66f, 1f, Mathf.Clamp01(Vector3.Dot(position - foot, axis) / tall))
                 * (far ? 1f : Mathf.Lerp(0.72f, 1f, Mathf.Clamp01(normal.y + 1f))));
 
-            if (toTrunk == null)
+            if (trunks == null)
             {
                 return;
             }
 
-            while (toTrunk.Count < mark)
+            while (trunks.Count < mark)
             {
-                toTrunk.Add(NoTrunk);
+                trunks.Add(NoTrunk);
             }
 
             for (int i = mark; i < vertices.Count; i++)
             {
-                toTrunk.Add(new Vector2(place.Position.x - vertices[i].x, place.Position.z - vertices[i].z));
+                trunks.Add(new Vector2(place.Position.x, place.Position.z));
             }
         }
 
@@ -805,6 +805,12 @@ namespace Horizon.World
         /// side. Whatever it hangs on has to be put there and scaled by that.
         ///
         /// <para>A step is a sixty-four-thousandth of the tile, which is three millimetres.</para>
+        ///
+        /// <para><b>Every corner of a plant carries the trunk itself, and never the way to it.</b> It used to
+        /// carry the way, in half floats, and each corner added its own rounded place to it: they came out three
+        /// millimetres apart. Whenever the edge of the near field passed between them, some corners of a tree
+        /// were folded away and the rest were not, and a triangle was drawn from the tree to the corner of the
+        /// screen for one frame. It was reported from a phone as fragments flashing up while driving.</para>
         /// </summary>
         public Mesh ToFarMesh(string meshName, List<int> usedSubmeshes, out Vector4 frame)
         {
@@ -833,15 +839,17 @@ namespace Horizon.World
             for (int i = 0; i < vertices.Count; i++)
             {
                 Vector3 at = (vertices[i] - middle) * (32767f / half);
-                Vector2 away = i < toTrunk.Count ? toTrunk[i] : NoTrunk;
+                Vector2 trunk = i < trunks.Count ? trunks[i] : NoTrunk;
+                bool plant = !float.IsInfinity(trunk.x);
                 var vertex = new FarVertex
                 {
                     X = (short)Mathf.RoundToInt(at.x),
                     Y = (short)Mathf.RoundToInt(at.y),
                     Z = (short)Mathf.RoundToInt(at.z),
                     Colour = colours[i],
-                    ToTrunkX = Mathf.FloatToHalf(away.x),
-                    ToTrunkZ = Mathf.FloatToHalf(away.y),
+                    W = plant ? short.MaxValue : (short)0,
+                    TrunkX = plant ? Fraction((trunk.x - middle.x) / half) : (short)0,
+                    TrunkZ = plant ? Fraction((trunk.y - middle.z) / half) : (short)0,
                 };
 
                 if (!known.TryGetValue(vertex, out place[i]))
@@ -866,7 +874,7 @@ namespace Horizon.World
             mesh.SetVertexBufferParams(packed.Count,
                 new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.SNorm16, 4),
                 new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4),
-                new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float16, 2));
+                new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.SNorm16, 2));
             mesh.SetVertexBufferData(packed, 0, 0, packed.Count);
 
             mesh.subMeshCount = usedSubmeshes.Count;
@@ -884,6 +892,40 @@ namespace Horizon.World
             mesh.bounds = whole;
             Object.DestroyImmediate(sorted);
             return mesh;
+        }
+
+        private static short Fraction(float of) =>
+            (short)Mathf.RoundToInt(Mathf.Clamp(of, -1f, 1f) * short.MaxValue);
+
+        /// <summary>
+        /// How many triangles of a mesh from <see cref="ToFarMesh"/> have corners that do not agree about their
+        /// trunk. One is a splinter across the screen; see there.
+        /// </summary>
+        public static int CountTornTriangles(Mesh mesh)
+        {
+            using Mesh.MeshDataArray all = Mesh.AcquireReadOnlyMeshData(mesh);
+            Mesh.MeshData data = all[0];
+            var corners = data.GetVertexData<FarVertex>();
+            int torn = 0;
+            for (int slot = 0; slot < data.subMeshCount; slot++)
+            {
+                using var indices = new Unity.Collections.NativeArray<int>(
+                    data.GetSubMesh(slot).indexCount, Unity.Collections.Allocator.Temp);
+                data.GetIndices(indices, slot);
+                for (int i = 0; i < indices.Length; i += 3)
+                {
+                    FarVertex a = corners[indices[i]];
+                    FarVertex b = corners[indices[i + 1]];
+                    FarVertex c = corners[indices[i + 2]];
+                    if (a.W != b.W || a.W != c.W || a.TrunkX != b.TrunkX || a.TrunkX != c.TrunkX
+                        || a.TrunkZ != b.TrunkZ || a.TrunkZ != c.TrunkZ)
+                    {
+                        torn++;
+                    }
+                }
+            }
+
+            return torn;
         }
 
         /// <summary>
@@ -934,12 +976,12 @@ namespace Horizon.World
             public short Z;
             public short W;
             public Color32 Colour;
-            public ushort ToTrunkX;
-            public ushort ToTrunkZ;
+            public short TrunkX;
+            public short TrunkZ;
 
             public bool Equals(FarVertex other) =>
-                X == other.X && Y == other.Y && Z == other.Z
-                && ToTrunkX == other.ToTrunkX && ToTrunkZ == other.ToTrunkZ
+                X == other.X && Y == other.Y && Z == other.Z && W == other.W
+                && TrunkX == other.TrunkX && TrunkZ == other.TrunkZ
                 && Colour.r == other.Colour.r && Colour.g == other.Colour.g
                 && Colour.b == other.Colour.b && Colour.a == other.Colour.a;
 
@@ -951,7 +993,7 @@ namespace Horizon.World
                 {
                     int hash = X * 73856093 ^ Y * 19349663 ^ Z * 83492791;
                     hash = hash * 31 + (Colour.r | Colour.g << 8 | Colour.b << 16 | Colour.a << 24);
-                    return hash * 31 + (ToTrunkX | ToTrunkZ << 16);
+                    return hash * 31 + ((ushort)TrunkX | TrunkZ << 16);
                 }
             }
         }

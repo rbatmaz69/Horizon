@@ -3,7 +3,7 @@
 //
 // Flat shading wants a normal per face, and a normal per vertex means that no two triangles can share one.
 // Forty million vertices of that were two thirds of the app and of the memory it took. The face is worked
-// out in the fragment instead, so a corner is stored once: place, colour and the way to its own trunk, in
+// out in the fragment instead, so a corner is stored once: place, colour and where its own trunk stands, in
 // sixteen bytes. VegetationMeshBuffer.ToFarMesh writes them. Its places are fractions of the tile, and the
 // transform it hangs on puts them back.
 Shader "Horizon/FarPlant"
@@ -57,7 +57,7 @@ Shader "Horizon/FarPlant"
             {
                 float4 positionOS : POSITION;
                 float4 colour     : COLOR;
-                float2 toTrunk    : TEXCOORD0;
+                float2 trunk      : TEXCOORD0;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -85,7 +85,7 @@ Shader "Horizon/FarPlant"
                 float3 swayed = HorizonSway(position.positionWS, input.colour.a);
 
                 output.positionCS = HorizonNearSwap(
-                    TransformWorldToHClip(swayed), position.positionWS, input.toTrunk);
+                    TransformWorldToHClip(swayed), input.trunk, input.positionOS.w);
                 output.positionWS = swayed;
                 output.fromEye = swayed - GetCameraPositionWS();
                 output.colour = input.colour;
@@ -103,7 +103,8 @@ Shader "Horizon/FarPlant"
                 // The face this pixel is on, from how the position changes across it: exact, because a triangle
                 // is flat. From the eye and not from the world's origin, which is thirteen kilometres off and
                 // would leave millimetres of a float to take a difference of.
-                float3 normal = normalize(cross(ddy(input.fromEye), ddx(input.fromEye)));
+                float3 normal = HorizonSafeNormalize(
+                    cross(ddy(input.fromEye), ddx(input.fromEye)), float3(0.0, 1.0, 0.0));
 
                 // Which way round a derivative runs depends on the graphics API. What is drawn faces the eye.
                 normal = dot(normal, input.fromEye) > 0.0 ? -normal : normal;
@@ -179,7 +180,7 @@ Shader "Horizon/FarPlant"
                 // Read here only so the shadow can sway with the tree. Without it the wind moves the
                 // canopy and leaves its shadow standing, which is worse than no wind at all.
                 float4 colour     : COLOR;
-                float2 toTrunk    : TEXCOORD0;
+                float2 trunk      : TEXCOORD0;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -219,8 +220,7 @@ Shader "Horizon/FarPlant"
                     output.positionCS.z = max(output.positionCS.z, UNITY_NEAR_CLIP_VALUE);
                 #endif
 
-                output.positionCS = HorizonNearSwap(output.positionCS,
-                    TransformObjectToWorld(input.positionOS.xyz), input.toTrunk);
+                output.positionCS = HorizonNearSwap(output.positionCS, input.trunk, input.positionOS.w);
                 return output;
             }
 
@@ -261,7 +261,7 @@ Shader "Horizon/FarPlant"
 
                 // As in the shadow pass: depth has to agree with what was drawn.
                 float4 colour     : COLOR;
-                float2 toTrunk    : TEXCOORD0;
+                float2 trunk      : TEXCOORD0;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -281,8 +281,8 @@ Shader "Horizon/FarPlant"
                 float3 positionWS = HorizonSway(
                     TransformObjectToWorld(input.positionOS.xyz), input.colour.a);
 
-                output.positionCS = HorizonNearSwap(TransformWorldToHClip(positionWS),
-                    TransformObjectToWorld(input.positionOS.xyz), input.toTrunk);
+                output.positionCS = HorizonNearSwap(
+                    TransformWorldToHClip(positionWS), input.trunk, input.positionOS.w);
                 return output;
             }
 

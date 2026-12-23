@@ -43,14 +43,16 @@ float3 HorizonSway(float3 positionWS, float alpha)
 // --- Near and far.
 //
 // xyz = the eye, w = the radius inside which NearFieldRenderer draws detailed plants. A baked plant
-// carries, on every vertex, the way from there to its own trunk, so all of it asks about one point and
-// goes at once. Anything that is not a plant carries an offset of thousands of metres and never does.
+// carries, on every vertex, where its own trunk stands, as a share of the tile's box. The same bits on every
+// corner give the same answer on every corner, so all of it goes at once. Never work the trunk out from the
+// vertex: two corners that disagree by a millimetre are a triangle across the whole screen for one frame.
+// plant is nought on whatever is not one, and that never goes.
 float4 _HorizonNearCentre;
 
-float4 HorizonNearSwap(float4 positionCS, float3 positionWS, float2 toTrunk)
+float4 HorizonNearSwap(float4 positionCS, float2 trunk, float plant)
 {
-    float2 away = positionWS.xz + toTrunk - _HorizonNearCentre.xz;
-    bool inside = dot(away, away) < _HorizonNearCentre.w * _HorizonNearCentre.w;
+    float2 away = TransformObjectToWorld(float3(trunk.x, 0.0, trunk.y)).xz - _HorizonNearCentre.xz;
+    bool inside = plant > 0.5 && dot(away, away) < _HorizonNearCentre.w * _HorizonNearCentre.w;
 
     // Every vertex of the triangle on one point outside the frustum: nothing is rasterised.
     return inside ? float4(2.0, 2.0, 2.0, 1.0) : positionCS;
@@ -62,6 +64,13 @@ float4 HorizonNearSwap(float4 positionCS, float3 positionWS, float2 toTrunk)
 // thicker the further off, so fields fill and treetops and hillsides stand out of it. Measured from the eye
 // and not from a height, because the valleys of this world are at eight hundred metres and at none.
 float4 _HorizonMist;
+
+// normalize() of nothing is not a number, and one such pixel is a flashing block once bloom has spread it.
+float3 HorizonSafeNormalize(float3 v, float3 otherwise)
+{
+    float squared = dot(v, v);
+    return squared > 1e-20 ? v * rsqrt(squared) : otherwise;
+}
 
 half3 HorizonMist(half3 colour, float3 positionWS)
 {
