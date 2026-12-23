@@ -1336,7 +1336,7 @@ is not. So the instanced path itself has to be looked at in Play mode.
 ## What the app weighs
 
 Meshes were nineteen twentieths of the app: 1.3 GB unpacked, and the baked plants were a gigabyte of it, with
-24 bytes a corner and three corners to every facet. They are 454 MB now, and the pictures are the same.
+24 bytes a corner and three corners to every facet. They are 454 MB now, and the pictures are the same. The APK went from 583 MB to 278.
 
 - **`Horizon/FarPlant` works a facet's normal out from the pixels next to it**, so a baked plant carries none and its
   corners are shared. A corner is 16 bytes: a place as a share of the tile's own box, a colour, the way to its trunk.
