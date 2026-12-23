@@ -40,6 +40,7 @@ namespace Horizon.EditorTools
         private IEnumerator Run()
         {
             AudioListener.volume = 0f;
+            ExceptionWatch.Begin();
             Time.maximumDeltaTime = 1f;
             CareerBook.Use(new CareerState());
             StartScreen start = null;
@@ -184,6 +185,7 @@ namespace Horizon.EditorTools
                 yield return null;
             }
 
+            wrong += ExceptionWatch.End();
             Debug.Log($"[Free] finished, {wrong} wrong");
             Time.captureDeltaTime = 0f;
             EditorApplication.Exit(wrong == 0 ? 0 : 3);

@@ -45,6 +45,7 @@ namespace Horizon.EditorTools
         private IEnumerator Run()
         {
             AudioListener.volume = 0f;
+            ExceptionWatch.Begin();
             Application.targetFrameRate = 60;
             var state = new CareerState();
             CareerBook.Use(state);
@@ -156,6 +157,7 @@ namespace Horizon.EditorTools
                 && PlayerChoices.WeatherForNow == null && !PlayerVehicle.Current.HeldOnLine);
             Check("and the career can be raced again", race.Begin(EventCatalog.Find("c1.first")));
 
+            wrong += ExceptionWatch.End();
             Debug.Log($"[Room] finished, {wrong} wrong");
             EditorApplication.Exit(wrong == 0 ? 0 : 3);
         }

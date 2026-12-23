@@ -38,6 +38,7 @@ namespace Horizon.EditorTools
         private IEnumerator Run()
         {
             AudioListener.volume = 0f;
+            ExceptionWatch.Begin();
             Time.maximumDeltaTime = 1f;
             CareerBook.Use(new CareerState());
             var start = Get<StartScreen>();
@@ -147,6 +148,7 @@ namespace Horizon.EditorTools
             Check("the career reads back as it was written",
                 copy.Credits == state.Credits && copy.Reputation == state.Reputation && copy.Cars.Count == state.Cars.Count);
 
+            wrong += ExceptionWatch.End();
             Debug.Log($"[Flow] finished, {wrong} wrong");
             Time.captureDeltaTime = 0f;
             EditorApplication.Exit(wrong == 0 ? 0 : 3);
