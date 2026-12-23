@@ -230,8 +230,9 @@ namespace Horizon.Game
             yourCar.text = CarWords(spec);
             Lock closed = CareerRules.LockOf(state, spec);
             bool ready = closed.Open && director != null && director.CanStart(spec);
-            go.interactable = ready;
-            goLabel.text = ready ? UiText.Of("Start") : closed.Open ? UiText.Of("The road is closed") : CareerBook.Words(closed);
+            bool shared = NetSession.Current != null && NetSession.Current.InRoom;
+            go.interactable = ready && !shared;
+            goLabel.text = shared ? UiText.Of("Leave the shared game first") : ready ? UiText.Of("Start") : closed.Open ? UiText.Of("The road is closed") : CareerBook.Words(closed);
             difficulty.text = UiText.Of(PlayerChoices.DifficultyNames[(int)PlayerChoices.Difficulty]);
         }
 

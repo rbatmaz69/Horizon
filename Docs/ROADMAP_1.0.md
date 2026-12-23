@@ -16,8 +16,8 @@ Where the work stands. The branch is `release/1.0`; `main` is untouched until th
 | 9 Living world | done |
 | 10 Events and balance | done |
 | 11 Sound | done |
-| 12 LAN races | in progress |
-| 13 Polish and release | open |
+| 12 LAN races | done |
+| 13 Polish and release | in progress |
 
 ## Decisions
 
@@ -42,3 +42,5 @@ Where the work stands. The branch is `release/1.0`; `main` is untouched until th
 - Career, simulated: weak 14.9 h, ordinary 13.2 h, strong 12.3 h to level 50. No race driven twice for money.
 - `Validate Career`: 90 events, 40 challenges, no faults.
 - Race tunes: -20 to -22 dB, 3 to 4 dB over the country's tunes. No gaps in the music over eleven races.
+- `Validate Shared Races`: 200 pairs of races between eight devices with a fifth to two fifths of all packets lost: every device has the same
+  result, green is agreed on to 16 ms. `Drive a Shared Race`: a full room as host and as guest through the pages, 0 wrong.

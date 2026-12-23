@@ -78,10 +78,13 @@ namespace Horizon.Racing
         }
 
         /// <summary>The same for a car whose place is known already.</summary>
-        public bool Move(float at, float across, float along, float dt, float now, int laps)
+        public bool Move(float at, float across, float along, float dt, float now, int laps) =>
+            Move(at, across, along, dt, now, laps, Total + route.Delta(At, at));
+
+        private bool Move(float at, float across, float along, float dt, float now, int laps, float total)
         {
             float before = Total;
-            Total += route.Delta(At, at);
+            Total = total;
             At = at;
             Across = across;
             backwards = along < -2f ? backwards + dt : 0f;
@@ -116,6 +119,36 @@ namespace Horizon.Racing
             }
 
             return true;
+        }
+
+        /// <summary>
+        /// For a car on another device, which times itself: how far it says it is, and when it came in, or nought.
+        /// </summary>
+        public void Hear(float total, float home, bool gone, float dt, float now, int laps)
+        {
+            if (Finished || Out)
+            {
+                return;
+            }
+
+            if (home > 0f)
+            {
+                Total = Furthest = laps * route.LapLength;
+                LapsDone = laps;
+                Time = home;
+                Finished = true;
+                return;
+            }
+
+            if (gone)
+            {
+                KnockOut(now);
+                return;
+            }
+
+            // It is not home until it says so, however far a guess at its speed has carried it.
+            total = Mathf.Min(total, laps * route.LapLength - 0.5f);
+            Move(route.Wrap(route.StartAt + total), 0f, 0f, dt, now, laps, total);
         }
 
         public void KnockOut(float now)

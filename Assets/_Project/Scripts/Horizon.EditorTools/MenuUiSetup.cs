@@ -203,6 +203,7 @@ namespace Horizon.EditorTools
                 null, panels, start, menu, multiplayer.Status, multiplayer.Name, multiplayer.Hosts,
                 multiplayer.HostLabels, multiplayer.Address, room.Status, room.Name, room.Players,
                 room.PlayerLabels);
+            BuildSharedRaceCard(room.Panel, box, together);
             EditorUtility.SetDirty(together);
 
             ScreenFade fade = BuildFade(canvas);
@@ -798,6 +799,8 @@ namespace Horizon.EditorTools
         /// into one are different questions, and a page that answered both would have half its rows
         /// greyed out at any moment.</para>
         /// </summary>
+        private const float PlayerRowHeight = 48f;
+
         private static RoomPage BuildRoomPage(RectTransform parent, Sprite box)
         {
             var page = new RoomPage();
@@ -807,9 +810,9 @@ namespace Horizon.EditorTools
             page.Status.color = new Color(1f, 1f, 1f, 0.72f);
             page.Status.horizontalOverflow = HorizontalWrapMode.Wrap;
 
-            // Three visible rather than four, to pay for the name field below. It scrolls, and eight
-            // rows was never going to fit on a page that also has to carry a way out and a way on.
-            RectTransform list = TouchUiSetup.ScrollList(page.Panel, "Players", 4);
+            // Low rows, because after a race this is the table and all eight have to be seen at once.
+            RectTransform list = TouchUiSetup.ScrollList(page.Panel, "Players", 5);
+            list.GetComponent<VerticalLayoutGroup>().spacing = 6f;
             page.Players = new Button[NetProtocol.MaxPeers];
             page.PlayerLabels = new Text[NetProtocol.MaxPeers];
 
@@ -822,6 +825,8 @@ namespace Horizon.EditorTools
                 // it is the same shape, the same height and the same tint as every other row in this
                 // menu — a Text on a panel would be the one row on any page that looked different.
                 page.Players[i].interactable = false;
+                SetHeight(page.Players[i].gameObject, PlayerRowHeight);
+                page.PlayerLabels[i].fontSize = 26;
 
                 // And off until there is somebody to name. Same finding as the host list above.
                 page.Players[i].gameObject.SetActive(false);
@@ -836,12 +841,10 @@ namespace Horizon.EditorTools
             // The point of being in a room, and it is the accent button for that reason. It was not
             // here at first and the way out was Back and then Drive from the front page — two people
             // sat in a room they could both see and neither could start.
-            page.Drive = TouchUiSetup.MenuButton(page.Panel, "Drive", box, "Drive");
+            Button[] ways = ButtonRow(page.Panel, box, TouchUiSetup.MenuRowHeight, "Drive", "Drive", "Leave", "Leave the game");
+            page.Drive = ways[0];
             Accent(page.Drive);
-
-            // Side by side, so the page keeps the height it had. The room page stands at 930 units
-            // against the thousand ValidatePageHeights allows, and a sixth full row would put it over.
-            page.Leave = TouchUiSetup.MenuButton(page.Panel, "Leave", box, "Leave the game");
+            page.Leave = ways[1];
             Heading(page.Panel, "In this room");
             ToTheFoot(page.Panel, list);
             page.Back = BackButton(page.Panel, box);

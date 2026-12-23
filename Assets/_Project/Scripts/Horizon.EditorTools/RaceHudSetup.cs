@@ -38,7 +38,7 @@ namespace Horizon.EditorTools
 
             RectTransform track = Panel(board, "Track", box, new Color(1f, 1f, 1f, 0.20f), new Vector2(0.5f, 0f),
                 new Vector2(560f, 6f), new Vector2(0f, 16f));
-            var marks = new RectTransform[6];
+            var marks = new RectTransform[8];
             Sprite disc = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/_Project/Art/UI/UI_Disc.png");
             // The player last, or a rival alongside covers them.
             for (int i = marks.Length - 1; i >= 0; i--)

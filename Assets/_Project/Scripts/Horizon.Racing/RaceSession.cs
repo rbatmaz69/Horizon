@@ -48,7 +48,7 @@ namespace Horizon.Racing
         public float Now { get; private set; }
 
         /// <summary>3, 2, 1 while the lights count, and nought once they are green.</summary>
-        public int Count => Phase == RacePhase.Lights ? Mathf.Clamp(Mathf.CeilToInt(lightsFor - lights), 1, 3) : 0;
+        public int Count => Phase == RacePhase.Lights && lightsFor - lights < 3.5f ? Mathf.Clamp(Mathf.CeilToInt(lightsFor - lights), 1, 3) : 0;
 
         public DriftScore Drift { get; } = new DriftScore();
         public int ClosePasses { get; private set; }
@@ -115,6 +115,49 @@ namespace Horizon.Racing
 
         /// <summary>The clock as the player sees it: a motorway run takes off what close passes earned.</summary>
         public float Clock => Mode == RaceMode.Highway ? Mathf.Max(0f, Now - ClosePasses * PassWorth) : Now;
+
+        /// <summary>
+        /// The same against a clock that is not this session's to run: seconds since green, below nought before it.
+        /// </summary>
+        public void TickTo(float sinceGreen)
+        {
+            if (Phase == RacePhase.Lights)
+            {
+                lights = lightsFor + sinceGreen;
+                if (sinceGreen >= 0f)
+                {
+                    Phase = RacePhase.Running;
+                    Green?.Invoke();
+                }
+            }
+            else if (Phase == RacePhase.Running)
+            {
+                Now = Mathf.Max(Now, sinceGreen);
+            }
+        }
+
+        /// <summary>What a car on another device says about itself.</summary>
+        public void Hear(int racer, float total, float home, bool gone, float dt)
+        {
+            if (Phase == RacePhase.Running)
+            {
+                bool was = trackers[racer].Out;
+                trackers[racer].Hear(total, home, gone, dt, Now, Laps);
+                if (trackers[racer].Out && !was)
+                {
+                    KnockedOut?.Invoke(racer);
+                }
+            }
+        }
+
+        /// <summary>Over, whoever is still out there.</summary>
+        public void Stop()
+        {
+            if (Phase != RacePhase.Over)
+            {
+                End();
+            }
+        }
 
         /// <summary>Counts the lights and the clock. Called first in a step.</summary>
         public void Tick(float dt)

@@ -414,7 +414,6 @@ namespace Horizon.Game
               "Suche Spiele in diesem Netz.\nBeide Geräte müssen im selben WLAN sein." },
             { "That game is running a different version of Horizon.\nBoth of you need the same build.",
               "Dort läuft eine andere Version von Horizon.\nIhr braucht beide dieselbe." },
-            { "That game speaks a different protocol.", "Dort läuft eine unpassende Version." },
             { "That game is full.", "Das Spiel ist voll." },
             { "different version", "andere Version" },
             { "hosting", "Gastgeber" },

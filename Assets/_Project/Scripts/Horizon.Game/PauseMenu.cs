@@ -215,8 +215,10 @@ namespace Horizon.Game
 
             // Zero stops FixedUpdate, and the whole vehicle lives there. The input router and the
             // widgets deliberately run on unscaled time so they keep working while this is zero.
-            Time.timeScale = value ? 0f : 1f;
-            AudioListener.pause = value;
+            // A race against other devices does not stop for a menu on one of them.
+            bool still = value && !RaceDirector.KeepsRunning;
+            Time.timeScale = still ? 0f : 1f;
+            AudioListener.pause = still;
 
             if (pauseButton != null)
             {

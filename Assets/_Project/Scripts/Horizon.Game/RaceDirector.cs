@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Horizon.Atmosphere;
 using Horizon.Career;
 using Horizon.Core;
+using Horizon.Net;
 using Horizon.Racing;
 using Horizon.Vehicle;
 using UnityEngine;
@@ -32,7 +33,7 @@ namespace Horizon.Game
     /// watches the rules and books what was won. The rules themselves are <see cref="RaceSession"/>'s.
     /// </summary>
     [DefaultExecutionOrder(-20)]
-    public sealed class RaceDirector : MonoBehaviour
+    public sealed partial class RaceDirector : MonoBehaviour
     {
         private const float LightsSeconds = 3.4f;
         private const float RollOutSeconds = 2.4f;
@@ -148,7 +149,7 @@ namespace Horizon.Game
         /// <summary>Starts an event from its first leg, wherever the player is.</summary>
         public bool Begin(EventSpec spec)
         {
-            if (!Find() || !CanStart(spec))
+            if (!Find() || !CanStart(spec) || (NetSession.Current != null && NetSession.Current.InRoom))
             {
                 return false;
             }
@@ -163,7 +164,7 @@ namespace Horizon.Game
 
         public void Restart()
         {
-            if (Event != null)
+            if (Event != null && !Shared)
             {
                 Begin(Event);
             }
@@ -193,11 +194,11 @@ namespace Horizon.Game
             FreeRoam.Current?.Release();
             Route = RouteOf(leg == 1 && !string.IsNullOrEmpty(Event.SecondRoute) ? Event.SecondRoute : Event.Route);
             RaceMode mode = ModeOfLeg;
-            int rivals = EventSpec.FieldIn(mode) ? Mathf.Min(Event.IsBoss ? 1 : Event.Rivals, FieldLimit()) : 0;
+            int rivals = Shared ? room.Race.Count - 1 : EventSpec.FieldIn(mode) ? Mathf.Min(Event.IsBoss ? 1 : Event.Rivals, FieldLimit()) : 0;
             Session = new RaceSession(Route, mode, LapsOn(Event, Route), rivals + 1);
             Session.Ended += OnEnded;
             Session.Green += OnGreen;
-            RivalsDriving = rivals;
+            RivalsDriving = Shared ? 0 : rivals;
 
             fade?.Cut();
             start?.EnterRace();
@@ -217,8 +218,16 @@ namespace Horizon.Game
             }
 
             float wet = Event.Weather == (int)WeatherPreset.Rain ? 0.82f : 1f;
-            PlacePlayer(rivals, wet);
-            PlaceRivals(rivals, wet, mode);
+            PlacePlayer(Shared ? room.Race.SlotOf(room.LocalPeerId) : rivals, wet);
+            if (Shared)
+            {
+                PlaceOthers();
+            }
+            else
+            {
+                PlaceRivals(rivals, wet, mode);
+            }
+
             SetMedals(mode, wet);
 
             CloseShifts = 0;
@@ -237,7 +246,7 @@ namespace Horizon.Game
             }
 
             vehicle.Impacted += OnImpact;
-            Session.StartLights(LightsSeconds);
+            Session.StartLights(Shared ? Mathf.Max(0.02f, -SinceGreen()) : LightsSeconds);
             menu?.Resume();
             rig?.SnapToTarget();
             MapRoute.ShowCourse(Route);
@@ -274,7 +283,7 @@ namespace Horizon.Game
             }
 
             ownProfile = new SpeedProfile(Route, used, 0.88f, wet);
-            Route.GridSlot(slot, out float at, out float across);
+            Route.GridSlot(slot, out float at, out float across, Shared ? SharedRow : 5.5f);
             Put(at, across, 0f);
             Session.PlaceOnGrid(0, at, across);
             vehicle.HeldOnLine = Session.Mode != RaceMode.Drag;
@@ -463,7 +472,15 @@ namespace Horizon.Game
             }
 
             float dt = Time.fixedDeltaTime;
-            Session.Tick(dt);
+            if (Shared)
+            {
+                Session.TickTo(SinceGreen());
+            }
+            else
+            {
+                Session.Tick(dt);
+            }
+
             bool racing = Session.Phase == RacePhase.Running || Session.Phase == RacePhase.Over;
             Vector3 eye = vehicle.transform.position;
             See(eye);
@@ -488,7 +505,11 @@ namespace Horizon.Game
                     CarLength), dt * 2f);
             }
 
-            if (skills != null)
+            if (Shared)
+            {
+                FollowOthers(dt, eye);
+            }
+            else if (skills != null)
             {
                 skills.RivalTow = tow;
             }
@@ -563,6 +584,7 @@ namespace Horizon.Game
 
         private void Update()
         {
+            LookAtRoom();
             if (CanReset && Horizon.Input.RaceKeys.ResetPressed && Time.timeScale > 0f)
             {
                 ResetCar();
@@ -629,6 +651,15 @@ namespace Horizon.Game
 
         private void ShowResult()
         {
+            if (Shared)
+            {
+                GiveBack();
+                Session = null;
+                Shared = false;
+                ShowRoom();
+                return;
+            }
+
             RaceReport report = Tell();
             Report = report;
             RaceSession over = Session;
@@ -778,8 +809,15 @@ namespace Horizon.Game
                 return;
             }
 
+            if (Shared && room != null)
+            {
+                RaceTracker own = Session.Of(0);
+                room.Race.Tell(room.LocalPeerId, RacerState.Gone, own.Total, 0f, 0u, NetSession.Clock);
+            }
+
             GiveBack();
             Session = null;
+            Shared = false;
             Left?.Invoke();
             menu?.Resume();
         }

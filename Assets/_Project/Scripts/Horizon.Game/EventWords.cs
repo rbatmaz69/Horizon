@@ -50,13 +50,14 @@ namespace Horizon.Game
             return laps > 1 ? string.Format(UiText.Of("{0} laps"), laps) + "  ·  " + length : length;
         }
 
+        public static string TrafficOf(RaceTraffic traffic) =>
+            traffic == RaceTraffic.None ? "Road closed" : traffic == RaceTraffic.Light ? "Light traffic" : "Busy traffic";
+
         public static string Conditions(EventSpec spec)
         {
             int minutes = Mathf.RoundToInt(spec.Hours * 60f) % 1440;
-            string traffic = spec.Traffic == RaceTraffic.None ? "Road closed"
-                : spec.Traffic == RaceTraffic.Light ? "Light traffic" : "Busy traffic";
             return $"{minutes / 60:00}:{minutes % 60:00}  ·  " + UiText.Of(PlayerChoices.WeatherNames[spec.Weather])
-                   + "  ·  " + UiText.Of(traffic);
+                   + "  ·  " + UiText.Of(TrafficOf(spec.Traffic));
         }
 
         /// <summary>What the three stars are for.</summary>

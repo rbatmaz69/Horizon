@@ -2069,6 +2069,7 @@ namespace Horizon.EditorTools
 
                 VehicleBodySet bodySet = carObject.AddComponent<VehicleBodySet>();
                 ContactShade shade = CreateContactShade(carObject, bodySet, null, filters, materials);
+                CarDresser dresser = CreateDresser(carObject, null, remote: true);
                 HorizonAssetUtility.Configure(bodySet, serialized =>
                 {
                     SerializedProperty array = serialized.FindProperty("bodies");
@@ -2089,6 +2090,7 @@ namespace Horizon.EditorTools
                     HorizonAssetUtility.SetObjectArray(serialized, "paints", materials.CarPaints);
                     HorizonAssetUtility.SetObjectArray(serialized, "wheelFilters", filters);
                     serialized.FindProperty("shade").objectReferenceValue = shade;
+                    serialized.FindProperty("dresser").objectReferenceValue = dresser;
 
                     // controller, lights, hull and engineAudio are deliberately left null. See the
                     // remarks above, and VehicleBodySet.Select, which checks each of them.

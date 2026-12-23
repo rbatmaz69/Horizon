@@ -479,6 +479,56 @@ namespace Horizon.EditorTools
             Register(list, MenuPage.RacePaused, column);
         }
 
+        // --- A race with the room ----------------------------------------------------------------------------
+
+        private static void BuildSharedRaceCard(RectTransform column, Sprite box, MultiplayerScreen screen)
+        {
+            RectTransform card = Card(column, box, "RaceCard", 880f);
+            Text title = Words(card, 42, 54f, Color.white, true);
+            Text detail = Words(card, 26, 34f, Soft);
+            string[] rows = { "Course", "Laps", "Class", "Hour", "Weather", "Traffic" };
+            var values = new Text[rows.Length];
+            var arrows = new Button[rows.Length * 2];
+            for (int i = 0; i < rows.Length; i++)
+            {
+                RectTransform row = TouchUiSetup.Panel(card, rows[i], box, TouchUiSetup.MenuTint,
+                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(560f, 76f), Vector2.zero);
+                TouchUiSetup.Row(row.gameObject, 76f);
+                Text name = TouchUiSetup.Label(row, rows[i], 28);
+                name.alignment = TextAnchor.MiddleLeft;
+                Inset(name, 34f, 0f, 0f, 0f);
+                values[i] = TouchUiSetup.Label(row, "—", 28);
+                values[i].alignment = TextAnchor.MiddleCenter;
+                Inset(values[i], 330f, 0f, 104f, 0f);
+                values[i].resizeTextForBestFit = true;
+                values[i].resizeTextMinSize = 20;
+                values[i].resizeTextMaxSize = 28;
+                arrows[i * 2] = Arrow(row, box, "Less", "‹", new Vector2(0f, 0.5f), 280f);
+                arrows[i * 2 + 1] = Arrow(row, box, "More", "›", new Vector2(1f, 0.5f), -52f);
+                BindInt(arrows[i * 2], screen.Less, i);
+                BindInt(arrows[i * 2 + 1], screen.More, i);
+            }
+
+            Text note = Words(card, 23, 62f, Soft);
+            note.horizontalOverflow = HorizontalWrapMode.Wrap;
+            Button start = TouchUiSetup.MenuButton(card, "StartRace", box, "Start the race");
+            Accent(start);
+            SetHeight(start.gameObject, 100f);
+            Bind(start, screen, nameof(MultiplayerScreen.StartRace));
+            Wire(screen, ("raceTitle", title), ("raceDetail", detail), ("raceNote", note), ("raceValues", values),
+                ("raceArrows", arrows), ("raceStart", start), ("raceStartLabel", start.GetComponentInChildren<Text>()));
+        }
+
+        private static Button Arrow(RectTransform row, Sprite box, string name, string caption, Vector2 anchor, float x)
+        {
+            RectTransform rect = TouchUiSetup.Panel(row, name, box, TouchUiSetup.MenuTint, anchor, anchor,
+                new Vector2(92f, 72f), new Vector2(x, 0f));
+            TouchUiSetup.Label(rect, caption, 40);
+            Button button = rect.gameObject.AddComponent<Button>();
+            button.targetGraphic = rect.GetComponent<Image>();
+            return button;
+        }
+
         // --- The workshop -------------------------------------------------------------------------------------
 
         private static void BuildTuningPage(

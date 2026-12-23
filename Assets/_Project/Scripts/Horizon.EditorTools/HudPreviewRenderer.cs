@@ -117,7 +117,12 @@ namespace Horizon.EditorTools
                 CareerBook.Use(SampleCareer());
                 CaptureRace(canvas, camera, directory);
                 Page(canvas, camera, directory, "MultiplayerPanel", "Multiplayer");
+                FillRoom(canvas);
                 Page(canvas, camera, directory, "RoomPanel", "Room");
+                Say(canvas, UiLanguage.German);
+                FillRoom(canvas);
+                Page(canvas, camera, directory, "RoomPanel", "Room_German");
+                Say(canvas, UiLanguage.English);
                 Page(canvas, camera, directory, "PhotoPanel", "Photo");
                 CaptureJourney(canvas, camera, directory);
                 CaptureOverTheWorld(canvas, camera, directory);
@@ -231,6 +236,35 @@ namespace Horizon.EditorTools
             Canvas.ForceUpdateCanvases();
             MapPreviewRenderer.Shoot(
                 camera, Width, Height, Path.Combine(directory, $"HudPreview_{name}.png"), Msaa);
+        }
+
+        /// <summary>A race that is on, in the longest words there are: nobody is in a room at edit time.</summary>
+        private static void FillRoom(Canvas canvas)
+        {
+            var screen = new SerializedObject(canvas.GetComponentInChildren<MultiplayerScreen>(true));
+            void Write(string field, string text) =>
+                ((UnityEngine.UI.Text)screen.FindProperty(field).objectReferenceValue).text = text;
+
+            Write("roomStatus", UiText.Of("In a game.  {0} of {1}.").Replace("{0}", "8").Replace("{1}", "8"));
+            Write("raceTitle", UiText.Of("The race is on"));
+            Write("raceDetail", "2 × 4.0 km  ·  8.0 km");
+            Write("raceNote", UiText.Of("Faster cars are held to the class. The others are ghosts: you can drive through them."));
+            Write("raceStartLabel", UiText.Of("Waiting for somebody to join"));
+            string[] values = { UiText.Of("From Talheim to Hochstadt"), "2", "A", "22:00", UiText.Of("Overcast"), UiText.Of("Light traffic") };
+            SerializedProperty shown = screen.FindProperty("raceValues");
+            for (int i = 0; i < values.Length; i++)
+            {
+                ((UnityEngine.UI.Text)shown.GetArrayElementAtIndex(i).objectReferenceValue).text = values[i];
+            }
+
+            SerializedProperty rows = screen.FindProperty("playerRows");
+            SerializedProperty labels = screen.FindProperty("playerLabels");
+            for (int i = 0; i < rows.arraySize; i++)
+            {
+                ((Component)rows.GetArrayElementAtIndex(i).objectReferenceValue).gameObject.SetActive(true);
+                ((UnityEngine.UI.Text)labels.GetArrayElementAtIndex(i).objectReferenceValue).text =
+                    $"{i + 1}   Sechzehn Zeichen  ·  {(i < 6 ? $"3:4{i}.27" : UiText.Of("not home in time"))}";
+            }
         }
 
         private static void Page(Canvas canvas, Camera camera, string directory, string panel, string name)

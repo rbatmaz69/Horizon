@@ -155,9 +155,9 @@ namespace Horizon.Racing
         }
 
         /// <summary>Where the car in <paramref name="slot"/> waits: two abreast, staggered by half a row.</summary>
-        public void GridSlot(int slot, out float distance, out float across)
+        public void GridSlot(int slot, out float distance, out float across, float row = 5.5f)
         {
-            distance = StartAt - 7f - slot * 5.5f;
+            distance = StartAt - 7f - slot * row;
             float half = HalfAt(distance);
             across = (slot % 2 == 0 ? -1f : 1f) * Mathf.Min(half * 0.45f, 3.4f);
         }
