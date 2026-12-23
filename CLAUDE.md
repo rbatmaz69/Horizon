@@ -62,6 +62,7 @@ Horizon.Vehicle        -> Horizon.Core, Horizon.Input (via IDriveInput only)
 Horizon.World          -> Horizon.Core
 Horizon.World.Splines  -> Horizon.World, Unity.Splines (optional, see below)
 Horizon.Atmosphere     -> Horizon.Core
+Horizon.Music          no dependencies, not even the engine (the tunes and what plays them)
 Horizon.Updates        no dependencies (GitHub release feed)
 Horizon.Game           -> everything (leaf assembly: scene wiring, debug overlay)
 Horizon.EditorTools    -> everything (Editor platform only)
@@ -287,9 +288,36 @@ were found by measurement and by nothing else, exactly as intended — and the f
 **A check tells you whether a thing is what you said it was. It can never tell you whether it should
 exist.** The only instrument for that is driving it.
 
-Generated loops must contain a whole number of cycles at the sample rate, or the loop point clicks
-once a second. The engine drone is 56 Hz over exactly one second for that reason; noise beds get their
-tail crossfaded into the head instead.
+Generated loops must close, or the loop point clicks. `EngineSynth` filters round a circle; noise beds get
+their tail crossfaded into the head instead.
+
+### What a car sounds like
+
+- **`EngineSynth` builds each voice twice, for low and for high revs, and `EngineAudio` crossfades on revs.** One clip
+  played faster moves the pipe's own note along with the firing, which is the sound of a sped-up recording.
+- **An engine fires at about two fifths of its real rate at the redline.** It was a fifth, which no phone speaker can
+  play: every car was a diesel on one. `IdlePitch` and `RedlinePitch` are multiples of `EngineFundamentalHz`.
+- **A pulse train pushes one way, and that push has to come out before anything is measured or shaped.** Left in, it was
+  counted as loudness and flattened one half of the wave.
+- **It runs on a worker thread** (`RebuildClips`), and uses no Unity type, so it can be measured with `dotnet` alone.
+- A held throttle draws the engine back by a third over some seconds. That is the drone at idle and at a cruise.
+- Tyres ask each wheel what it is on. They used to squeal on grass.
+- **The tunnel is one `AudioReverbZone` round the car** and not a filter on one engine voice, which left the loaded engine
+  dry. `VehicleCover.Enclosure` says whether it is a bridge, a gallery or a bore.
+
+`Tools > Horizon > Write Sound Samples` puts nine seconds of every car and every tune by day and by night into
+`Logs/sound`, and says how loud they are.
+
+### Music
+
+The one sound here that is not the car. It steps back while the engine works, there is a silence of eighteen to forty
+seconds after every tune, and nought on its slider stops the thread.
+
+- **The tunes are written down in `MusicTheme`, one per region and one for Hochstadt**: two phrases, their chords, the
+  instruments. `MusicPlayer` draws the order of the phrases, who plays them and what is under them. Dice do not write tunes.
+- **It is worked out while it plays**, a few seconds ahead, on a thread of its own. No file, no megabyte, no allocation.
+- A new place fades the old tune after six seconds there. A new hour waits for the tune to end.
+- `MusicPlaces` marks every road each two hundred metres. `MusicPlace` is baked there as a number: append only.
 
 ## Physics
 
@@ -3947,7 +3975,8 @@ new mix. If the level the engine was tuned at is itself too much — and it may 
 separate judgement and it wants driving rather than a number nudged on the strength of one report. The
 control is what makes the question answerable at all.
 
-**It is the third tab of the settings page.**
+**It is the third tab of the settings page**, and music has since got a fourth slider there: 0.6 to begin with, under the
+car.
 
 **`HudPreview_Sound` drives its own sliders to three different values before the shot.** The page is
 built with all three at 1 and `PauseMenu.RefreshAudio` has never run in a saved scene, so left alone the
