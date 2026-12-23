@@ -11,6 +11,8 @@ namespace Horizon.Game
         [SerializeField] private Color shownTint = Color.white;
         [SerializeField] private Color restingTint = Color.white;
 
+        public int Count => pages.Length;
+
         public void SetParts(GameObject[] contents, Image[] buttons, Color shown, Color resting)
         {
             pages = contents;

@@ -158,7 +158,7 @@ namespace Horizon.Game
             // rain, and watching it fade up from nothing over the opening seconds would read as the
             // weather having been switched on by the menu closing.
             Rain01 = TargetRain();
-            snowing = PlayerChoices.SnowFor(PlayerChoices.Weather);
+            snowing = PlayerChoices.SnowFor(PlayerChoices.WeatherNow);
             if (snow != null)
             {
                 ParticleSystem.EmissionModule flakes = snow.emission;
@@ -174,7 +174,7 @@ namespace Horizon.Game
             FindTheCar();
 
             Rain01 = Mathf.MoveTowards(Rain01, TargetRain(), RainResponse * Time.deltaTime);
-            snowing = Mathf.MoveTowards(snowing, PlayerChoices.SnowFor(PlayerChoices.Weather), Time.deltaTime);
+            snowing = Mathf.MoveTowards(snowing, PlayerChoices.SnowFor(PlayerChoices.WeatherNow), Time.deltaTime);
             UpdateRainbow();
             Push();
         }
@@ -197,7 +197,7 @@ namespace Horizon.Game
             Shader.SetGlobalFloat(RainbowId, arriving * Mathf.Clamp01(rainbowLeft / RainbowFade));
         }
 
-        private static float TargetRain() => PlayerChoices.RainFor(PlayerChoices.Weather);
+        private static float TargetRain() => PlayerChoices.RainFor(PlayerChoices.WeatherNow);
 
         private void Push()
         {

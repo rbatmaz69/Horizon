@@ -61,6 +61,9 @@ namespace Horizon.Game
         [SerializeField] private Color placeColour = new Color(1f, 1f, 1f, 0.95f);
         [SerializeField] private Color fuelColour = new Color(0.96f, 0.55f, 0.28f, 0.98f);
         [SerializeField] private Color viewpointColour = new Color(0.52f, 0.79f, 0.62f, 0.95f);
+
+        [Tooltip("Something small beside a road, once it has been found.")]
+        [SerializeField] private Color findColour = new Color(0.80f, 0.60f, 0.98f, 1f);
         [SerializeField] private Color structureColour = new Color(0.62f, 0.66f, 0.74f, 0.92f);
 
         [Tooltip("Half-size of a marker, in canvas units. Fixed rather than scaled with the zoom: a "
@@ -514,6 +517,16 @@ namespace Horizon.Game
 
                 AddMarker(vh, ToLocal(at), map.MarkerKindOf(i), map.MarkerNameOf(i));
             }
+
+            for (int i = 0; features && i < map.StopCount && vh.currentVertCount < VertexBudget; i++)
+            {
+                Vector2 at = map.StopAt(i);
+                if (map.StopKindOf(i) == MapStopKind.Find && at.x >= min.x && at.x <= max.x && at.y >= min.y
+                    && at.y <= max.y && PlayerChoices.HasVisited(map.StopKeyOf(i)))
+                {
+                    AddMarker(vh, ToLocal(at), MapMarkerKind.Find, null);
+                }
+            }
         }
 
         /// <summary>
@@ -553,6 +566,8 @@ namespace Horizon.Game
                 case MapMarkerKind.Tunnel:
                 case MapMarkerKind.Bridge:
                     return structureColour;
+                case MapMarkerKind.Find:
+                    return findColour;
                 default:
                     return placeColour;
             }
@@ -792,6 +807,10 @@ namespace Horizon.Game
                         AddNgon(vh, at, markerRadius * 0.52f, 3, 0f, markerBackingColour);
                     }
 
+                    break;
+
+                case MapMarkerKind.Find:
+                    AddNgon(vh, at, markerRadius * 0.95f, 10, 0f, colour);
                     break;
 
                 default:

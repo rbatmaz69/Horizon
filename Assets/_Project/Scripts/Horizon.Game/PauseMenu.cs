@@ -52,6 +52,7 @@ namespace Horizon.Game
         [SerializeField] private Slider vehicleVolumeSlider;
         [SerializeField] private Slider interfaceVolumeSlider;
         [SerializeField] private Text hapticsLabel;
+        [SerializeField] private Text ghostLabel;
         [SerializeField] private Text driftHelpLabel;
         [SerializeField] private GameObject recalibrateButton;
 
@@ -446,6 +447,7 @@ namespace Horizon.Game
                 return;
             }
 
+            PlayerChoices.WeatherForNow = null;
             PlayerChoices.Weather = (WeatherPreset)Mathf.Clamp(
                 preset, (int)WeatherPreset.Clear, (int)WeatherPreset.Rain);
 
@@ -683,7 +685,14 @@ namespace Horizon.Game
             RefreshAudio();
         }
 
-        /// <summary>Turns the car's own opposite lock on or off. DriveFeel passes it on.</summary>
+        /// <summary>Whether the best lap drives along. LapGhost reads it every frame.</summary>
+        public void ToggleGhost()
+        {
+            PlayerChoices.Ghost = !PlayerChoices.Ghost;
+            PlayerChoices.Save();
+            RefreshAudio();
+        }
+
         private static readonly string[] SteeringNames =
             { "Keyboard / gamepad", "Tilt to steer", "Steering wheel", "Left / right buttons" };
 
@@ -827,6 +836,11 @@ namespace Horizon.Game
             masterVolumeSlider?.SetValueWithoutNotify(PlayerChoices.MasterVolume);
             vehicleVolumeSlider?.SetValueWithoutNotify(PlayerChoices.VehicleVolume);
             interfaceVolumeSlider?.SetValueWithoutNotify(PlayerChoices.InterfaceVolume);
+
+            if (ghostLabel != null)
+            {
+                ghostLabel.text = OnOff(PlayerChoices.Ghost);
+            }
 
             if (hapticsLabel != null)
             {

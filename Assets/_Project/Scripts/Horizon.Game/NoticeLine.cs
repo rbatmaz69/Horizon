@@ -76,7 +76,7 @@ namespace Horizon.Game
         private const string ArrivedSuffix = "{0}: a new view";
 
         /// <summary>Which line is up. Compared rather than the text, so nothing is assigned twice.</summary>
-        private enum Line { Hidden, Full, Filling, Stop, Dry, PullUp, Reserve, Arrived, AtView, Destination }
+        private enum Line { Hidden, Full, Filling, Stop, Dry, PullUp, Reserve, Arrived, AtView, Destination, News }
 
         private VehicleController vehicle;
         private FuelTank tank;
@@ -147,6 +147,14 @@ namespace Horizon.Game
             if (stations != null && stations.IsOnForecourt && !full)
             {
                 Say(Line.PullUp, PullUpText);
+                Show(true);
+                return;
+            }
+
+            string news = Notices.Current;
+            if (news != null)
+            {
+                SayAbout(Line.News, news, "{0}");
                 Show(true);
                 return;
             }

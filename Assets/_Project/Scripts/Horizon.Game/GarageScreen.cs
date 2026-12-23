@@ -87,6 +87,22 @@ namespace Horizon.Game
             for (int i = 0; i < rimRows.Length; i++)
             {
                 rimRows[i].color = rimOf[i] == set.ActiveRim ? chosenTint : otherTint;
+                if (rimRows[i].TryGetComponent(out CanvasGroup group))
+                {
+                    group.alpha = Rewards.Missing(GiftKind.Rim, rimOf[i]) > 0 ? 0.4f : 1f;
+                }
+            }
+        }
+
+        /// <summary>Says that what is on the car is still to be earned, in place of what drives it.</summary>
+        public void ShowMissing(int discoveries)
+        {
+            detail.color = discoveries > 0 ? Destination.Tint : new Color(1f, 1f, 1f, 0.66f);
+            if (discoveries > 0)
+            {
+                detail.text = string.Format(
+                    UiText.Of(discoveries == 1 ? "Locked  ·  1 more discovery" : "Locked  ·  {0} more discoveries"),
+                    discoveries);
             }
         }
 

@@ -183,6 +183,14 @@ namespace Horizon.Game
                 Consider(map.MarkerAt(i), map.MarkerNameOf(i), tap, ref best, ref at, ref name);
             }
 
+            for (int i = 0; i < map.StopCount; i++)
+            {
+                if (map.StopKindOf(i) == MapStopKind.Find && PlayerChoices.HasVisited(map.StopKeyOf(i)))
+                {
+                    Consider(map.StopAt(i), UiText.Of(map.StopNameOf(i)), tap, ref best, ref at, ref name);
+                }
+            }
+
             if (name == null)
             {
                 for (int line = 0; line < map.LineCount; line++)
@@ -360,6 +368,14 @@ namespace Horizon.Game
                     {
                         used = Place(used, map.MarkerNameOf(i), map.MarkerAt(i));
                     }
+                }
+            }
+
+            for (int i = 0; !far && features && i < map.StopCount && used < labels.Length; i++)
+            {
+                if (map.StopKindOf(i) == MapStopKind.Find && PlayerChoices.HasVisited(map.StopKeyOf(i)))
+                {
+                    used = Place(used, UiText.Of(map.StopNameOf(i)), map.StopAt(i));
                 }
             }
 

@@ -375,21 +375,17 @@ Object.DestroyImmediate(eyeObject);
 
             if (map != null)
             {
-                int seen = 0;
-
-                for (int i = 0; i < map.MarkerCount; i++)
+                for (int i = 0; i < map.StopCount; i++)
                 {
-                    if (map.MarkerKindOf(i) != MapMarkerKind.Viewpoint)
+                    if (i % 3 == 0)
                     {
-                        continue;
+                        PlayerChoices.SeedVisited(map.StopKeyOf(i));
                     }
+                }
 
-                    if (seen % 3 == 0)
-                    {
-                        PlayerChoices.SeedVisited(map.MarkerNameOf(i));
-                    }
-
-                    seen++;
+                for (int i = 0; i < ScenicDrives.All.Length; i += 3)
+                {
+                    PlayerChoices.SeedVisited(ScenicDrives.All[i].Key);
                 }
             }
 
@@ -413,7 +409,8 @@ Object.DestroyImmediate(eyeObject);
                     screen.Open();
                 }
 
-                Take(camera, directory, "Journey");
+                Restore();
+                Tabbed(canvas, camera, directory, "JourneyPanel", "Journey", "Drives", "Album", "Records");
             }
             finally
             {

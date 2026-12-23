@@ -3,8 +3,11 @@ using System.IO;
 using Horizon.Atmosphere;
 using Horizon.Core;
 using Horizon.Vehicle;
+using Horizon.World;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.UI;
 
 namespace Horizon.Game
@@ -47,6 +50,36 @@ namespace Horizon.Game
         [SerializeField] private Slider hourSlider;
         [SerializeField] private Text hourLabel;
         [SerializeField] private Text shotLabel;
+
+        [Tooltip("How far open the lens is. Nought is everything sharp.")]
+        [SerializeField] private Slider apertureSlider;
+
+        [SerializeField] private Image[] filterRows = new Image[0];
+        [SerializeField] private Color chosenTint = Color.white;
+        [SerializeField] private Color otherTint = Color.white;
+
+        [Tooltip("Holds a blur and the grades, all of them switched on. The build strips the shaders of every "
+               + "effect that is in no profile, so one made only at run time would do nothing on a phone.")]
+        [SerializeField] private VolumeProfile photoProfile;
+
+        [Tooltip("The baked map, for what each region wants photographed.")]
+        [SerializeField] private WorldMap map;
+
+        public static readonly string[] FilterNames = { "Natural", "Warm", "Cool", "Mono", "Faded", "Vivid" };
+
+        // Exposure, contrast, saturation, temperature, tint. The first is what the game itself is graded with.
+        private static readonly float[,] Grades =
+        {
+            { 0.5f, 10f, 8f, 0f, 0f },
+            { 0.55f, 12f, 12f, 28f, 6f },
+            { 0.5f, 12f, 0f, -26f, -4f },
+            { 0.55f, 26f, -100f, 0f, 0f },
+            { 0.7f, -20f, -34f, 10f, 4f },
+            { 0.5f, 26f, 42f, 4f, 0f },
+        };
+
+        private Volume grade;
+        private int filter;
 
         /// <summary>Degrees of orbit per unit of drag, at a 1080-unit reference height.</summary>
         [SerializeField] private float dragDegrees = 0.22f;
@@ -92,22 +125,6 @@ namespace Horizon.Game
         private bool controls = true;
         private bool shooting;
 
-        /// <summary>
-        /// Where a picture goes.
-        ///
-        /// <para><b>Into <c>Application.persistentDataPath</c> and not into the gallery, and that is a
-        /// limit rather than a choice.</b> Putting an image where Android's photo app can see it means
-        /// <c>MediaStore</c> through <c>AndroidJavaObject</c>, a content resolver and a permission, and
-        /// every failed attempt at that costs a twenty-minute IL2CPP build to observe — the cost
-        /// structure this project already records against <c>REQUEST_INSTALL_PACKAGES</c>. The file name
-        /// is printed on the page so the picture is findable rather than silently nowhere, and the
-        /// gallery is its own change.</para>
-        ///
-        /// <para>There is deliberately no property holding the last path. It would be a value wired,
-        /// asserted and never read — which is exactly what <c>WeatherDirector</c>'s atmosphere reference
-        /// turned out to be, and it looks like a dependency while being a decoration.</para>
-        /// </summary>
-
         /// <summary>Called by the page as it opens and closes. Wired to the panel's own events.</summary>
         /// <param name="value">Whether the camera is being flown by hand.</param>
         /// <param name="useControls">
@@ -152,6 +169,69 @@ namespace Horizon.Game
             // phone and a drag across a tablet turn the camera by the same amount.
             yaw += delta.x * dragDegrees;
             pitch = Mathf.Clamp(pitch - delta.y * dragDegrees, -pitchLimit, pitchLimit);
+        }
+
+        public void SelectFilter(int index)
+        {
+            filter = Mathf.Clamp(index, 0, FilterNames.Length - 1);
+            for (int i = 0; i < filterRows.Length; i++)
+            {
+                filterRows[i].color = i == filter ? chosenTint : otherTint;
+            }
+
+            Develop();
+        }
+
+        /// <summary>Puts the filter and the aperture on the camera, in a volume over the game's own.</summary>
+        private void Develop()
+        {
+            if (photoProfile == null || !controls)
+            {
+                return;
+            }
+
+            if (grade == null)
+            {
+                var holder = new GameObject("PhotoGrade");
+                holder.transform.SetParent(transform, false);
+                grade = holder.AddComponent<Volume>();
+                grade.isGlobal = true;
+                grade.priority = 50f;
+
+                // Copied, because the profile is an asset and would keep whatever is written into it here.
+                grade.profile = Instantiate(photoProfile);
+                VolumeProfile copy = grade.profile;
+                for (int i = 0; i < copy.components.Count; i++)
+                {
+                    copy.components[i] = Instantiate(copy.components[i]);
+                }
+            }
+
+            grade.enabled = active;
+            if (grade.profile.TryGet(out ColorAdjustments colours))
+            {
+                colours.postExposure.Override(Grades[filter, 0]);
+                colours.contrast.Override(Grades[filter, 1]);
+                colours.saturation.Override(Grades[filter, 2]);
+            }
+
+            if (grade.profile.TryGet(out WhiteBalance white))
+            {
+                white.temperature.Override(Grades[filter, 3]);
+                white.tint.Override(Grades[filter, 4]);
+            }
+
+            if (grade.profile.TryGet(out DepthOfField blur))
+            {
+                // From just behind the car, so the car is always the sharp thing in the picture.
+                float open = apertureSlider != null ? apertureSlider.value : 0f;
+                float from = distance + 3.5f;
+                blur.active = open > 0.02f;
+                blur.mode.Override(DepthOfFieldMode.Gaussian);
+                blur.gaussianStart.Override(from);
+                blur.gaussianEnd.Override(from + Mathf.Lerp(140f, 12f, Mathf.Sqrt(open)));
+                blur.gaussianMaxRadius.Override(Mathf.Lerp(0.5f, 1.5f, open));
+            }
         }
 
         /// <summary>Takes the picture. Wired to the shutter.</summary>
@@ -229,6 +309,12 @@ namespace Horizon.Game
             if (controls)
             {
                 Sync();
+                if (shotLabel != null)
+                {
+                    shotLabel.text = string.Empty;
+                }
+
+                SelectFilter(filter);
             }
 
             Place();
@@ -358,6 +444,11 @@ namespace Horizon.Game
 
         private void Leave()
         {
+            if (grade != null)
+            {
+                grade.enabled = false;
+            }
+
             filmedAt = Vector3.positiveInfinity;
             if (dip != null)
             {
@@ -452,6 +543,7 @@ namespace Horizon.Game
                 WriteHour();
             }
 
+            Develop();
             Place();
         }
 
@@ -543,21 +635,65 @@ namespace Horizon.Game
 
             if (shot != null)
             {
+                int motif = MotifInView();
+                if (motif >= 0)
+                {
+                    PhotoAlbum.KeepThumb(motif, shot);
+                }
+
                 byte[] png = shot.EncodeToPNG();
                 Destroy(shot);
 
                 string file = $"Horizon_{System.DateTime.Now:yyyyMMdd_HHmmss}.png";
-                string path = Path.Combine(Application.persistentDataPath, file);
+                bool gallery = PhotoAlbum.ToGallery(png, file);
+                if (!gallery)
+                {
+                    File.WriteAllBytes(Path.Combine(Application.persistentDataPath, file), png);
+                }
 
-                File.WriteAllBytes(path, png);
+                PlayerChoices.AddPhoto();
+                string said = gallery
+                    ? UiText.Of("Saved to your gallery")
+                    : string.Format(UiText.Of("Saved {0}"), file);
+                if (motif >= 0 && Rewards.Found(
+                        PhotoAlbum.KeyOf(map.RegionNameOf(motif)), "Motif photographed: {0}", map.MotifNameOf(motif)))
+                {
+                    said = string.Format(UiText.Of("Motif photographed: {0}"), UiText.Of(map.MotifNameOf(motif)));
+                }
 
                 if (shotLabel != null)
                 {
-                    shotLabel.text = string.Format(UiText.Of("Saved {0}"), file);
+                    shotLabel.text = said;
                 }
             }
 
             shooting = false;
+        }
+
+        /// <summary>The region whose motif is in this picture, near enough to be its subject, or -1.</summary>
+        private int MotifInView()
+        {
+            for (int i = 0; map != null && view != null && i < map.MotifCount; i++)
+            {
+                Vector3 at = map.MotifAt(i);
+                Vector3 seen = view.WorldToViewportPoint(at);
+                if (seen.z < 1f || seen.z > 400f || seen.x < 0.06f || seen.x > 0.94f || seen.y < 0.04f || seen.y > 0.96f)
+                {
+                    continue;
+                }
+
+                // Something in the way counts only if it is well short of it: the motif is a point inside a
+                // thing, and the ray meets the thing first.
+                Vector3 from = view.transform.position;
+                float metres = (at - from).magnitude;
+                if (metres < 25f || !Physics.Raycast(from, (at - from) / metres, metres - 25f,
+                        Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                {
+                    return i;
+                }
+            }
+
+            return -1;
         }
     }
 }

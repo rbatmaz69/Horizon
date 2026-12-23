@@ -77,6 +77,12 @@ namespace Horizon.Game
         /// </summary>
         private const float ShortestLap = 30f;
 
+        /// <summary>A counted lap has ended, and whether it is the best so far. Before the next one starts.</summary>
+        public static event System.Action<LapTiming, bool> Finished;
+
+        /// <summary>The line has been crossed and the clock is at nought.</summary>
+        public static event System.Action<LapTiming> Started;
+
         /// <summary>How often the "is the car on the circuit" walk runs, seconds.</summary>
         private const float PollSeconds = 0.25f;
 
@@ -261,17 +267,21 @@ namespace Horizon.Game
                         Last = Current;
                         Laps++;
 
-                        if (Best <= 0f || Current < Best)
+                        bool best = Best <= 0f || Current < Best;
+                        if (best)
                         {
                             Best = Current;
                             PlayerChoices.SetBestLap(circuitName, Best);
                         }
+
+                        Finished?.Invoke(this, best);
                     }
 
                     Timing = true;
                     Current = 0f;
                     GatesPassed = 0;
                     hasPreviousGateSide = false;
+                    Started?.Invoke(this);
                 }
             }
 

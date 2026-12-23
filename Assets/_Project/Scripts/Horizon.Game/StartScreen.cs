@@ -169,6 +169,16 @@ namespace Horizon.Game
 
         public void SelectCar(int index)
         {
+            // Something still to be earned is put on to be looked at, and is taken off again with the garage.
+            if (Rewards.Missing(GiftKind.Car, index) > 0)
+            {
+                tryCar = index;
+                ApplyCar();
+                RefreshAll();
+                return;
+            }
+
+            tryCar = -1;
             PlayerChoices.Car = index;
             ApplyCar();
 
@@ -183,6 +193,15 @@ namespace Horizon.Game
 
         public void SelectRim(int index)
         {
+            if (Rewards.Missing(GiftKind.Rim, index) > 0)
+            {
+                tryRim = index;
+                bodySet?.SetRim(index);
+                RefreshAll();
+                return;
+            }
+
+            tryRim = -1;
             PlayerChoices.Rim = index;
             bodySet?.SetRim(index);
             PlayerChoices.Save();
@@ -213,6 +232,13 @@ namespace Horizon.Game
 
             shownIn = null;
             fade?.Cut();
+            if (tryCar >= 0 || tryPaint >= 0 || tryRim >= 0)
+            {
+                tryCar = tryPaint = tryRim = -1;
+                ApplyCar();
+                RefreshAll();
+            }
+
             stage.Leave();
             if (!Finished)
             {
@@ -222,8 +248,40 @@ namespace Horizon.Game
 
         private GarageStage shownIn;
 
+        // What is on the car only to be looked at. Never saved, and never sent to anybody else.
+        private int tryCar = -1;
+        private int tryPaint = -1;
+        private int tryRim = -1;
+
+        private int ShownCar(int count) => tryCar >= 0 && tryCar < count ? tryCar : PlayerChoices.CarIn(count);
+
+        private int ShownPaint(int count) =>
+            tryPaint >= 0 && tryPaint < count ? tryPaint : PlayerChoices.PaintIn(count);
+
+        private int ShownRim => tryRim >= 0 ? tryRim : PlayerChoices.Rim;
+
+        private static void Dim(Image[] rows, GiftKind kind)
+        {
+            for (int i = 0; i < rows.Length; i++)
+            {
+                if (rows[i] != null && rows[i].TryGetComponent(out CanvasGroup group))
+                {
+                    group.alpha = Rewards.Missing(kind, i) > 0 ? 0.4f : 1f;
+                }
+            }
+        }
+
         public void SelectPaint(int index)
         {
+            if (Rewards.Missing(GiftKind.Paint, index) > 0)
+            {
+                tryPaint = index;
+                bodySet?.SetPaint(index);
+                RefreshAll();
+                return;
+            }
+
+            tryPaint = -1;
             PlayerChoices.Paint = index;
 
             if (bodySet != null)
@@ -287,6 +345,21 @@ namespace Horizon.Game
         /// </summary>
         public void Drive()
         {
+            PlayerChoices.WeatherForNow = null;
+            Depart(-1, null, null);
+        }
+
+        /// <summary>
+        /// Sets off from a given place, hour and sky without making any of them the player's own choice.
+        /// </summary>
+        public void DriveFrom(int place, float? hours, WeatherPreset? weather)
+        {
+            PlayerChoices.WeatherForNow = weather;
+            Depart(place, hours, weather);
+        }
+
+        private void Depart(int place, float? hours, WeatherPreset? weather)
+        {
             fade?.Cut();
             PlayerChoices.Save();
 
@@ -297,8 +370,23 @@ namespace Horizon.Game
             showcase?.SetActive(false);
 
             ApplyCar();
-            ApplyConditions();
-            ApplyPlace();
+            if (place < 0)
+            {
+                ApplyConditions();
+                ApplyPlace();
+            }
+            else
+            {
+                if (hours.HasValue && timeOfDay != null)
+                {
+                    timeOfDay.TimeOfDayHours = hours.Value;
+                    timeOfDay.Overcast = PlayerChoices.OvercastFor(weather ?? PlayerChoices.Weather);
+                    timeOfDay.Apply();
+                }
+
+                pauseMenu?.MoveTo(place);
+                chaseCamera?.SnapToTarget();
+            }
 
             Finished = true;
 
@@ -327,9 +415,9 @@ namespace Horizon.Game
             }
 
             bodySet.Select(
-                PlayerChoices.CarIn(bodySet.BodyCount),
-                PlayerChoices.PaintIn(bodySet.PaintCount));
-            bodySet.SetRim(PlayerChoices.Rim);
+                ShownCar(bodySet.BodyCount),
+                ShownPaint(bodySet.PaintCount));
+            bodySet.SetRim(ShownRim);
 
             // Before ApplyPlace, which snaps the rig to the new framing rather than gliding into it.
             Bounds hull = bodySet.ActiveHull;
@@ -395,21 +483,30 @@ namespace Horizon.Game
                     shownIn.Show(bodySet);
                 }
 
-                garage?.Describe(bodySet);
+                if (garage != null)
+                {
+                    garage.Describe(bodySet);
+                    garage.ShowMissing(Mathf.Max(
+                        tryCar >= 0 ? Rewards.Missing(GiftKind.Car, tryCar) : 0,
+                        tryPaint >= 0 ? Rewards.Missing(GiftKind.Paint, tryPaint) : 0,
+                        tryRim >= 0 ? Rewards.Missing(GiftKind.Rim, tryRim) : 0));
+                }
             }
 
             int cars = bodySet != null ? bodySet.BodyCount : carRows.Length;
             int paints = bodySet != null ? bodySet.PaintCount : paintSwatches.Length;
             int places = pauseMenu?.SpawnPoints != null ? pauseMenu.SpawnPoints.Count : placeRows.Length;
 
-            Highlight(carRows, PlayerChoices.CarIn(cars));
+            Dim(carRows, GiftKind.Car);
+            Dim(paintSwatches, GiftKind.Paint);
+            Highlight(carRows, ShownCar(cars));
             Highlight(placeRows, PlayerChoices.SpawnIn(places));
-            Highlight(weatherRows, (int)PlayerChoices.Weather);
+            Highlight(weatherRows, (int)PlayerChoices.WeatherNow);
             Highlight(qualityRows, (int)PlayerChoices.Quality);
 
             // The paint swatches carry their own colour, so tinting them to show selection would repaint
             // them. They get an outline instead — see MenuUiSetup — and that outline is the child.
-            int chosenPaint = PlayerChoices.PaintIn(paints);
+            int chosenPaint = ShownPaint(paints);
             for (int i = 0; i < paintSwatches.Length; i++)
             {
                 if (paintSwatches[i] == null || paintSwatches[i].transform.childCount == 0)
@@ -423,7 +520,7 @@ namespace Horizon.Game
             SetText(carLabel, bodySet != null ? UiText.Of(bodySet.NameOf(PlayerChoices.CarIn(cars))) : "—");
             SetText(paintLabel, chosenPaint < paintNames.Length ? UiText.Of(paintNames[chosenPaint]) : "—");
             SetText(placeLabel, NameOfPlace(PlayerChoices.SpawnIn(places)));
-            SetText(weatherLabel, UiText.Of(PlayerChoices.WeatherNames[(int)PlayerChoices.Weather]));
+            SetText(weatherLabel, UiText.Of(PlayerChoices.WeatherNames[(int)PlayerChoices.WeatherNow]));
             SetText(qualityLabel, UiText.Of(PlayerChoices.QualityNames[(int)PlayerChoices.Quality]));
 
             ShowChosenPlace();

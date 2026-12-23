@@ -125,6 +125,9 @@ namespace Horizon.Game
         /// </summary>
         private const string DistanceKey = "Horizon.Distance";
 
+        private const string PhotoCountKey = "Horizon.PhotoCount";
+        private const string GhostKey = "Horizon.Ghost";
+
         /// <summary>
         /// Where a viewpoint's name is stored, and the one thing that has to survive a launch here.
         ///
@@ -176,6 +179,27 @@ namespace Horizon.Game
         public static string Name { get; set; } = string.Empty;
 
         /// <summary>How many viewpoints this player has stood at. For the map's key and the log.</summary>
+        /// <summary>
+        /// The sky a scenic drive has asked for, for as long as that drive lasts. Never saved: the player did
+        /// not choose it for themselves, and the next launch should not find it.
+        /// </summary>
+        public static WeatherPreset? WeatherForNow { get; set; }
+
+        /// <summary>What is overhead now. Everything that acts on the weather reads this one.</summary>
+        public static WeatherPreset WeatherNow => WeatherForNow ?? Weather;
+
+        /// <summary>Whether the best lap drives along on a circuit.</summary>
+        public static bool Ghost { get; set; } = true;
+
+        public static int PhotoCount { get; private set; }
+
+        public static void AddPhoto()
+        {
+            PhotoCount++;
+            PlayerPrefs.SetInt(PhotoCountKey, PhotoCount);
+            PlayerPrefs.Save();
+        }
+
         public static int VisitedCount => visited.Count;
 
         /// <summary>Whether this viewpoint has been stood at. Called per marker while the map draws.</summary>
@@ -415,6 +439,9 @@ namespace Horizon.Game
             UiText.Use(Language ?? UiText.OfDevice());
 
             Distance = PlayerPrefs.GetFloat(DistanceKey, 0f);
+            PhotoCount = Mathf.Max(0, PlayerPrefs.GetInt(PhotoCountKey, 0));
+            Ghost = PlayerPrefs.GetInt(GhostKey, 1) != 0;
+            WeatherForNow = null;
 
             visited.Clear();
             string stored = PlayerPrefs.GetString(VisitedKey, string.Empty);
@@ -461,6 +488,7 @@ namespace Horizon.Game
             PlayerPrefs.SetInt(LeftHandedKey, LeftHanded ? 1 : 0);
             PlayerPrefs.SetInt(QuietHudKey, QuietHud ? 1 : 0);
             PlayerPrefs.SetInt(TutorialKey, TutorialDone ? 1 : 0);
+            PlayerPrefs.SetInt(GhostKey, Ghost ? 1 : 0);
             if (Language.HasValue)
             {
                 PlayerPrefs.SetInt(LanguageKey, (int)Language.Value);

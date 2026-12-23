@@ -35,10 +35,9 @@ namespace Horizon.Game
         [Tooltip("The baked map. Wired by the setup tool — it is the same asset the minimap draws.")]
         [SerializeField] private WorldMap map;
 
-        [Tooltip("How near counts as being at one, metres. Comfortably inside the 38 m the vegetation "
-               + "is cleared to, so a car parked in the lay-by is always inside it and one on the "
-               + "carriageway going past is not.")]
-        [SerializeField] private float reach = 30f;
+        [Tooltip("Slow enough to have seen something small beside the road. A find is not a place to stop at: "
+               + "noticing it is the whole of it.")]
+        [SerializeField] private float noticeSpeedKmh = 55f;
 
         [Tooltip("Fast enough to be rolling to a stop, slow enough that nobody collects a view in "
                + "passing. FillingStations' own number, and for the same reason.")]
@@ -81,27 +80,15 @@ namespace Horizon.Game
         {
             map = value;
             Count = 0;
-            indices = null;
+            for (int i = 0; map != null && i < map.StopCount; i++)
+            {
+                Count += map.StopKindOf(i) == MapStopKind.View ? 1 : 0;
+            }
         }
-
-        /// <summary>
-        /// Which markers are viewpoints, worked out once.
-        ///
-        /// <para>The map holds every kind of mark in one flat array and the viewpoints are a fifth of
-        /// it, so walking the lot every physics step would be four fifths waste. Built on the first
-        /// step rather than in <c>Awake</c> because the map is assigned by the setup tool and a
-        /// serialized reference is not guaranteed to be there before the first frame.</para>
-        /// </summary>
-        private int[] indices;
 
         private void FixedUpdate()
         {
             if (map == null)
-            {
-                return;
-            }
-
-            if (indices == null && !Index())
             {
                 return;
             }
@@ -121,16 +108,28 @@ namespace Horizon.Game
             var at = new Vector2(world.x, world.z);
 
             int best = -1;
-            float bestSqr = reach * reach;
+            float bestSqr = float.MaxValue;
 
-            for (int i = 0; i < indices.Length; i++)
+            for (int i = 0; i < map.StopCount; i++)
             {
-                float sqr = (map.MarkerAt(indices[i]) - at).sqrMagnitude;
+                float sqr = (map.StopAt(i) - at).sqrMagnitude;
+                float reach = map.StopReachOf(i);
+                if (sqr > reach * reach)
+                {
+                    continue;
+                }
 
-                if (sqr < bestSqr)
+                if (map.StopKindOf(i) == MapStopKind.Find)
+                {
+                    if (vehicle.SpeedKmh <= noticeSpeedKmh && !PlayerChoices.HasVisited(map.StopKeyOf(i)))
+                    {
+                        Rewards.Found(map.StopKeyOf(i), "Found: {0}", map.StopNameOf(i));
+                    }
+                }
+                else if (sqr < bestSqr)
                 {
                     bestSqr = sqr;
-                    best = indices[i];
+                    best = i;
                 }
             }
 
@@ -141,7 +140,7 @@ namespace Horizon.Game
             }
 
             IsAtViewpoint = true;
-            CurrentName = map.MarkerNameOf(best);
+            CurrentName = map.StopNameOf(best);
             CurrentIsVisited = PlayerChoices.HasVisited(CurrentName);
             IsStopped = vehicle.SpeedKmh <= parkSpeedKmh;
 
@@ -154,7 +153,7 @@ namespace Horizon.Game
 
             // MarkVisited writes to disk and answers whether it was new, so the latch cannot be set
             // twice for one place even if the settle test somehow fires again.
-            if (PlayerChoices.MarkVisited(CurrentName))
+            if (Rewards.Found(CurrentName, null, null))
             {
                 JustArrived = true;
                 CurrentIsVisited = true;
@@ -170,42 +169,6 @@ namespace Horizon.Game
             CurrentIsVisited = false;
             CurrentName = null;
             standing = 0f;
-        }
-
-        private bool Index()
-        {
-            int count = 0;
-
-            for (int i = 0; i < map.MarkerCount; i++)
-            {
-                if (map.MarkerKindOf(i) == MapMarkerKind.Viewpoint)
-                {
-                    count++;
-                }
-            }
-
-            if (count == 0)
-            {
-                // Assigned rather than left null so this is not walked again every step for the life of
-                // the run. A map with no viewpoints in it is a build fault and is reported as one by
-                // the setup tool, not worked around here.
-                indices = System.Array.Empty<int>();
-                return false;
-            }
-
-            indices = new int[count];
-            int next = 0;
-
-            for (int i = 0; i < map.MarkerCount; i++)
-            {
-                if (map.MarkerKindOf(i) == MapMarkerKind.Viewpoint)
-                {
-                    indices[next++] = i;
-                }
-            }
-
-            Count = count;
-            return true;
         }
     }
 }

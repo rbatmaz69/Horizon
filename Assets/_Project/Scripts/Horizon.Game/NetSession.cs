@@ -830,7 +830,7 @@ namespace Horizon.Game
                 outgoing, NetMessage.Room, NetProtocol.HostPeerId, 0, tick);
 
             writer.Single(timeOfDay != null ? timeOfDay.TimeOfDayHours : PlayerChoices.Hours);
-            writer.Byte((byte)PlayerChoices.Weather);
+            writer.Byte((byte)PlayerChoices.WeatherNow);
             writer.Byte(0);
             writer.Byte(0);
             writer.Byte(0);
@@ -1210,7 +1210,7 @@ namespace Horizon.Game
                 return;
             }
 
-            if ((int)PlayerChoices.Weather != weather && pauseMenu != null)
+            if ((int)PlayerChoices.WeatherNow != weather && pauseMenu != null)
             {
                 pauseMenu.SetWeather(weather);
             }
