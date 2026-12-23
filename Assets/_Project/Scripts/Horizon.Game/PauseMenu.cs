@@ -123,6 +123,12 @@ namespace Horizon.Game
 
         private void WatchBack(InputEventPtr happened, InputDevice device)
         {
+            // A device that comes or goes is an event as well, and there is nothing to read in it.
+            if (!happened.IsA<StateEvent>() && !happened.IsA<DeltaStateEvent>())
+            {
+                return;
+            }
+
             if (device is Keyboard keyboard && keyboard.escapeKey.ReadValueFromEvent(happened, out float value))
             {
                 bool down = value > 0.5f;
