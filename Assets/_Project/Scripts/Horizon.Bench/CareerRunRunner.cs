@@ -207,11 +207,12 @@ namespace Horizon.EditorTools
             yield return Frames(3);
             start.TryLook(new CarLook { Custom = 0xFF0000 });
             race.Begin(EventCatalog.Find("c1.first"));
-            float ride = PlayerVehicle.Current.transform.position.y;
+            Vector3 put = PlayerVehicle.Current.transform.position;
             yield return Frames(3);
-            Check("a look on trial is off the car on the grid, and the car stays where it was put",
-                (bodies.Dresser.Look == null || bodies.Dresser.Look.Custom != 0xFF0000)
-                && Mathf.Abs(PlayerVehicle.Current.transform.position.y - ride) < 0.15f);
+            float moved = (PlayerVehicle.Current.transform.position - put).magnitude;
+            bool plain = bodies.Dresser.Look == null || bodies.Dresser.Look.Custom != 0xFF0000;
+            Check($"a look on trial is off the car on the grid ({plain}), and the car stays where it was put ({moved * 100f:0} cm)",
+                plain && moved < 0.2f);
             race.Abandon();
             yield return Frames(3);
         }

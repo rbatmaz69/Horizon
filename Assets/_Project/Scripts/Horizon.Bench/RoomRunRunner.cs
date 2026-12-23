@@ -102,7 +102,8 @@ namespace Horizon.EditorTools
             Get<PauseMenu>().Resume();
             yield return new WaitForSecondsRealtime(4f);
             sim.SayBye(2);
-            yield return new WaitForSecondsRealtime(1f);
+            // One goodbye in seven is lost here, and then it is the silence that says so.
+            yield return Until(() => !session.PeerAt(3).InUse, 9f);
             Check("whoever leaves is out of the race and out of the room",
                 session.Race.At(session.Race.SlotOf(3)).State == RacerState.Gone && !session.PeerAt(3).InUse);
             yield return Finish(session, "as the host");
