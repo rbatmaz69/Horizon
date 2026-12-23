@@ -470,6 +470,7 @@ namespace Horizon.EditorTools
             Bind(resume, menu, nameof(PauseMenu.Resume));
             Button again = Plain(column, box, "Start over");
             Bind(again, race, nameof(RaceDirector.Restart));
+            Wire(menu, ("startOver", again));
             Button back = Plain(column, box, "Back onto the course");
             Bind(back, race, nameof(RaceDirector.ResetFromMenu));
             Button settings = Plain(column, box, "Settings");

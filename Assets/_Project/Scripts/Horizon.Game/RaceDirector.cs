@@ -56,6 +56,9 @@ namespace Horizon.Game
         public RaceReport Report { get; private set; }
         public bool Racing => Session != null;
 
+        /// <summary>A menu is open over the race, whether or not the race waits for it.</summary>
+        public bool UnderMenu => menu != null && menu.IsPaused;
+
         /// <summary>The field, player first. Names as they stand on the board.</summary>
         public IReadOnlyList<string> Names => names;
         public int RivalsDriving { get; private set; }

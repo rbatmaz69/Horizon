@@ -34,6 +34,7 @@ namespace Horizon.Game
         [SerializeField] private GameObject reset;
         [SerializeField] private GameObject[] hiddenInRace = new GameObject[0];
         [SerializeField] private CanvasGroup bigGroup;
+        [SerializeField] private CanvasGroup whole;
 
         private static string[] numbers;
         private static string[] tenths;
@@ -71,6 +72,13 @@ namespace Horizon.Game
 
             if (racing)
             {
+                bool covered = director.UnderMenu;
+                if (whole.blocksRaycasts == covered)
+                {
+                    whole.alpha = covered ? 0f : 1f;
+                    whole.blocksRaycasts = !covered;
+                }
+
                 Show(Time.deltaTime);
             }
         }

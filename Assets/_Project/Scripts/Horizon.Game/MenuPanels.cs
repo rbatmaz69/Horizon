@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace Horizon.Game
 {
@@ -128,6 +129,29 @@ namespace Horizon.Game
             // It could not happen while every page was reached from the start screen or the pause menu
             // and nothing was ever two deep. The paint page is, now that the garage opens it.
             previous = -1;
+        }
+
+        /// <summary>
+        /// Presses the way back the open page shows, whatever that page does with it. False if it shows none, as a
+        /// result does: a page without a way back is one that wants an answer.
+        /// </summary>
+        public bool PressBack()
+        {
+            if (Current < 0 || panels[Current] == null)
+            {
+                return false;
+            }
+
+            foreach (Button button in panels[Current].GetComponentsInChildren<Button>())
+            {
+                if (button.name == "Back" && button.interactable)
+                {
+                    button.onClick.Invoke();
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         /// <summary>Closes the menu entirely.</summary>

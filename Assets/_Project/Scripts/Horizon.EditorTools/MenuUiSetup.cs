@@ -1643,7 +1643,7 @@ namespace Horizon.EditorTools
             Canvas canvas, RectTransform safe, Sprite box, DriveInputRouter router, StartScreen start)
         {
             RectTransform card = TouchUiSetup.Panel(safe, "DriveHint", box, TouchUiSetup.PanelTint,
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(800f, 112f), new Vector2(0f, -166f));
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(800f, 112f), new Vector2(0f, DriveHints.OnItsOwn));
             card.GetComponent<Image>().raycastTarget = false;
 
             Text text = TouchUiSetup.Label(TouchUiSetup.StretchChild(card, "Text", 32f, 12f), string.Empty, 29);
@@ -1724,6 +1724,8 @@ namespace Horizon.EditorTools
 
             // Small and at the foot of the screen: it matters on one start in fifty.
             page.Update = BackButton(page.Panel, box, "Version");
+            // It stands where the way back does and is not one. See MenuPanels.PressBack.
+            page.Update.name = "Version";
             page.Update.name = "Update";
             page.UpdateLabel = page.Update.GetComponentInChildren<Text>();
             page.UpdateLabel.fontSize = 24;

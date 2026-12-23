@@ -100,6 +100,13 @@ namespace Horizon.Game
                 return;
             }
 
+            if (RaceDirector.IsRacing)
+            {
+                // The race has this strip. News keeps until it is over.
+                Show(false);
+                return;
+            }
+
             // First line that applies wins, and the order is the design — several of these are true at
             // once the moment a car rolls onto a forecourt.
             //

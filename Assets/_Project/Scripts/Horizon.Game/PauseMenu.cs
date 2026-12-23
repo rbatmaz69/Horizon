@@ -44,6 +44,7 @@ namespace Horizon.Game
         [SerializeField] private Text quietHudLabel;
         [SerializeField] private Text languageLabel;
         [SerializeField] private HudLayout layout;
+        [SerializeField] private UnityEngine.UI.Button startOver;
         [SerializeField] private Slider sensitivitySlider;
 
         [Tooltip("The sound page's three sliders and its vibration row. See AudioDirector for "
@@ -168,7 +169,15 @@ namespace Horizon.Game
             // past. Back always lands somewhere now, so this cannot dead-end either.
             if (startScreen != null && !startScreen.Finished)
             {
-                panels?.Back();
+                panels?.PressBack();
+                return;
+            }
+
+            // One page back while there is one, and only then back to the road.
+            bool home = panels != null && (panels.Current == (int)MenuPage.Paused || panels.Current == (int)MenuPage.RacePaused);
+            if (IsPaused && panels != null && panels.IsOpen && !home)
+            {
+                panels.PressBack();
                 return;
             }
 
@@ -188,6 +197,12 @@ namespace Horizon.Game
             // Back's fallback follows whoever is showing pages. Without this, Back from a settings page
             // reached through pause would try to return to the start screen, which is not on screen and
             // has no way to leave itself once the game has begun.
+            if (startOver != null)
+            {
+                // Nobody starts everybody else's race over.
+                startOver.interactable = !RaceDirector.KeepsRunning;
+            }
+
             MenuPage page = RaceDirector.IsRacing ? MenuPage.RacePaused : MenuPage.Paused;
             panels?.SetHome(page);
             panels?.Show(page);

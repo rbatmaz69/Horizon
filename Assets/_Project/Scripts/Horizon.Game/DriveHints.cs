@@ -6,7 +6,7 @@ using UnityEngine.UI;
 namespace Horizon.Game
 {
     /// <summary>
-    /// Seven lines over the first drive, one at a time, each gone as soon as the player has done what it says.
+    /// Eight lines over the first drive, one at a time, each gone as soon as the player has done what it says.
     ///
     /// <para>It never stops the car and never waits: every line also leaves on its own. A line about something
     /// the player already did is not shown at all.</para>
@@ -19,7 +19,10 @@ namespace Horizon.Game
         [SerializeField] private Text label;
         [SerializeField] private Image progress;
 
-        private enum Step { Throttle, Steer, Brake, Handbrake, Camera, Map, Farewell, Done }
+        private enum Step { Throttle, Steer, Brake, Handbrake, Nitro, Camera, Map, Farewell, Done }
+
+        public const float OnItsOwn = -166f;
+        private const float UnderTheRace = -286f;
 
         private const float Shortest = 2.5f;
         private const float Longest = 14f;
@@ -58,6 +61,13 @@ namespace Horizon.Game
                 return;
             }
 
+            if (step >= Step.Map && RaceDirector.IsRacing)
+            {
+                // The map is for afterwards.
+                Show(false);
+                return;
+            }
+
             if (vehicle == null)
             {
                 vehicle = PlayerVehicle.Current;
@@ -73,6 +83,8 @@ namespace Horizon.Game
                 Write();
             }
 
+            Settle();
+
             float delta = Time.unscaledDeltaTime;
             shownFor += delta;
             acted |= Acted();
@@ -86,6 +98,17 @@ namespace Horizon.Game
             if (doneFor > DoneSeconds || shownFor > (step == Step.Farewell ? 5f : Longest))
             {
                 Next();
+            }
+        }
+
+        /// <summary>Under the race's own board while there is one. The first drive of all is a race.</summary>
+        private void Settle()
+        {
+            var rect = (RectTransform)panel.transform;
+            float y = RaceDirector.IsRacing ? UnderTheRace : OnItsOwn;
+            if (!Mathf.Approximately(rect.anchoredPosition.y, y))
+            {
+                rect.anchoredPosition = new Vector2(rect.anchoredPosition.x, y);
             }
         }
 
@@ -145,6 +168,8 @@ namespace Horizon.Game
                     return router.Brake > 0.4f;
                 case Step.Handbrake:
                     return router.Handbrake;
+                case Step.Nitro:
+                    return vehicle.TryGetComponent(out NitroSystem nitro) && nitro.Active;
                 case Step.Camera:
                     return (int)PlayerChoices.View != viewAtStart;
                 default:
@@ -183,12 +208,16 @@ namespace Horizon.Game
                     return pedals == PedalMethod.KeyboardGamepad
                         ? "Space is the handbrake. It lets the back slide round a bend."
                         : "The lever is the handbrake. It lets the back slide round a bend.";
+                case Step.Nitro:
+                    return pedals == PedalMethod.KeyboardGamepad
+                        ? "Left Shift is nitro. Drifts and slipstream fill the bottle."
+                        : "The blue button is nitro. Drifts and slipstream fill the bottle.";
                 case Step.Camera:
                     return "The camera button changes the view.";
                 case Step.Map:
                     return "Tap the small map, then a place, and it shows you the way.";
                 default:
-                    return "There is no goal and no clock. Enjoy the drive.";
+                    return "That is all of it. Race when you like, or just drive.";
             }
         }
 

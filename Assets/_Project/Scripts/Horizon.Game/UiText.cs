@@ -466,7 +466,9 @@ namespace Horizon.Game
             { "The camera button changes the view.", "Die Kamerataste wechselt die Ansicht." },
             { "Tap the small map, then a place, and it shows you the way.",
               "Tippe auf die kleine Karte und dann auf einen Ort. Sie zeigt dir die Richtung." },
-            { "There is no goal and no clock. Enjoy the drive.", "Kein Ziel, keine Uhr. Gute Fahrt." },
+            { "That is all of it. Race when you like, or just drive.", "Das war alles. Fahr Rennen, wann du willst, oder fahr einfach." },
+            { "Left Shift is nitro. Drifts and slipstream fill the bottle.", "Linke Umschalttaste ist Nitro. Drifts und Windschatten füllen die Flasche." },
+            { "The blue button is nitro. Drifts and slipstream fill the bottle.", "Die blaue Taste ist Nitro. Drifts und Windschatten füllen die Flasche." },
         };
     }
 }
