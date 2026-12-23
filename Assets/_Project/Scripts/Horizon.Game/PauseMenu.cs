@@ -51,6 +51,7 @@ namespace Horizon.Game
         [SerializeField] private Slider masterVolumeSlider;
         [SerializeField] private Slider vehicleVolumeSlider;
         [SerializeField] private Slider interfaceVolumeSlider;
+        [SerializeField] private Slider musicVolumeSlider;
         [SerializeField] private Text hapticsLabel;
         [SerializeField] private Text ghostLabel;
         [SerializeField] private Text driftHelpLabel;
@@ -671,6 +672,13 @@ namespace Horizon.Game
             PlayerChoices.Save();
         }
 
+        /// <summary>See <see cref="OnMasterVolumeChanged"/>. <c>MusicDirector</c> reads it.</summary>
+        public void OnMusicVolumeChanged(float value)
+        {
+            PlayerChoices.MusicVolume = Mathf.Clamp01(value);
+            PlayerChoices.Save();
+        }
+
         /// <summary>
         /// Turns the phone's vibration on or off.
         ///
@@ -836,6 +844,7 @@ namespace Horizon.Game
             masterVolumeSlider?.SetValueWithoutNotify(PlayerChoices.MasterVolume);
             vehicleVolumeSlider?.SetValueWithoutNotify(PlayerChoices.VehicleVolume);
             interfaceVolumeSlider?.SetValueWithoutNotify(PlayerChoices.InterfaceVolume);
+            musicVolumeSlider?.SetValueWithoutNotify(PlayerChoices.MusicVolume);
 
             if (ghostLabel != null)
             {

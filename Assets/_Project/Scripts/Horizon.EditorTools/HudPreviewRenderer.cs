@@ -214,6 +214,7 @@ namespace Horizon.EditorTools
                 SetSlider(canvas, "Master", 0.85f);
                 SetSlider(canvas, "Vehicle", 0.4f);
                 SetSlider(canvas, "Interface", 0.65f);
+                SetSlider(canvas, "Music", 0.55f);
                 Tabbed(canvas, camera, directory, "SettingsPanel", "Controls", "Display", "Sound");
                 CaptureHands(canvas, camera, directory);
 

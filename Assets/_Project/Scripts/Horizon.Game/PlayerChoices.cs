@@ -80,6 +80,7 @@ namespace Horizon.Game
         private const string MasterVolumeKey = "Horizon.Volume.Master";
         private const string VehicleVolumeKey = "Horizon.Volume.Vehicle";
         private const string InterfaceVolumeKey = "Horizon.Volume.Interface";
+        private const string MusicVolumeKey = "Horizon.Volume.Music";
         private const string HapticsKey = "Horizon.Haptics";
 
         /// <summary>
@@ -281,6 +282,11 @@ namespace Horizon.Game
         /// <summary>The menu's two taps.</summary>
         public static float InterfaceVolume { get; set; } = 1f;
 
+        /// <summary>The music. Under the car to begin with, and at nought it is not even worked out.</summary>
+        public static float MusicVolume { get; set; } = DefaultMusicVolume;
+
+        public const float DefaultMusicVolume = 0.6f;
+
         /// <summary>
         /// Whether the phone is allowed to buzz.
         ///
@@ -425,6 +431,7 @@ namespace Horizon.Game
             MasterVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(MasterVolumeKey, 1f));
             VehicleVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(VehicleVolumeKey, 1f));
             InterfaceVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(InterfaceVolumeKey, 1f));
+            MusicVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(MusicVolumeKey, DefaultMusicVolume));
             Haptics = PlayerPrefs.GetInt(HapticsKey, 1) != 0;
             View = (CameraView)Mathf.Clamp(PlayerPrefs.GetInt(ViewKey, 0), 0, ChaseCamera.ViewCount - 1);
             DriftHelp = PlayerPrefs.GetInt(DriftHelpKey, 1) != 0;
@@ -481,6 +488,7 @@ namespace Horizon.Game
             PlayerPrefs.SetFloat(MasterVolumeKey, MasterVolume);
             PlayerPrefs.SetFloat(VehicleVolumeKey, VehicleVolume);
             PlayerPrefs.SetFloat(InterfaceVolumeKey, InterfaceVolume);
+            PlayerPrefs.SetFloat(MusicVolumeKey, MusicVolume);
             PlayerPrefs.SetInt(HapticsKey, Haptics ? 1 : 0);
             PlayerPrefs.SetInt(ViewKey, (int)View);
             PlayerPrefs.SetInt(DriftHelpKey, DriftHelp ? 1 : 0);

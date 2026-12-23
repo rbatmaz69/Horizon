@@ -153,6 +153,7 @@ namespace Horizon.Game
             { "Controls", "Steuerung" },
             { "Display", "Anzeige" },
             { "Sound", "Ton" },
+            { "Music", "Musik" },
             { "Steering", "Lenkung" },
             { "Throttle", "Gas" },
             { "Steering sensitivity", "Lenkempfindlichkeit" },

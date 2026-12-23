@@ -6,6 +6,7 @@
         "Horizon.Input",
         "Horizon.Vehicle",
         "Horizon.World",
+        "Horizon.Music",
         "Horizon.Atmosphere",
         "Horizon.Game",
         "Horizon.Updates",

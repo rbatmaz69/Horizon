@@ -4,6 +4,7 @@ using Horizon.Atmosphere;
 using Horizon.Core;
 using Horizon.Game;
 using Horizon.Input;
+using Horizon.Music;
 using Horizon.Net;
 using Horizon.Vehicle;
 using Horizon.World;
@@ -1586,19 +1587,32 @@ namespace Horizon.EditorTools
             // makes the car sound like it is being followed by a kettle.
             AudioSource turboSource = CreateAudioSource(root.transform, "Audio_Turbo", 0.25f);
 
-            // Reverb on the engine layer only. Configured as a stone corridor but starting silent — the
-            // level is faded in from the cover probe, so an open road is unaffected.
-            AudioReverbFilter reverb = engineSource.gameObject.AddComponent<AudioReverbFilter>();
-            reverb.reverbPreset = AudioReverbPreset.User;
-            reverb.room = -900f;
-            reverb.roomHF = -400f;
-            reverb.decayTime = 1.5f;
-            reverb.decayHFRatio = 0.7f;
-            reverb.reflectionsLevel = -400f;
-            reverb.reverbDelay = 0.02f;
-            reverb.diffusion = 100f;
-            reverb.density = 100f;
-            reverb.reverbLevel = -10000f;
+            AudioSource engineHighSource = CreateAudioSource(root.transform, "Audio_EngineHigh", 0.25f);
+            AudioSource engineLoadHighSource = CreateAudioSource(root.transform, "Audio_EngineLoadHigh", 0.25f);
+            AudioSource exhaustToneHighSource = CreateAudioSource(root.transform, "Audio_ExhaustToneHigh", 0.18f);
+
+            AudioSource shiftSource = CreateAudioSource(root.transform, "Audio_Shift", 0.15f);
+            shiftSource.loop = false;
+            shiftSource.volume = 1f;
+            AudioSource skidSource = CreateAudioSource(root.transform, "Audio_Skid", 0.1f);
+
+            // One hall round the whole car, off until the cover probe finds a roof. EngineAudio.UpdateHall
+            // writes how deep it is; the reach is only there to hold the camera whatever it is doing.
+            var hallObject = new GameObject("Audio_Hall");
+            hallObject.transform.SetParent(root.transform, false);
+            AudioReverbZone hall = hallObject.AddComponent<AudioReverbZone>();
+            hall.reverbPreset = AudioReverbPreset.User;
+            hall.minDistance = 60f;
+            hall.maxDistance = 80f;
+            hall.room = -10000;
+            hall.roomHF = -700;
+            hall.decayTime = 2f;
+            hall.decayHFRatio = 0.65f;
+            hall.reflections = -900;
+            hall.reverb = 0;
+            hall.diffusion = 100f;
+            hall.density = 100f;
+            hall.enabled = false;
 
             // One probe for the whole car: the lights and the engine note both read it, so they agree and
             // it costs a single raycast.
@@ -1613,7 +1627,12 @@ namespace Horizon.EditorTools
                 serialized.FindProperty("exhaustToneSource").objectReferenceValue = exhaustToneSource;
                 serialized.FindProperty("tyreSource").objectReferenceValue = tyreSource;
                 serialized.FindProperty("turboSource").objectReferenceValue = turboSource;
-                serialized.FindProperty("engineReverb").objectReferenceValue = reverb;
+                serialized.FindProperty("engineHighSource").objectReferenceValue = engineHighSource;
+                serialized.FindProperty("engineLoadHighSource").objectReferenceValue = engineLoadHighSource;
+                serialized.FindProperty("exhaustToneHighSource").objectReferenceValue = exhaustToneHighSource;
+                serialized.FindProperty("shiftSource").objectReferenceValue = shiftSource;
+                serialized.FindProperty("skidSource").objectReferenceValue = skidSource;
+                serialized.FindProperty("hall").objectReferenceValue = hall;
                 serialized.FindProperty("cover").objectReferenceValue = cover;
             });
 
@@ -1626,6 +1645,12 @@ namespace Horizon.EditorTools
             HorizonAssetUtility.AssertReferenceAssigned(engineAudio, "exhaustToneSource");
             HorizonAssetUtility.AssertReferenceAssigned(engineAudio, "tyreSource");
             HorizonAssetUtility.AssertReferenceAssigned(engineAudio, "turboSource");
+            HorizonAssetUtility.AssertReferenceAssigned(engineAudio, "engineHighSource");
+            HorizonAssetUtility.AssertReferenceAssigned(engineAudio, "engineLoadHighSource");
+            HorizonAssetUtility.AssertReferenceAssigned(engineAudio, "exhaustToneHighSource");
+            HorizonAssetUtility.AssertReferenceAssigned(engineAudio, "shiftSource");
+            HorizonAssetUtility.AssertReferenceAssigned(engineAudio, "skidSource");
+            HorizonAssetUtility.AssertReferenceAssigned(engineAudio, "hall");
 
             // The three contact layers. Placed after the engine because they are the same kind of thing
             // and read the same car — see ContactAudio for why all three live on one component.
@@ -1648,6 +1673,7 @@ namespace Horizon.EditorTools
             // the engine bay or from under the wheels, it is everywhere the car is, and any spatial
             // blend at all would make it swing around the listener as the camera turns.
             AudioSource rainSource = CreateAudioSource(root.transform, "Audio_Rain", 0f);
+            rainSource.reverbZoneMix = 0.3f;
 
             ContactAudio contactAudio = root.AddComponent<ContactAudio>();
             HorizonAssetUtility.Configure(contactAudio, serialized =>
@@ -3855,6 +3881,14 @@ namespace Horizon.EditorTools
                 (weissjochPath, new Vector2(1.25f, 1f), new Color(0.68f, 0.90f, 1.36f)),
                 (ringPath, new Vector2(1.25f, 1f), new Color(0.74f, 0.90f, 1.30f)),
                 (bahcePath, new Vector2(0.80f, 0.25f), new Color(1.14f, 0.82f, 1.04f)));
+
+            BuildMusicPlaces(atmosphereObject.transform,
+                (path, MusicPlace.Pass), (ebentalPath, MusicPlace.Ebental), (stadtfeldPath, MusicPlace.Stadtfeld),
+                (motorwayPath, MusicPlace.Autobahn), (linkPath, MusicPlace.Autobahn), (coastPath, MusicPlace.Westmeer),
+                (kalkgratPath, MusicPlace.Kalkgrat), (meerengePath, MusicPlace.Meerenge),
+                (yalikoyPath, MusicPlace.Anadolu), (weissjochPath, MusicPlace.Weissjoch),
+                (ringPath, MusicPlace.Weissjochring), (bahcePath, MusicPlace.Bahce),
+                (bahceAccessPath, MusicPlace.Bahce), (arterialPath, MusicPlace.Hochstadt));
 
             // See BuildBootstrapScene for the argument. Written in both, because a scene that is loaded
             // and never made active still has to be correct — one of them being wrong is exactly the
@@ -6384,6 +6418,8 @@ namespace Horizon.EditorTools
             // somebody who had set it to nothing, and that second is the whole of the
             // complaint this exists to answer.
             root.AddComponent<AudioDirector>();
+            root.AddComponent<AudioSource>().playOnAwake = false;
+            root.AddComponent<MusicDirector>();
 
             // On the Bootstrap object, because what it counts has to survive a zone change and because
             // the car it reads does not exist until the additive load has finished.
@@ -7768,6 +7804,28 @@ namespace Horizon.EditorTools
 
             EditorUtility.SetDirty(profile);
             AssetDatabase.SaveAssets();
+        }
+
+        /// <summary>Marks every road with the tune that is played along it. See <see cref="MusicPlaces"/>.</summary>
+        private static void BuildMusicPlaces(Transform parent, params (IRoadPath Road, MusicPlace Tune)[] roads)
+        {
+            var points = new List<Vector3>();
+            foreach ((IRoadPath road, MusicPlace tune) in roads)
+            {
+                for (float along = 0f; along < road.Length; along += 200f)
+                {
+                    Vector3 at = road.GetPositionAtDistance(along);
+                    points.Add(new Vector3(at.x, at.z, (int)tune));
+                }
+            }
+
+            var holder = new GameObject("MusicPlaces");
+            holder.transform.SetParent(parent, false);
+            MusicPlaces places = holder.AddComponent<MusicPlaces>();
+            places.SetPoints(points.ToArray());
+            EditorUtility.SetDirty(places);
+            Debug.Log($"[Horizon] Music: {roads.Length} roads marked at {points.Count} points, "
+                      + $"{MusicTheme.Count} tunes.");
         }
 
         /// <summary>

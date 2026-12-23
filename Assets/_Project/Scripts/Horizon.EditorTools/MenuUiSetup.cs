@@ -117,6 +117,7 @@ namespace Horizon.EditorTools
                 serialized.FindProperty("masterVolumeSlider").objectReferenceValue = settings.Master;
                 serialized.FindProperty("vehicleVolumeSlider").objectReferenceValue = settings.Vehicle;
                 serialized.FindProperty("interfaceVolumeSlider").objectReferenceValue = settings.Interface;
+                serialized.FindProperty("musicVolumeSlider").objectReferenceValue = settings.Music;
                 serialized.FindProperty("timeSlider").objectReferenceValue = trip.TimeSlider;
                 serialized.FindProperty("timeLabel").objectReferenceValue = trip.TimeLabel;
                 serialized.FindProperty("weatherHeading").objectReferenceValue = trip.WeatherHeading;
@@ -1873,6 +1874,7 @@ namespace Horizon.EditorTools
             public Slider Master;
             public Slider Vehicle;
             public Slider Interface;
+            public Slider Music;
             public Button Back;
         }
 
@@ -1916,6 +1918,9 @@ namespace Horizon.EditorTools
             page.Master = BuildVolumeSlider(tabs[2], box, "Master");
             Heading(tabs[2], "Car");
             page.Vehicle = BuildVolumeSlider(tabs[2], box, "Vehicle");
+            Heading(tabs[2], "Music");
+            page.Music = BuildVolumeSlider(tabs[2], box, "Music");
+            page.Music.value = PlayerChoices.DefaultMusicVolume;
             Heading(tabs[2], "Menu");
             page.Interface = BuildVolumeSlider(tabs[2], box, "Interface");
             page.Haptics = SummaryRow(tabs[2], box, "Vibration", SettingRow, out page.HapticsValue);
@@ -2120,6 +2125,7 @@ namespace Horizon.EditorTools
             OnSlide(page.Master, menu.OnMasterVolumeChanged);
             OnSlide(page.Vehicle, menu.OnVehicleVolumeChanged);
             OnSlide(page.Interface, menu.OnInterfaceVolumeChanged);
+            OnSlide(page.Music, menu.OnMusicVolumeChanged);
             BindBack(page.Back, panels);
         }
 
@@ -2360,6 +2366,7 @@ namespace Horizon.EditorTools
             source.loop = false;
             source.spatialBlend = 0f;
             source.dopplerLevel = 0f;
+            source.bypassReverbZones = true;
 
             UiAudio audio = canvas.gameObject.AddComponent<UiAudio>();
 
