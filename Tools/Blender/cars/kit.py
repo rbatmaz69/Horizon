@@ -11,6 +11,11 @@ from horizon_car import *
 import cockpit
 
 
+# A wing the works put on is a piece of its own where the car can be fitted with another: Kit.finish leaves it in WING.
+SPLIT = False
+WING = None
+
+
 def smooth(t):
     t = max(0.0, min(1.0, t))
     return t * t * (3 - 2 * t)
@@ -45,6 +50,7 @@ class Kit:
         k.under, k.crown, k.shoulder, k.scoop_d, k.haunch = under, crown, shoulder, scoop, haunch
         k.nose, k.tail, k.well, k.frame, k.roof_crown = nose, tail, well, frame, roof_crown
         k.car = Part()
+        k.fin = Part() if SPLIT else k.car
         k.shell = k._lower()
         base = lambda l: k.half(l) - 0.105 * k.crown + k.swell(l) * 0.35
         k.cab = cockpit.Cab(spec, k.half, k.belt, k.deck, k.roof, k.sill, base, seats or cabin, screen, k.arch_r)
@@ -380,13 +386,13 @@ class Kit:
         t = Part()
         t.grid(rows, mat)
         bmesh.ops.recalc_face_normals(t.bm, faces=t.bm.faces)
-        k.car.take(t.bm, None)
+        k.fin.take(t.bm, None)
         for sg in (1, -1):
             if plate_h:
-                k.car.box((sg * half, h + 0.004, l), (0.020, plate_h, chord + 0.05), mat, bevel=0.006)
+                k.fin.box((sg * half, h + 0.004, l), (0.020, plate_h, chord + 0.05), mat, bevel=0.006)
             p, _ = k.lay.top(sg * stalk, l)
             base = (p.z if p else k.deck(l)) - 0.01
-            k.car.box((sg * stalk, (base + h) / 2, l), (0.032, h - base + 0.01, 0.15), mat, bevel=0.010)
+            k.fin.box((sg * stalk, (base + h) / 2, l), (0.032, h - base + 0.01, 0.15), mat, bevel=0.010)
 
     def lip(k, l, h, width, height=0.05, depth=0.16, mat=BODY):
         """A small upstand along the end of the deck."""
@@ -454,12 +460,14 @@ class Kit:
                     bmesh.ops.bisect_plane(bm, geom=geom, dist=1e-4, plane_co=(x * k.half(k.front if end > 0 else k.back), 0, 0),
                                            plane_no=(1, 0, 0))
             wide, mid = k.half(k.front if end > 0 else k.back), -0.15
-            for v in bm.verts:
+            for v in list(bm.verts) + (list(k.fin.bm.verts) if SPLIT else []):
                 l = v.co.y * end
                 if l > low:
                     f = smooth((l - low) / reach)
                     u = min(1.15, abs(v.co.x) / wide)
                     v.co.y -= end * f * (back_ * u ** 2.4 + lean * (v.co.z - mid))
+        global WING
+        WING = k.fin.to_object("Wing", SLOTS, 24) if SPLIT and k.fin.bm.faces else None
         return k.car.to_object("Body", SLOTS, 24)
 
 
