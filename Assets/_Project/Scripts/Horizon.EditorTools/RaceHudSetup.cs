@@ -98,7 +98,7 @@ namespace Horizon.EditorTools
                 Set("track", track);
                 Set("big", big);
                 Set("bigGroup", bigGroup);
-                Set("whole", root.AddComponent<CanvasGroup>());
+                Set("whole", through);
                 Set("banner", banner);
                 Set("bannerPanel", bannerPanel.gameObject);
                 Set("drift", driftObject);
