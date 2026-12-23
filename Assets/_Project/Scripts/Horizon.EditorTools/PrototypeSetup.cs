@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.RegularExpressions;
 using Horizon.Atmosphere;
 using Horizon.Core;
@@ -44,7 +45,7 @@ namespace Horizon.EditorTools
         internal const string BootstrapScenePath = ScenesFolder + "/Bootstrap.unity";
         private const string WorldScenePath = ScenesFolder + "/World_MountainPass.unity";
         private const string WorldSceneName = "World_MountainPass";
-        private const string VehiclePrefabPath = PrefabsFolder + "/Vehicle_Prototype.prefab";
+        internal const string VehiclePrefabPath = PrefabsFolder + "/Vehicle_Prototype.prefab";
         private const string VehicleConfigPath = SettingsFolder + "/VehicleConfig_Prototype.asset";
         private const string TimeOfDayProfilePath = SettingsFolder + "/TimeOfDayProfile_Default.asset";
 
@@ -106,6 +107,25 @@ namespace Horizon.EditorTools
             EditorSceneManager.OpenScene(BootstrapScenePath, OpenSceneMode.Single);
             EditorSceneManager.OpenScene(WorldScenePath, OpenSceneMode.Additive);
             HudPreviewRenderer.Render();
+        }
+
+        /// <summary>
+        /// The player's car, its rivals and what they can be dressed in, into the world as it was last built. The
+        /// car in that world is the prefab's own, so it follows.
+        /// </summary>
+        [MenuItem("Tools/Horizon/Rebuild Cars Only", priority = 3)]
+        public static void RebuildCars()
+        {
+            EnsureFolders();
+            CreateVehicleConfigs();
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            CarPreviewRenderer.RenderUiThumbnails();
+            if (BuildVehiclePrefab() != null)
+            {
+                RebuildRaceWorld();
+            }
+
+            AssetDatabase.SaveAssets();
         }
 
         [MenuItem("Tools/Horizon/Rebuild Prototype Scene", priority = 0)]
@@ -245,6 +265,11 @@ namespace Horizon.EditorTools
             /// Asked for with one lane, which is what leaves it with edge lines and nothing between.
             /// </summary>
             public readonly Material CircuitSurface;
+
+            /// <summary>Four lanes with a double line down the middle.</summary>
+            public readonly Material ExpressSurface;
+
+            public readonly Material RunwaySurface;
             public readonly Material Concrete;
             public readonly Material GuardRail;
 
@@ -468,6 +493,18 @@ namespace Horizon.EditorTools
                 CircuitSurface = HorizonAssetUtility.LoadOrCreateMaterial(
                     MaterialsFolder + "/M_CircuitSurface.mat", "M_CircuitSurface", Color.white, 0.34f, 0f,
                     circuitTexture);
+
+                RoadShape expressShape = RoadShape.Express;
+                ExpressSurface = HorizonAssetUtility.LoadOrCreateMaterial(
+                    MaterialsFolder + "/M_ExpressSurface.mat", "M_ExpressSurface", Color.white, 0.34f, 0f,
+                    HorizonAssetUtility.LoadOrCreateTexture(ProjectRoot + "/Art/T_ExpressSurface.png",
+                        () => RoadTextureBuilder.BuildSurface(expressShape, 4, true), anisoLevel: 8));
+
+                RoadShape runwayShape = RoadShape.Runway;
+                RunwaySurface = HorizonAssetUtility.LoadOrCreateMaterial(
+                    MaterialsFolder + "/M_RunwaySurface.mat", "M_RunwaySurface", Color.white, 0.3f, 0f,
+                    HorizonAssetUtility.LoadOrCreateTexture(ProjectRoot + "/Art/T_RunwaySurface.png",
+                        () => RoadTextureBuilder.BuildSurface(runwayShape), anisoLevel: 8));
 
                 RoadShoulder = HorizonAssetUtility.LoadOrCreateMaterial(
                     MaterialsFolder + "/M_RoadShoulder.mat", "M_RoadShoulder", Color.white, 0.12f, 0f,
@@ -779,6 +816,10 @@ namespace Horizon.EditorTools
                     HorizonAssetUtility.LoadOrCreateTintMaterial(
                         MaterialsFolder + "/M_TownStreetWet.mat", "M_TownStreetWet", 0.38f,
                         new Color(0.52f, 0.53f, 0.57f)),
+                    WetVariant(MaterialsFolder + "/M_ExpressSurfaceWet.mat", "M_ExpressSurfaceWet",
+                        ExpressSurface, new Color(0.52f, 0.53f, 0.57f), 0.46f),
+                    WetVariant(MaterialsFolder + "/M_RunwaySurfaceWet.mat", "M_RunwaySurfaceWet",
+                        RunwaySurface, new Color(0.52f, 0.53f, 0.57f), 0.44f),
                 };
 
                 StoneWall = HorizonAssetUtility.LoadOrCreateMaterial(
@@ -860,6 +901,10 @@ namespace Horizon.EditorTools
                 Dress(RoadSurface, asphalt: 1f, ribbon: road);
                 Dress(MotorwaySurface, asphalt: 0.75f, ribbon: motorway);
                 Dress(CircuitSurface, asphalt: 0.6f, ribbon: circuit);
+                Dress(ExpressSurface, asphalt: 0.75f, ribbon: RoadShape.Express.HalfWidth * 2f);
+                Dress(RunwaySurface, asphalt: 1f, ribbon: RoadShape.Runway.HalfWidth * 2f);
+                Dress(RoadWet[6], asphalt: 0.75f, ribbon: RoadShape.Express.HalfWidth * 2f, puddles: 1f);
+                Dress(RoadWet[7], asphalt: 1f, ribbon: RoadShape.Runway.HalfWidth * 2f, puddles: 0.8f);
                 Dress(RoadShoulder, soil: 0.8f);
                 Dress(RoadWet[0], asphalt: 1f, ribbon: road, puddles: 1f);
                 Dress(RoadWet[1], asphalt: 0.75f, ribbon: motorway, puddles: 1f);
@@ -1283,6 +1328,7 @@ namespace Horizon.EditorTools
             public Material[] WetRoadMaterials => new[]
             {
                 RoadSurface, MotorwaySurface, CircuitSurface, RoadShoulder, Lane, TownStreet,
+                ExpressSurface, RunwaySurface,
             };
         }
 
@@ -1850,6 +1896,7 @@ namespace Horizon.EditorTools
             // --- The garage. Last, because it needs the collider, the controller and the lights.
             VehicleBodySet bodySet = root.AddComponent<VehicleBodySet>();
             ContactShade shade = CreateContactShade(root, bodySet, controller, wheelFilters, materials);
+            CarDresser dresser = CreateDresser(root, lights, remote: false);
             HorizonAssetUtility.Configure(bodySet, serialized =>
             {
                 SerializedProperty array = serialized.FindProperty("bodies");
@@ -1886,6 +1933,7 @@ namespace Horizon.EditorTools
                 serialized.FindProperty("hull").objectReferenceValue = collider;
                 serialized.FindProperty("engineAudio").objectReferenceValue = engineAudio;
                 serialized.FindProperty("shade").objectReferenceValue = shade;
+                serialized.FindProperty("dresser").objectReferenceValue = dresser;
             });
 
             // The four that would fail silently: without the collider the car keeps the fastback's box
@@ -2857,6 +2905,11 @@ namespace Horizon.EditorTools
             LandRegion bahceApproach = LandRegion.Bahce(
                 bahceAccessPath, BahceRingCourse.RegionStartAlong);
 
+            // The roads that close the two rings, and the airfield. One entry each in a list that every step
+            // below walks; see PrototypeSetup.NewRoads.
+            List<AddedRoad> added = LayAddedRoads(
+                worldRoot.transform, materials, ebentalPath, ringAccessPath, bahceAccessPath);
+
             // --- The coast road, carrying on where the motorway runs out at its western tip.
             var coastPathObject = new GameObject("CoastRoadPath");
             coastPathObject.transform.SetParent(worldRoot.transform, false);
@@ -2923,6 +2976,7 @@ namespace Horizon.EditorTools
             // of its own: it sits on the main straight, so the tiles under it are the road's.
             AddPaddockSamples(levelSamples, terrainShape, Weissjochring);
             AddPaddockSamples(levelSamples, terrainShape, BahceRing);
+            AddAirfieldSamples(levelSamples, terrainShape);
 
             TownBuild talheim = PrepareTown(
                 "Talheim", TalheimLayout.Build(), path, TownShape.Default,
@@ -2995,12 +3049,16 @@ namespace Horizon.EditorTools
             fuelStations.AddRange(FuelStationBuilder.Sites(meerengePath, meerengeCourse, roadShape));
             fuelStations.AddRange(FuelStationBuilder.Sites(yalikoyPath, yalikoyCourse, roadShape));
             fuelStations.AddRange(FuelStationBuilder.Sites(bahcePath, bahceCourse, circuitShape));
+            foreach (AddedRoad road in added)
+            {
+                fuelStations.AddRange(FuelStationBuilder.Sites(road.Path, road.Course, road.Shape));
+            }
 
             // Every carriageway in the world, so a pad can be kept off all of them and not merely off
             // the one it belongs to. The pass is the case that matters: its switchbacks stack legs
             // forty metres apart in plan and fifteen in height, so a platform at the summit is directly
             // over the road below it.
-            var padRoads = new[]
+            var padRoads = With(new[]
             {
                 new FuelStationBuilder.NearbyRoad(path, roadShape, "the pass"),
                 new FuelStationBuilder.NearbyRoad(ebentalPath, roadShape, "the Ebental road"),
@@ -3019,7 +3077,7 @@ namespace Horizon.EditorTools
                 new FuelStationBuilder.NearbyRoad(bahcePath, circuitShape, "the Bahçe Ring"),
                 new FuelStationBuilder.NearbyRoad(
                     bahceAccessPath, roadShape, "the Bahçe Ring access road"),
-            };
+            }, added.Select(r => new FuelStationBuilder.NearbyRoad(r.Path, r.Shape, r.Said)));
 
             for (int i = 0; i < fuelStations.Count; i++)
             {
@@ -3053,7 +3111,7 @@ namespace Horizon.EditorTools
             // The motorway's carriageways are handed their course as well as their path, which is what
             // lets the field leave a valley standing under a viaduct instead of filling it in — see
             // MountainField.carriesShelf. The pass and the link have no bridges and pass none.
-            var roads = new[]
+            var roads = With(new[]
             {
                 new MountainField.FieldRoad(path),
 
@@ -3090,7 +3148,7 @@ namespace Horizon.EditorTools
 
                 new MountainField.FieldRoad(bahcePath),
                 new MountainField.FieldRoad(bahceAccessPath),
-            };
+            }, added.Select(r => new MountainField.FieldRoad(r.Path, r.Course)));
 
             var field = new MountainField(roads, terrainShape, 4f, levelSamples);
             Phase(clock, $"height field ({levelSamples.Count} level samples)");
@@ -3297,6 +3355,7 @@ namespace Horizon.EditorTools
             ValidateRoadSupport(linkPath, roadShape, field, linkCourse, "Motorway link");
             ValidateRoadSupport(coastPath, roadShape, field, coastCourse, "Coast road");
 
+            ValidateAddedRoads(added, field);
             ValidateBridges(westbound, field, motorwayCourse);
             ValidateBridges(kalkgratPath, field, kalkgratCourse);
             // The second half of every town: street meshes onto the finished terrain, then blocks and
@@ -3401,56 +3460,68 @@ namespace Horizon.EditorTools
             PropPlan props = PlanRegionProps(wishes, ground, towns);
             PlanLift(weissjochPath, roadShape, weissjochCourse, ground,
                 weissjochPath.Length * 0.62f, weissjochPath.Length - 200f, props, out Vector3[] liftLine);
+            ClearAirfield(props);
+            List<DirectionBoard> directions = PlanWorldDirections(props, added, ebentalPath, ringAccessPath, bahceAccessPath,
+                linkPath, weissjochPath, westbound, stadtfeldPath);
             Phase(clock, "finding places for the region props");
 
-            BuildTerrainTiles(worldRoot.transform, path, roadShape, course, field, terrainShape,
-                towns, materials, litRenderers, litSlotStart, litSlots, litSlotGroups,
-                new[] { seaBand, straitBand, bayBand },
-                new[]
-                {
-                    new MountainField.FieldRoad(ebentalPath, ebentalCourse),
-                    new MountainField.FieldRoad(stadtfeldPath, stadtfeldCourse),
-                    new MountainField.FieldRoad(kalkgratPath, kalkgratCourse),
-                    new MountainField.FieldRoad(meerengePath, meerengeCourse),
-                    new MountainField.FieldRoad(yalikoyPath, yalikoyCourse),
-                    new MountainField.FieldRoad(weissjochPath, weissjochCourse),
-                    new MountainField.FieldRoad(ringPath, ringCourse),
-                    new MountainField.FieldRoad(ringAccessPath, ringAccessCourse),
-                    new MountainField.FieldRoad(bahcePath, bahceCourse),
-                    new MountainField.FieldRoad(bahceAccessPath, bahceAccessCourse),
-                },
+            // One import for four thousand meshes instead of one each.
+            AssetDatabase.StartAssetEditing();
+            try
+            {
+                BuildTerrainTiles(worldRoot.transform, path, roadShape, course, field, terrainShape,
+                    towns, materials, litRenderers, litSlotStart, litSlots, litSlotGroups,
+                    new[] { seaBand, straitBand, bayBand },
+                    With(new[]
+                    {
+                        new MountainField.FieldRoad(ebentalPath, ebentalCourse),
+                        new MountainField.FieldRoad(stadtfeldPath, stadtfeldCourse),
+                        new MountainField.FieldRoad(kalkgratPath, kalkgratCourse),
+                        new MountainField.FieldRoad(meerengePath, meerengeCourse),
+                        new MountainField.FieldRoad(yalikoyPath, yalikoyCourse),
+                        new MountainField.FieldRoad(weissjochPath, weissjochCourse),
+                        new MountainField.FieldRoad(ringPath, ringCourse),
+                        new MountainField.FieldRoad(ringAccessPath, ringAccessCourse),
+                        new MountainField.FieldRoad(bahcePath, bahceCourse),
+                        new MountainField.FieldRoad(bahceAccessPath, bahceAccessCourse),
+                    }, added.Select(r => new MountainField.FieldRoad(r.Path, r.Course))),
 
-                // Order decides ties: RegionFor takes the first that reaches a tile. Anadolu's two
-                // entries come before the Bahçe's so the first few hundred metres of the access road,
-                // which leave the end of Yalıköy, stay the dry country they are in — the change of
-                // country happens along that road and is BahceRingCourse.RegionStartAlong's business,
-                // not the tile grid's.
-                new[]
-                {
-                    // The two woods come first, and the order is load-bearing rather than tidy:
-                    // RegionFor takes the first entry that reaches a tile, so a belt listed after a
-                    // country would never be seen on any tile they share. Neither of these overlaps a
-                    // region that exists today — the pass and the Kalkgrat had none — but they are
-                    // written in the position a belt has to be in, because the next one will overlap.
-                    passWood, kalkgratWood, kalkCliffs, kalkCoast,
-                    ebental, stadtfeld, weissjochring, weissjoch, anadolu, yalikoyRegion,
-                    bahceRegion, bahceApproach,
-                },
-                ebental, ebentalPath,
-                ForecourtCentres(fuelStations),
+                    // Order decides ties: RegionFor takes the first that reaches a tile. Anadolu's two
+                    // entries come before the Bahçe's so the first few hundred metres of the access road,
+                    // which leave the end of Yalıköy, stay the dry country they are in — the change of
+                    // country happens along that road and is BahceRingCourse.RegionStartAlong's business,
+                    // not the tile grid's.
+                    With(new[]
+                    {
+                        // The two woods come first, and the order is load-bearing rather than tidy:
+                        // RegionFor takes the first entry that reaches a tile, so a belt listed after a
+                        // country would never be seen on any tile they share. Neither of these overlaps a
+                        // region that exists today — the pass and the Kalkgrat had none — but they are
+                        // written in the position a belt has to be in, because the next one will overlap.
+                        passWood, kalkgratWood, kalkCliffs, kalkCoast,
+                        ebental, stadtfeld, weissjochring, weissjoch, anadolu, yalikoyRegion,
+                        bahceRegion, bahceApproach,
+                    }, added.SelectMany(r => r.Regions)),
+                    ebental, ebentalPath,
+                    ForecourtCentres(fuelStations),
 
-                // Which roads carry a power line is authored here rather than read off a region, for the
-                // reason VegetationBuilder.PoleStations gives: a line follows a road for kilometres and
-                // a region would put poles on the half of it inside the region and nothing on the half
-                // outside, which is a line that stops in a field. The four country roads — and
-                // deliberately not the pass, the motorway or the mountain: a switchback stack has
-                // nowhere to put a line, and a motorway carries pylons rather than creosoted timber.
-                new IRoadPath[] { ebentalPath, stadtfeldPath, coastPath, yalikoyPath },
+                    // Which roads carry a power line is authored here rather than read off a region, for the
+                    // reason VegetationBuilder.PoleStations gives: a line follows a road for kilometres and
+                    // a region would put poles on the half of it inside the region and nothing on the half
+                    // outside, which is a line that stops in a field. The four country roads — and
+                    // deliberately not the pass, the motorway or the mountain: a switchback stack has
+                    // nowhere to put a line, and a motorway carries pylons rather than creosoted timber.
+                    new IRoadPath[] { ebentalPath, stadtfeldPath, coastPath, yalikoyPath },
 
-                // And the two roads with bends tight enough that somebody would have put a cross up at
-                // one. Both are mountain roads; a cross on a country road is a cross in a field.
-                new IRoadPath[] { path, weissjochPath },
-                props.Clearings);
+                    // And the two roads with bends tight enough that somebody would have put a cross up at
+                    // one. Both are mountain roads; a cross on a country road is a cross in a field.
+                    new IRoadPath[] { path, weissjochPath },
+                    props.Clearings);
+            }
+            finally
+            {
+                AssetDatabase.StopAssetEditing();
+            }
 
             var litLists = new LitLists
             {
@@ -3458,6 +3529,9 @@ namespace Horizon.EditorTools
             };
             Phase(clock, "terrain and vegetation tiles");
             BuildRegionProps(worldRoot.transform, props, field, terrainShape, materials, litLists);
+            BuildFreightYard(worldRoot.transform, hochstadt, materials, litLists);
+            BuildAirfield(worldRoot.transform, materials, litLists);
+            BuildJumps(worldRoot.transform, hochstadt, materials);
             Transform propsRoot = worldRoot.transform.Find(RegionPropsRoot);
             BuildLift(propsRoot, weissjochPath, liftLine, field, terrainShape, materials, litLists);
             BuildSnowBanks(propsRoot, weissjochPath, roadShape, weissjochCourse, field, terrainShape, materials,
@@ -3715,6 +3789,11 @@ namespace Horizon.EditorTools
                 BahceRingCourse.JunctionPoint, bahceAccessPath, roadShape, bahceAccessMesh,
                 materials);
 
+            FurnishAddedRoads(worldRoot.transform, added, field, materials, signPosts);
+            BuildDirections(worldRoot.transform, directions, materials, signPosts);
+            BuildRoadSigns(worldRoot.transform, ringPath, circuitShape, ringCourse, materials, "Weissjochring", signPosts);
+            BuildRoadSigns(worldRoot.transform, bahcePath, circuitShape, bahceCourse, materials, "BahceRing", signPosts);
+
             // --- The filling stations. After the terrain, because the slab sits on ground that has to
             // exist first — and after the guard rails, so that the rails have already read IsForecourt
             // and left the frontage open before anything is standing on it.
@@ -3806,7 +3885,9 @@ namespace Horizon.EditorTools
                     new TrafficNetworkBuilder.BranchRoad(
                         stadtfeldPath, roadShape, ebentalPath, roadShape, EbentalCourse.ForkAlong,
                         System.Array.IndexOf(towns, hochstadt), HochstadtLayout.EastGateNode),
-                });
+                },
+                AddedLinks(added, ebentalPath, weissjochPath, ringAccessPath, yalikoyPath, bahceAccessPath,
+                    System.Array.IndexOf(towns, hochstadt)));
 
             // After the routes exist, because the phase the lenses show is read off the same asset the
             // traffic obeys — which is the whole reason a light cannot be green at a junction cars are
@@ -3818,7 +3899,8 @@ namespace Horizon.EditorTools
             WireTownLights(worldRoot.transform, litRenderers, litSlotStart, litSlots, litSlotGroups,
                 materials);
 
-            ValidateFuelStations(
+            ValidateFuelStations(With(new (IRoadPath, RoadCourse, RoadShape, string, float, bool)[]
+            {
                 (path, course, roadShape, "the pass", 0f, false),
                 (ebentalPath, ebentalCourse, roadShape, "the Ebental road", 0f, false),
                 (stadtfeldPath, stadtfeldCourse, roadShape, "the Stadtfeld road", 0f, false),
@@ -3840,7 +3922,8 @@ namespace Horizon.EditorTools
                     "the Weissjochring access road", 0f, false),
                 (bahcePath, bahceCourse, circuitShape, "the Bahçe Ring", 0f, true),
                 (bahceAccessPath, bahceAccessCourse, roadShape,
-                    "the Bahçe Ring access road", 0f, false));
+                    "the Bahçe Ring access road", 0f, false)
+            }, added.Where(r => r.Key != "Runway").Select(r => ((IRoadPath)r.Path, r.Course, r.Shape, r.Said, 0f, false))));
 
             // After every builder and before the car exists — otherwise the car is the obstruction.
             //
@@ -3860,11 +3943,16 @@ namespace Horizon.EditorTools
             ValidateDriveableCorridor(ringAccessPath, "the Weissjochring access road", DriverBoxHalfWidth, 4f);
             ValidateDriveableCorridor(bahcePath, "the Bahçe Ring", DriverBoxHalfWidth, 4f);
             ValidateDriveableCorridor(bahceAccessPath, "the Bahçe Ring access road", DriverBoxHalfWidth, 4f);
+            foreach (AddedRoad road in added)
+            {
+                ValidateDriveableCorridor(road.Path, road.Said, DriverBoxHalfWidth, 4f);
+            }
 
             // The other half of that sweep, and the reason it is a separate call: the box above is the
             // car, and a sign has no collider for it to touch. This asks the same question of the one
             // kind of roadside object nothing can hit.
-            ValidateSigns(signPosts,
+            ValidateSigns(signPosts, With(new (IRoadPath, RoadShape, string)[]
+            {
                 (path, roadShape, "pass"),
                 (ebentalPath, roadShape, "Ebental road"),
                 (stadtfeldPath, roadShape, "Stadtfeld road"),
@@ -3879,7 +3967,8 @@ namespace Horizon.EditorTools
                 (ringPath, circuitShape, "Weissjochring"),
                 (ringAccessPath, roadShape, "Weissjochring access road"),
                 (bahcePath, circuitShape, "Bahçe Ring"),
-                (bahceAccessPath, roadShape, "Bahçe Ring access road"));
+                (bahceAccessPath, roadShape, "Bahçe Ring access road")
+            }, added.Select(r => ((IRoadPath)r.Path, r.Shape, r.Said))));
             ReportCourse(seeburgCourse, seeburgAxis, "Seeburg axis");
             Phase(clock, "validation");
             int worstJunction = ValidateStreetNetwork(talheim.Network, path, roadShape);
@@ -3913,6 +4002,12 @@ namespace Horizon.EditorTools
             List<Vector3> stations = DrawCallStations(
                 path, motorwayPath, arterialPath, seeburgAxis, ebentalPath, stadtfeldPath,
                 kalkgratPath, meerengePath, yalikoyPath, weissjochPath, ringPath, bahcePath);
+            foreach (AddedRoad road in added)
+            {
+                stations.Add(road.Path.GetPositionAtDistance(road.Path.Length * 0.1f));
+                stations.Add(road.Path.GetPositionAtDistance(road.Path.Length * 0.5f));
+            }
+
             ReportDrawCallBudget(worldRoot.transform, stations, "Low", LowStreamLoadRadius);
             ReportDrawCallBudget(worldRoot.transform, stations, "Balanced", BalancedStreamLoadRadius);
             ReportDrawCallBudget(worldRoot.transform, stations, "High", HighStreamLoadRadius);
@@ -3949,7 +4044,8 @@ namespace Horizon.EditorTools
 
             // How high the mountains on the horizon stand from each road, and how far down their snow
             // comes: x is the first, y the second. Then the colour its evenings are. Everything between two roads is a blend of the two.
-            BuildBackdrop(atmosphereObject.transform, materials,
+            BuildBackdrop(atmosphereObject.transform, materials, With(new[]
+            {
                 (path, new Vector2(1.10f, 0.45f), new Color(1.06f, 0.90f, 1.00f)),
                 (ebentalPath, new Vector2(0.78f, 0.15f), new Color(1.16f, 1.04f, 0.62f)),
                 (stadtfeldPath, new Vector2(0.55f, 0f), new Color(1.06f, 1.02f, 0.86f)),
@@ -3960,15 +4056,18 @@ namespace Horizon.EditorTools
                 (yalikoyPath, new Vector2(0.72f, 0f), new Color(1.22f, 0.84f, 0.60f)),
                 (weissjochPath, new Vector2(1.25f, 1f), new Color(0.68f, 0.90f, 1.36f)),
                 (ringPath, new Vector2(1.25f, 1f), new Color(0.74f, 0.90f, 1.30f)),
-                (bahcePath, new Vector2(0.80f, 0.25f), new Color(1.14f, 0.82f, 1.04f)));
+                (bahcePath, new Vector2(0.80f, 0.25f), new Color(1.14f, 0.82f, 1.04f))
+            }, added.Select(r => (r.Path, r.Range, r.Mood))));
 
-            BuildMusicPlaces(atmosphereObject.transform,
+            BuildMusicPlaces(atmosphereObject.transform, With(new (IRoadPath, MusicPlace)[]
+            {
                 (path, MusicPlace.Pass), (ebentalPath, MusicPlace.Ebental), (stadtfeldPath, MusicPlace.Stadtfeld),
                 (motorwayPath, MusicPlace.Autobahn), (linkPath, MusicPlace.Autobahn), (coastPath, MusicPlace.Westmeer),
                 (kalkgratPath, MusicPlace.Kalkgrat), (meerengePath, MusicPlace.Meerenge),
                 (yalikoyPath, MusicPlace.Anadolu), (weissjochPath, MusicPlace.Weissjoch),
                 (ringPath, MusicPlace.Weissjochring), (bahcePath, MusicPlace.Bahce),
-                (bahceAccessPath, MusicPlace.Bahce), (arterialPath, MusicPlace.Hochstadt));
+                (bahceAccessPath, MusicPlace.Bahce), (arterialPath, MusicPlace.Hochstadt)
+            }, added.Select(r => ((IRoadPath)r.Path, r.Tune))));
 
             // See BuildBootstrapScene for the argument. Written in both, because a scene that is loaded
             // and never made active still has to be correct — one of them being wrong is exactly the
@@ -4171,10 +4270,11 @@ namespace Horizon.EditorTools
                 course, ebentalCourse, stadtfeldCourse, kalkgratCourse, meerengeCourse, yalikoyCourse,
                 coastCourse, weissjochCourse, motorwayCourse, linkCourse, ringPath, ringCourse,
                 ringAccessPath, bahcePath, bahceCourse, bahceAccessPath, bahceAccessCourse, circuitShape, towns, waters,
-                spawns, props);
+                spawns, props, added);
 
             // The courses and the rivals, from the same roads. After the other players' cars, because the
             // rivals wear the same bodies and those are written to disk there.
+            LayDriftLines(worldRoot.transform, hochstadt);
             var raceRoads = new RaceRoads();
             foreach ((string name, string pathName, float half) in RacedPaths)
             {
@@ -4208,6 +4308,10 @@ namespace Horizon.EditorTools
             ValidateSurfaces(eastbound, motorwayShape, motorwayCourse, "Motorway eastbound");
             ValidateSurfaces(ringPath, circuitShape, ringCourse, "Weissjochring");
             ValidateSurfaces(bahcePath, circuitShape, bahceCourse, "Bahce Ring");
+            foreach (AddedRoad road in added)
+            {
+                ValidateSurfaces(road.Path, road.Shape, road.Course, road.Said);
+            }
 
             ValidateSurfaceRelief(path, "Mountain pass");
             ValidateSurfaceRelief(eastbound, "Motorway eastbound");
@@ -5854,7 +5958,8 @@ namespace Horizon.EditorTools
             IReadOnlyList<TownBuild> towns,
             IReadOnlyList<WaterBody> waters,
             IReadOnlyList<SpawnPoint> spawns,
-            PropPlan props)
+            PropPlan props,
+            List<AddedRoad> added)
         {
             float half = roadShape.HalfWidth;
 
@@ -5903,6 +6008,21 @@ namespace Horizon.EditorTools
                 new WorldMapBuilder.Featured(bahceAccess, bahceAccessCourse),
             };
 
+            var regionOf = new Dictionary<IRoadPath, string>
+            {
+                { pass, "The Pass" }, { ebental, "Ebental" }, { stadtfeld, "Stadtfeld" }, { kalkgrat, "Kalkgrat" },
+                { meerenge, "Meerenge" }, { yalikoy, "Anadolu" }, { coast, "Westmeer" }, { weissjoch, "Weissjoch" },
+                { ring, "Weissjochring" }, { bahce, "Bahçe" }, { bahceAccess, "Bahçe" }, { motorway, "Autobahn" },
+                { link, "Autobahn" }, { eastbound, "Autobahn" },
+            };
+
+            foreach (AddedRoad road in added)
+            {
+                roads.Add(new WorldMapBuilder.Road(road.Path, MapLineKind.Trunk, road.Shape.HalfWidth));
+                featured.Add(new WorldMapBuilder.Featured(road.Path, road.Course));
+                regionOf[road.Path] = road.MapRegion;
+            }
+
             var settlements = new List<WorldMapBuilder.Town>(towns.Count);
             for (int i = 0; i < towns.Count; i++)
             {
@@ -5937,13 +6057,7 @@ namespace Horizon.EditorTools
                 roads, featured, settlements, waters, places, regions, out string report);
 
             map.name = "WorldMap";
-            FillStops(map, featured, new Dictionary<IRoadPath, string>
-            {
-                { pass, "The Pass" }, { ebental, "Ebental" }, { stadtfeld, "Stadtfeld" }, { kalkgrat, "Kalkgrat" },
-                { meerenge, "Meerenge" }, { yalikoy, "Anadolu" }, { coast, "Westmeer" }, { weissjoch, "Weissjoch" },
-                { ring, "Weissjochring" }, { bahce, "Bahçe" }, { bahceAccess, "Bahçe" }, { motorway, "Autobahn" }, { link, "Autobahn" },
-                { eastbound, "Autobahn" },
-            }, props, meerenge, motorway);
+            FillStops(map, featured, regionOf, props, meerenge, motorway);
             ValidateDrives(map, spawns);
             map = HorizonAssetUtility.ReplaceAsset(map, WorldMapPath);
 
@@ -9707,7 +9821,8 @@ namespace Horizon.EditorTools
             IRoadPath country,
             RoadShape countryShape,
             IReadOnlyList<TrafficNetworkBuilder.OnwardRoad> onward,
-            IReadOnlyList<TrafficNetworkBuilder.BranchRoad> branches)
+            IReadOnlyList<TrafficNetworkBuilder.BranchRoad> branches,
+            IReadOnlyList<TrafficNetworkBuilder.LinkRoad> links)
         {
             var networks = new StreetNetwork[towns.Count];
 
@@ -9734,7 +9849,7 @@ namespace Horizon.EditorTools
                 highwayEndTown, highwayEndNode,
                 interchanges, plans,
                 coast, coastShape, coastEndTown, coastEndNode,
-                country, countryShape, onward, branches, highwayEastShape);
+                country, countryShape, onward, branches, highwayEastShape, links);
             routes = HorizonAssetUtility.ReplaceAsset(routes, GeneratedFolder + "/TrafficNetwork.asset");
 
             CarModels.TrafficShape[] shapes = CarModels.Traffic;
@@ -10124,7 +10239,7 @@ namespace Horizon.EditorTools
                       + $"{stats.Barns} barns, {stats.Sawmills} sawmills, {stats.Fences} fences, "
                       + $"{stats.Lamps} lamps with {stats.Pools} ground pools, {stats.Cars} parked cars, "
                       + $"{stats.Figures} people, {stats.Landmarks} landmarks, {stats.StreetTrees} street trees, "
-                      + $"{stats.Benches} benches, {stats.Cafes} cafés, {stats.Shelters} shelters — {stats.Triangles} triangles "
+                      + $"{stats.Benches} benches, {stats.Cafes} cafés, {stats.Shelters} shelters, {stats.Halls} halls, {stats.Courts} courts, {stats.Neons} neon signs — {stats.Triangles} triangles "
                       + $"over {plan.Footprint.size.x:0} x {plan.Footprint.size.z:0} m.");
 
             // Warned at zero, because a figure costs no draw call and thirty triangles inside forty
@@ -10704,6 +10819,18 @@ namespace Horizon.EditorTools
                     BuildingFootprint foot = TownHouse.Measure(style, kind, plot.Seed, plot.HalfWidth, plot.HalfDepth);
                     return new[] { new BuildingBox(foot.HalfWidth, foot.HalfDepth, foot.Height, 0f, foot.Forward) };
                 }
+
+                case TownPlotKind.Warehouse:
+                {
+                    BuildingFootprint hall = YardMeshes.MeasureHall(plot.Seed, plot.HalfWidth, plot.HalfDepth);
+                    return new[] { new BuildingBox(hall.HalfWidth, hall.HalfDepth, hall.Height) };
+                }
+
+                // Only the row of garages is anything to run into.
+                case TownPlotKind.Court:
+                    return YardMeshes.CourtKind(plot.Seed) == 1
+                        ? new[] { new BuildingBox(plot.HalfWidth * 0.54f, 2.8f, 2.8f, 0f, -plot.HalfWidth * 0.62f) }
+                        : new BuildingBox[0];
 
                 case TownPlotKind.Windmill:
                     return new[] { new BuildingBox(4.5f, 4.5f, 16f) };

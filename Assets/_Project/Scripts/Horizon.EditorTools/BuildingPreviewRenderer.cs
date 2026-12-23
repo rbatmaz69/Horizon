@@ -77,6 +77,24 @@ namespace Horizon.EditorTools
                 Row(clock, tint, day, night, lamp, soil, "Aegean_Store", 2, 20f, 28f, 3f, 20f,
                     (b, p, i) => AegeanMeshes.AddStore(b, p, 0.4f));
 
+                Row(clock, tint, day, night, lamp, soil, "City_Hall", 4, 32f, 62f, 9f, 34f, (b, p, i) =>
+                {
+                    BuildingFootprint hall = YardMeshes.MeasureHall(p.Seed, 13.2f, 13f);
+                    YardMeshes.AddHall(b, p, hall, 0.3f);
+                    NeonMeshes.AddTo(b, p, hall, 0.6f, false);
+                });
+                Row(clock, tint, day, night, lamp, soil, "City_Neon", 4, 28f, 52f, 9f, 34f, (b, p, i) =>
+                {
+                    var office = new PlantPlacement(p.Position, p.Up, Mathf.Atan2(p.Forward.x, p.Forward.z), 1f,
+                        p.Seed - p.Seed % 3u + (uint)(i % 2));
+                    BuildingFootprint foot = TownHouse.Measure(BuildingStyle.City, TownPlotKind.Block, office.Seed, 11.4f, 11f);
+                    CityMeshes.AddBlock(b, office, foot, 0.5f);
+                    NeonMeshes.AddTo(b, office, foot, 1f, office.Seed % 3 == 0);
+                });
+                Row(clock, tint, day, night, lamp, soil, "City_Court", 3, 36f, 58f, 24f, 34f, (b, p, i) =>
+                    YardMeshes.AddCourt(b, new PlantPlacement(p.Position, p.Up, Mathf.Atan2(p.Forward.x, p.Forward.z), 1f,
+                        (uint)(i * 32 + 5)), 15f, BuildingStyle.City, new TownStats()));
+
                 // One of each, whatever the seeds would have rolled.
                 Row(clock, tint, day, night, lamp, soil, "City_Tower", 6, 34f, 165f, 42f, 80f, (b, p, i) =>
                 {

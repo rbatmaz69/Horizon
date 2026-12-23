@@ -101,6 +101,7 @@ namespace Horizon.EditorTools
             BuildResultPage(safe, box, events, panels, panelList);
             BuildRacePausedPage(safe, box, menu, race, panelList);
             BuildTuningPage(safe, box, stage, start, panels, panelList);
+            BuildLookPage(safe, box, stage, start, panels, panelList);
             RaceHudSetup.Build(safe, box, race, safe.Find("ViewButtons").Find("Signals").gameObject);
 
             HorizonAssetUtility.Configure(panels, serialized =>
@@ -317,10 +318,11 @@ namespace Horizon.EditorTools
         }
 
         /// <summary>A second button at the foot of the page, right of the way back.</summary>
-        private static Button Beside(RectTransform column, Sprite box, string name, string caption)
+        private static Button Beside(RectTransform column, Sprite box, string name, string caption, int half = -1)
         {
-            RectTransform rect = TouchUiSetup.Panel(column.parent, name, box, TouchUiSetup.MenuTint,
-                Vector2.zero, Vector2.zero, new Vector2(446f, 80f), new Vector2(ColumnLeft + 274f + 223f, 88f));
+            float width = half < 0 ? 446f : 216f;
+            RectTransform rect = TouchUiSetup.Panel(column.parent, name, box, TouchUiSetup.MenuTint, Vector2.zero, Vector2.zero,
+                new Vector2(width, 80f), new Vector2(ColumnLeft + 274f + width * 0.5f + (half > 0 ? 230f : 0f), 88f));
             Text text = TouchUiSetup.Label(rect, caption, 28);
             text.resizeTextForBestFit = true;
             text.resizeTextMinSize = 17;
@@ -1741,6 +1743,7 @@ namespace Horizon.EditorTools
             public Button Back;
             public Button Buy;
             public Button Tune;
+            public Button Looks;
         }
 
         /// <summary>
@@ -1834,7 +1837,8 @@ namespace Horizon.EditorTools
             }
 
             page.Back = BackButton(page.Panel, box, "Done");
-            page.Tune = Beside(page.Panel, box, "Tune", "Workshop");
+            page.Tune = Beside(page.Panel, box, "Tune", "Workshop", 0);
+            page.Looks = Beside(page.Panel, box, "Looks", "Body shop", 1);
             page.Buy = Beside(page.Panel, box, "Buy", "Buy");
             Accent(page.Buy);
             page.Buy.gameObject.SetActive(false);
@@ -1857,6 +1861,7 @@ namespace Horizon.EditorTools
                 serialized.FindProperty("buy").objectReferenceValue = page.Buy;
                 serialized.FindProperty("buyLabel").objectReferenceValue = page.Buy.GetComponentInChildren<Text>();
                 serialized.FindProperty("tune").objectReferenceValue = page.Tune;
+                serialized.FindProperty("looks").objectReferenceValue = page.Looks;
                 serialized.FindProperty("detail").objectReferenceValue = detail;
                 serialized.FindProperty("chosenTint").colorValue = TouchUiSetup.AccentTint;
                 serialized.FindProperty("otherTint").colorValue = TouchUiSetup.MenuTint;
@@ -2193,6 +2198,7 @@ namespace Horizon.EditorTools
         {
             Bind(page.Buy, start, nameof(StartScreen.TakeShownCar));
             BindPage(page.Tune, panels, MenuPage.Tuning);
+            BindPage(page.Looks, panels, MenuPage.Looks);
             for (int i = 0; i < page.Cars.Length; i++)
             {
                 BindInt(page.Cars[i], start.SelectCar, i);

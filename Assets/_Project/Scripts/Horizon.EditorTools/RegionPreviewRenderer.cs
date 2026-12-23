@@ -104,6 +104,30 @@ namespace Horizon.EditorTools
             Debug.Log("[Horizon] Region previews written to " + folder);
         }
 
+        /// <summary>The boards at the forks and the ramps, each from where its own builder left an eye.</summary>
+        [MenuItem("Tools/Horizon/Render Directions Preview", priority = 45)]
+        public static void RenderDirections()
+        {
+            UnityEditor.SceneManagement.EditorSceneManager.OpenScene(
+                "Assets/_Project/Scenes/World_MountainPass.unity", UnityEditor.SceneManagement.OpenSceneMode.Additive);
+            var clock = Object.FindFirstObjectByType<TimeOfDayController>();
+            string folder = Directory.GetParent(Application.dataPath).FullName;
+            Camera camera = new GameObject("DirectionsCamera").AddComponent<Camera>();
+            camera.fieldOfView = 60f;
+            camera.farClipPlane = BackdropBuilder.MinimumFarPlane;
+            camera.enabled = false;
+            foreach (Transform eye in Object.FindObjectsByType<Transform>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            {
+                string name = eye.name == PrototypeSetup.PropEyeName ? eye.parent.name : string.Empty;
+                if (name.StartsWith("Direction") || name.StartsWith("Jump"))
+                {
+                    Shoot(camera, clock, eye, 14f, 0f, $"{folder}/DirectionPreview_{name}.png");
+                }
+            }
+
+            Object.DestroyImmediate(camera.gameObject);
+        }
+
         private static void Shoot(Camera camera, TimeOfDayController clock, Transform eye, float hour, float overcast, string file)
         {
             camera.transform.SetPositionAndRotation(eye.position, eye.rotation);

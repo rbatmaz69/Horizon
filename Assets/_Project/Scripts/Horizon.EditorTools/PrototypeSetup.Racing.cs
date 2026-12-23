@@ -286,11 +286,12 @@ namespace Horizon.EditorTools
             Open("city_strip", New().Streets("Hochstadt",
                 120f, 0f, 200f, 0f, 400f, 0f, 600f, 0f, 800f, 0f, 1000f, 0f, 1180f, 0f), 40f, 250f);
             Round("city_west", New().Streets("Hochstadt",
-                200f, 0f, 200f, -280f, 400f, -280f, 400f, -440f, 800f, -440f, 800f, -280f, 1000f, -280f, 1000f, 0f,
-                800f, 0f, 600f, 0f, 400f, 0f, 200f, 0f), 60f);
-            Round("city_ring", New().Road("cityring", 0f, 0f), 200f);
-            Round("freight_loop", New().Streets("Freight",
-                0f, 0f, 1f, 0f, 1f, 1f, 0f, 1f, 0f, 0f), 60f);
+                200f, 0f, 200f, -120f, 200f, -280f, 400f, -440f, 600f, -440f, 800f, -440f, 1000f, -280f, 1000f, -120f,
+                1000f, 0f, 800f, 0f, 600f, 0f, 400f, 0f, 200f, 0f), 60f);
+            Round("city_ring", CityRing(New()), 150f);
+            Round("freight_loop", New().Streets("Hochstadt",
+                600f, 440f, 800f, 440f, 1000f, 440f, 1000f, 600f, 1000f, 780f, 600f, 780f, 400f, 780f, 400f, 600f,
+                400f, 440f, 600f, 440f), 60f);
             Open("freight_yard", New().Road("freightyard", 0f, 0f), 30f, 30f);
 
             // The high country.
@@ -316,16 +317,24 @@ namespace Horizon.EditorTools
             Open("kalkgrat_to_yalikoy", New().Road("kalkgrat", 60f, -20f).Road("meerenge", 20f, -20f)
                 .Road("yalikoy", 20f, 2700f));
             Open("airfield_strip", New().Road("airfield", 40f, 1300f), 40f, 420f);
-            Open("airfield_mile", New().Road("airfield", 20f, -10f), 40f, 130f);
+            Open("airfield_mile", New().Road("airfield", 20f, -10f), 40f, 340f);
             Open("airfield_drift", New().Road("apron", 0f, 0f), 30f, 30f);
             Open("express_east", New().Road("express", 80f, -80f));
             Open("express_west", New().Road("express", -80f, 80f));
             Round("bahce_ring", New().Road("bahcering", 0.01f, -5f), BahceRingCourse.LineDistance);
             Open("bahce_drift", New().Road("bahcering", 850f, 3650f));
-            Open("west_ring", New().Road("pass", 1000f, -20f).Road("ebental", 20f, 2200f).Road("nordabfahrt", -60f, 60f)
-                .Road("weissjoch", -60f, 420f));
-            Open("east_ring", New().Road("express", -80f, 80f).Road("cityouter", 0.01f, 0f).Road("stadtfeld", 60f, -90f)
-                .Road("kalkgrat", 40f, -20f).Road("meerenge", 20f, -20f).Road("yalikoy", 20f, -20f));
+            Open("west_ring", New().Road("pass", 1000f, -20f).Road("ebental", 20f, 1880f).Road("nordabfahrt", -70f, 70f)
+                .Road("ringaccess", 910f, 20f).Road("weissjoch", -20f, 420f));
+            Open("east_ring", New().Road("bahceaccess", 60f, 700f).Road("express", -80f, 30f)
+                .Streets("Hochstadt", 1180f, 440f, 1000f, 440f, 1000f, 280f, 1000f, 120f, 1000f, 0f, 1180f, 0f)
+                .Road("stadtfeld", 30f, -90f).Road("kalkgrat", 60f, -20f).Road("meerenge", 20f, -20f)
+                .Road("yalikoy", 20f, -20f));
+
+            // The whole ring, starting on its southern straight and going round with the sun.
+            static CourseSketch CityRing(CourseSketch sketch) => sketch.Streets("Hochstadt",
+                1000f, 440f, 800f, 440f, 600f, 440f, 400f, 440f, 200f, 280f, 200f, 120f, 200f, 0f, 200f, -120f,
+                200f, -280f, 400f, -440f, 600f, -440f, 800f, -440f, 1000f, -280f, 1000f, -120f, 1000f, 0f,
+                1000f, 120f, 1000f, 280f, 1000f, 440f);
 
             var set = ScriptableObject.CreateInstance<RaceRouteSet>();
             set.SetRoutes(built.ToArray());
@@ -497,6 +506,7 @@ namespace Horizon.EditorTools
                 NitroSystem nitro = root.AddComponent<NitroSystem>();
                 VehicleBodySet set = root.AddComponent<VehicleBodySet>();
                 ContactShade shade = CreateContactShade(root, set, controller, filters, materials);
+                CarDresser dresser = CreateDresser(root, null, remote: true);
                 HorizonAssetUtility.Configure(set, serialized =>
                 {
                     SerializedProperty array = serialized.FindProperty("bodies");
@@ -520,6 +530,7 @@ namespace Horizon.EditorTools
                     serialized.FindProperty("controller").objectReferenceValue = controller;
                     serialized.FindProperty("hull").objectReferenceValue = hull;
                     serialized.FindProperty("shade").objectReferenceValue = shade;
+                    serialized.FindProperty("dresser").objectReferenceValue = dresser;
                 });
 
                 RivalCar rival = root.AddComponent<RivalCar>();
@@ -533,6 +544,21 @@ namespace Horizon.EditorTools
             Debug.Log($"[Horizon] Rivals: {RivalSlots} cars, each able to wear {profiles.Length} bodies in "
                       + $"{materials.CarPaints.Length} paints.");
             return cars;
+        }
+
+        /// <summary>What puts parts, vinyls and neon on a car. See <see cref="CarLooks"/>.</summary>
+        private static CarDresser CreateDresser(GameObject root, VehicleLights lights, bool remote)
+        {
+            LookParts parts = CarLooks.LoadOrBuild();
+            CarDresser dresser = root.AddComponent<CarDresser>();
+            HorizonAssetUtility.Configure(dresser, serialized =>
+            {
+                serialized.FindProperty("parts").objectReferenceValue = parts;
+                serialized.FindProperty("lights").objectReferenceValue = lights;
+                serialized.FindProperty("remote").boolValue = remote;
+            });
+            HorizonAssetUtility.AssertReferenceAssigned(dresser, "parts");
+            return dresser;
         }
 
         /// <summary>The courses and rivals alone, into the world as it was last built. Seconds, not minutes.</summary>
@@ -604,6 +630,13 @@ namespace Horizon.EditorTools
             ("link", "MotorwayLinkPath", RoadShape.Default.HalfWidth),
             ("weissjochring", "WeissjochringPath", RoadShape.Circuit.HalfWidth),
             ("bahcering", "BahceRingPath", RoadShape.Circuit.HalfWidth),
+            ("ringaccess", "WeissjochringAccessPath", RoadShape.Default.HalfWidth),
+            ("bahceaccess", "BahceRingAccessPath", RoadShape.Default.HalfWidth),
+            ("nordabfahrt", "NordabfahrtRoadPath", RoadShape.Default.HalfWidth),
+            ("express", "ExpressRoadPath", RoadShape.Express.HalfWidth),
+            ("airfield", "RunwayRoadPath", RoadShape.Runway.HalfWidth),
+            ("freightyard", DriftCourse.YardPath, DriftCourse.HalfWidth),
+            ("apron", DriftCourse.ApronPath, DriftCourse.HalfWidth * 1.2f),
         };
 
         private static void BuildRaceWorld(Transform parent, RaceRoads roads, PrototypeMaterials materials)

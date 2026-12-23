@@ -43,7 +43,7 @@ namespace Horizon.EditorTools
         /// overtaking prohibition to express, so the solid variant is painted identically and
         /// <c>RoadShape.Autobahn</c> keeps the mesh off it anyway.</para>
         /// </param>
-        public static Texture2D BuildSurface(in RoadShape shape, int laneCount = 2)
+        public static Texture2D BuildSurface(in RoadShape shape, int laneCount = 2, bool twoWays = false)
         {
             int width = VariantPixels * 2;
             var texture = new Texture2D(width, LengthPixels, TextureFormat.RGBA32, true);
@@ -74,7 +74,7 @@ namespace Horizon.EditorTools
 
                     Color colour = SampleAsphalt(across, alongFraction, shape);
                     float paint = PaintCoverage(
-                        across, alongMetres, shape, solidVariant, acrossSoftness, alongSoftness, laneCount);
+                        across, alongMetres, shape, solidVariant, acrossSoftness, alongSoftness, laneCount, twoWays);
 
                     if (paint > 0f)
                     {
@@ -193,7 +193,8 @@ namespace Horizon.EditorTools
             bool solidVariant,
             float acrossSoftness,
             float alongSoftness,
-            int laneCount)
+            int laneCount,
+            bool twoWays)
         {
             RoadMarkings markings = shape.Markings;
 
@@ -218,6 +219,14 @@ namespace Horizon.EditorTools
 
             for (int i = 1; i <= lines; i++)
             {
+                // Four lanes for both ways: a double line down the middle, and it is never broken.
+                if (twoWays && i * 2 == laneCount)
+                {
+                    coverage = Mathf.Max(coverage, Inside(Mathf.Abs(Mathf.Abs(across) - markings.CentreLineWidth),
+                        markings.CentreLineWidth * 0.5f, acrossSoftness));
+                    continue;
+                }
+
                 float at = -shape.HalfWidth + i * laneWidth;
 
                 float line = Inside(

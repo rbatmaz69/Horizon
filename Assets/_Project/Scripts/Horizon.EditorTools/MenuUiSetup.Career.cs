@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Horizon.Career;
 using Horizon.Game;
+using Horizon.Vehicle;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.UI;
@@ -608,6 +609,167 @@ namespace Horizon.EditorTools
                 ("fit", fit), ("fitLabel", fit.GetComponentInChildren<Text>()), ("sliders", sliders),
                 ("setups", Backgrounds(setups)), ("chosen", TouchUiSetup.AccentTint), ("other", TouchUiSetup.MenuTint));
             Register(list, MenuPage.Tuning, column);
+        }
+
+        // --- The body shop ------------------------------------------------------------------------------------
+
+        private static void BuildLookPage(
+            RectTransform parent, Sprite box, GarageStage stage, StartScreen start, MenuPanels panels, List<GameObject> list)
+        {
+            RectTransform column = Page(parent, "LookPanel", "Body shop");
+            LookScreen screen = column.parent.gameObject.AddComponent<LookScreen>();
+            Text title = column.GetChild(0).GetComponent<Text>();
+            BuildCareerHeader(column, box);
+            RectTransform[] tabs = Tabs(column, box, "Bodywork", "Paintwork", "Extras");
+            var kinds = new Button[LookCatalog.Kinds];
+            var now = new Text[kinds.Length];
+            KindRow(tabs[0], 0, 1);
+            KindRow(tabs[0], 2, 3);
+            KindRow(tabs[0], 4, 5);
+            KindRow(tabs[0], 6, 7);
+            KindRow(tabs[1], 8, 9);
+            KindRow(tabs[2], 10, 11);
+            KindRow(tabs[2], 12, 13);
+
+            Button[] layers = ButtonRow(tabs[1], box, 52f, "Layer0", "Colour 1", "Layer1", "Colour 2", "Layer2", "Colour 3");
+            var paints = new CarPaintPalette.Paint[CarLook.Swatches.Length];
+            for (int i = 0; i < paints.Length; i++)
+            {
+                paints[i] = new CarPaintPalette.Paint($"Vinyl{i}", string.Empty, CarLook.Swatches[i], 0.5f, 0f);
+            }
+
+            var swatches = new Button[paints.Length];
+            for (int from = 0; from < paints.Length; from += 8)
+            {
+                Button[] row = SwatchRow(tabs[1], box, paints, from, 8);
+                row.CopyTo(swatches, from);
+                SetHeight(row[0].transform.parent.gameObject, 58f);
+            }
+
+            for (int i = 0; i < layers.Length; i++)
+            {
+                BindInt(layers[i], screen.PickLayer, i);
+            }
+
+            for (int i = 0; i < swatches.Length; i++)
+            {
+                BindInt(swatches[i], screen.PickSwatch, i);
+            }
+
+            var own = new GameObject("Own", typeof(RectTransform), typeof(CanvasGroup));
+            own.transform.SetParent(tabs[1], false);
+            Stack(own, false);
+            own.GetComponent<VerticalLayoutGroup>().spacing = 10f;
+            var mixer = (RectTransform)own.transform;
+            Text mixLabel = Words(mixer, 22, 30f, Soft);
+            string[] parts = { "Hue", "Saturation", "Brightness" };
+            var mix = new Slider[parts.Length];
+            for (int i = 0; i < parts.Length; i++)
+            {
+                RectTransform line = Line(mixer, parts[i], 44f);
+                Text name = TouchUiSetup.MenuLabel(line, parts[i], 21, 44f);
+                name.alignment = TextAnchor.MiddleLeft;
+                name.color = Soft;
+                name.gameObject.AddComponent<LayoutElement>().flexibleWidth = 0.35f;
+                mix[i] = TouchUiSetup.BuildTrackedSlider(line, box, $"Mix{i}");
+                mix[i].gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+                OnSlide(mix[i], screen.OnMix);
+            }
+
+            Button[] clear = ButtonRow(mixer, box, 50f, "Clear", "Back to the paint underneath");
+            Bind(clear[0], screen, nameof(LookScreen.ClearMix));
+
+            Heading(tabs[2], "Number plate");
+            InputField plate = TextField(tabs[2], box, "Plate", "HZ 100");
+            plate.characterLimit = 8;
+            UnityEditor.Events.UnityEventTools.AddPersistentListener(plate.onEndEdit, screen.OnPlate);
+
+            // Under the car, as in the workshop.
+            RectTransform card = TouchUiSetup.Panel(column.parent, "ChoiceCard", box, TouchUiSetup.PanelTint,
+                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(960f, 292f), new Vector2(-550f, 194f));
+            var rows = new GameObject("Rows", typeof(RectTransform));
+            rows.transform.SetParent(card, false);
+            var inner = (RectTransform)rows.transform;
+            TouchUiSetup.Stretch(inner);
+            inner.offsetMin = new Vector2(30f, 20f);
+            inner.offsetMax = new Vector2(-30f, -18f);
+            Stack(rows, false);
+            Text kindName = Words(inner, 32, 40f, Color.white, true);
+            Text style = Words(inner, 24, 32f, Soft);
+            RectTransform choiceLine = Line(inner, "Choices", 78f);
+            Button earlier = Turner("Earlier", "<");
+            var choices = new Button[LookScreen.Shown];
+            var names = new Text[choices.Length];
+            var prices = new Text[choices.Length];
+            for (int i = 0; i < choices.Length; i++)
+            {
+                choices[i] = TwoLines(choiceLine, box, $"Choice{i}", string.Empty, 74f, out names[i], out prices[i]);
+                BindInt(choices[i], screen.PickChoice, i);
+            }
+
+            Button later = Turner("Later", ">");
+            Bind(earlier, screen, nameof(LookScreen.Earlier));
+            Bind(later, screen, nameof(LookScreen.Later));
+            Button fit = TouchUiSetup.MenuButton(inner, "Fit", box, "Fit it");
+            Accent(fit);
+            SetHeight(fit.gameObject, 76f);
+            Bind(fit, screen, nameof(LookScreen.Fit));
+
+            BindBack(BackButton(column, box, "Done"), panels);
+            Wire(screen, ("stage", stage), ("start", start), ("title", title), ("kinds", Backgrounds(kinds)), ("kindNow", now),
+                ("kindName", kindName), ("style", style), ("choices", Backgrounds(choices)), ("names", names), ("prices", prices),
+                ("earlier", earlier), ("later", later), ("fit", fit), ("fitLabel", fit.GetComponentInChildren<Text>()),
+                ("layers", Backgrounds(layers)), ("swatches", Backgrounds(swatches)), ("mix", mix),
+                ("mixing", own.GetComponent<CanvasGroup>()), ("mixLabel", mixLabel), ("plate", plate),
+                ("chosen", TouchUiSetup.AccentTint), ("other", TouchUiSetup.MenuTint));
+            Register(list, MenuPage.Looks, column);
+
+            void KindRow(RectTransform tab, params int[] these)
+            {
+                RectTransform line = Line(tab, $"Kinds{these[0]}", 74f);
+                foreach (int i in these)
+                {
+                    kinds[i] = TwoLines(line, box, $"Kind{i}", LookCatalog.Names[i], 74f, out Text _, out now[i]);
+                    BindInt(kinds[i], screen.PickKind, i);
+                }
+            }
+
+            Button Turner(string name, string caption)
+            {
+                Button button = TouchUiSetup.MenuButton(choiceLine, name, box, caption);
+                SetHeight(button.gameObject, 74f);
+                LayoutElement element = button.GetComponent<LayoutElement>();
+                element = element != null ? element : button.gameObject.AddComponent<LayoutElement>();
+                element.flexibleWidth = 0.3f;
+                return button;
+            }
+        }
+
+        /// <summary>A button with what it is above and what it costs, or what is fitted, below.</summary>
+        private static Button TwoLines(
+            RectTransform line, Sprite box, string name, string caption, float height, out Text above, out Text below)
+        {
+            Button button = TouchUiSetup.MenuButton(line, name, box, caption);
+            SetHeight(button.gameObject, height);
+            LayoutElement element = button.GetComponent<LayoutElement>();
+            element = element != null ? element : button.gameObject.AddComponent<LayoutElement>();
+            element.flexibleWidth = 1f;
+            above = button.GetComponentInChildren<Text>();
+            above.fontSize = 23;
+            above.alignment = TextAnchor.UpperCenter;
+            above.resizeTextForBestFit = true;
+            above.resizeTextMinSize = 14;
+            above.resizeTextMaxSize = 23;
+            above.verticalOverflow = VerticalWrapMode.Truncate;
+            Inset(above, 4f, 34f, 4f, 9f);
+            below = TouchUiSetup.Label((RectTransform)button.transform, string.Empty, 18);
+            below.alignment = TextAnchor.LowerCenter;
+            below.color = Soft;
+            below.resizeTextForBestFit = true;
+            below.resizeTextMinSize = 12;
+            below.resizeTextMaxSize = 18;
+            Inset(below, 4f, 9f, 4f, 38f);
+            return button;
         }
     }
 }

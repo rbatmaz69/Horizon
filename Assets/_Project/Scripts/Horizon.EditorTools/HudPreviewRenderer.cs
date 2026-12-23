@@ -339,6 +339,11 @@ namespace Horizon.EditorTools
                 CareerState career = CareerBook.State;
                 canvas.GetComponentInChildren<TuningScreen>(true).Show(career, career.Current, bodies.ConfigOf(career.Driving));
                 Tabbed(canvas, camera, directory, "TuningPanel", "Tuning", "Setup");
+                LookScreen looks = canvas.GetComponentInChildren<LookScreen>(true);
+                looks.ShowKind(career, career.Current, 3);
+                Tabbed(canvas, camera, directory, "LookPanel", "LookBody");
+                looks.ShowKind(career, career.Current, 9);
+                Tabbed(canvas, camera, directory, "LookPanel", string.Empty, "LookPaint", "LookExtras");
                 canvas.GetComponentInChildren<StarterScreen>(true).Show();
                 Page(canvas, camera, directory, "StarterPanel", "Starter");
             }
@@ -407,6 +412,11 @@ Object.DestroyImmediate(eyeObject);
 
             for (int i = 0; i < names.Length; i++)
             {
+                if (names[i].Length == 0)
+                {
+                    continue;
+                }
+
                 ShowMenuPage(canvas, panel);
                 tabs?.Show(i);
                 Take(camera, directory, names[i]);

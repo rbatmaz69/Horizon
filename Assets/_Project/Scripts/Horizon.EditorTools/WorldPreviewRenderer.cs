@@ -21,7 +21,7 @@ namespace Horizon.EditorTools
     /// The sample points are spread over the length of the course on purpose: the whole point of the tree
     /// line is that the bottom and the top should not look the same.
     /// </summary>
-    public static class WorldPreviewRenderer
+    public static partial class WorldPreviewRenderer
     {
         private const string WorldScenePath = "Assets/_Project/Scenes/World_MountainPass.unity";
         private const int Width = 1280;
